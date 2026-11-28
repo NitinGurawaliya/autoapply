@@ -164,6 +164,12 @@ function questionStep(page: Page, watch: HiristWatch, index: number, layout: Lay
   };
 }
 
+/** Hirist's own profile-setup wizard on screen: its personal-details step has a "Save & Next" button and its own heading. */
+async function profileWizardShown(page: Page): Promise<boolean> {
+  const text = await page.locator("body").innerText({ timeout: 2000 }).catch(() => "");
+  return /fill in your personal details/i.test(text) || (/personal details/i.test(text) && /save\s*&\s*next/i.test(text));
+}
+
 /**
  * Waits for what pressing Apply (or the screening page's last button) came to: a reply from Hirist's apply service, the
  * job page showing "Applied", the screening page's questions, a check, or the login.
@@ -173,6 +179,9 @@ async function settle(page: Page, watch: HiristWatch, ms: number, questionsExpec
   while (Date.now() < deadline) {
     if ((await page.locator("iframe[src*='recaptcha/api2/bframe'], iframe[src*='recaptcha/enterprise/bframe'], iframe[src*='hcaptcha']").count().catch(() => 0)) > 0) return { kind: "stopped", stop: "challenge", detail: "Hirist asked for a check" };
     if (await page.locator("input[name='otpIdentifier']").first().isVisible().catch(() => false)) return { kind: "stopped", stop: "needs_signin", detail: "Hirist asked to sign in" };
+    // Hirist takes no application until the profile is complete (28 Nov, the owner's first real Apply: the press opened its
+    // profile wizard, "Please fill in your Personal Details", Step 1 of 5, resume to upload). Nothing was sent.
+    if (await profileWizardShown(page)) throw new NotSentError("Hirist wants your Hirist profile finished first (resume and personal details) before it takes applications. Nothing was sent. Finish it on hirist.tech, then retry.");
     const sent = watch.replies.find((reply) => reply.ok);
     if (sent) return { kind: "sent", evidence: `Hirist's apply service answered ${sent.status} (${sent.path})` };
     const failed = watch.replies.find((reply) => !reply.ok);

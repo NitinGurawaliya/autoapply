@@ -6,7 +6,7 @@
 //   page whose questions come from the questionnaire call ("Next" disabled until the mandatory ones are answered), and an
 //   apply call whose path is a guess (the adapter counts any non-read call with "apply" in its path). Made-up jobs only.
 import { chromium, type Page } from "playwright";
-import { NeedsAnswerError } from "../src/modules/apply/adapter";
+import { NeedsAnswerError, NotSentError } from "../src/modules/apply/adapter";
 import { askedOf, hiristApply } from "../src/modules/apply/sites/hiristApply";
 
 let failed = 0;
@@ -21,6 +21,7 @@ type Mode = {
   detail?: Record<string, unknown>;
   screening?: boolean; // Apply opens the screening page
   applyStatus?: number; // the apply call's answer (200 sent)
+  wizard?: boolean; // Apply opens Hirist's profile-setup wizard (an incomplete Hirist profile)
 };
 
 const QUESTIONNAIRE = {
@@ -50,6 +51,7 @@ const JOB_PAGE = (mode: Mode) => `<!doctype html><html><body>
   const post = () => fetch(CORS + "/job/apply", { method: "POST", body: "{}" }).then(() => { app.querySelectorAll("button").forEach((b) => (b.textContent = "Applied")); }).catch(() => {});
   document.querySelectorAll(".a1, .a2").forEach((button) => (button.onclick = () => {
     if (button.textContent !== "Apply") return;
+    if (${mode.wizard ? "true" : "false"}) { app.innerHTML = '<h2>Please fill in your Personal Details</h2><button>Save & Next</button>'; return; }
     if (${mode.screening ? "true" : "false"}) {
       history.pushState({}, "", "/job/1/screening");
       fetch("https://assessmentapi.hirist.tech/v1/questionnaire?associationPublished=1").catch(() => {});
@@ -131,6 +133,19 @@ async function run<T>(mode: Mode, body: (page: Page, presses: () => number) => P
     const watch = hiristApply.newWatch(page, "1");
     const step = await hiristApply.pressApply(page, watch);
     check("an apply call that fails is unclear, never sent", step.kind === "unclear" && /500/.test(step.detail), JSON.stringify(step));
+    watch.stop();
+  });
+
+  // 2b. Hirist wants the profile finished first: nothing is sent, and the run says why.
+  await run({ wizard: true }, async (page, presses) => {
+    const watch = hiristApply.newWatch(page, "1");
+    let thrown: unknown = null;
+    try {
+      await hiristApply.pressApply(page, watch);
+    } catch (error) {
+      thrown = error;
+    }
+    check("Apply that opens Hirist's profile wizard is not sent, and says to finish the profile", thrown instanceof NotSentError && /profile/i.test((thrown as Error).message) && presses() === 0, thrown instanceof Error ? thrown.message.slice(0, 80) : "no error");
     watch.stop();
   });
 
