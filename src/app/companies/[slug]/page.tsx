@@ -16,6 +16,7 @@ import { absoluteUrl, jobPath } from "@/lib/job-slug";
 import { shareLinksEnabled } from "@/lib/share-gate";
 import { employerPage, myApplicationsAt, parseEmployerFilters, type EmployerJobRow, type MyApplication } from "@/modules/jobs/employer-pages";
 import { employerFits } from "@/modules/jobs/browse";
+import { heldHistory, heldReason } from "@/modules/jobs/held";
 import { loadRules } from "@/modules/governance";
 import { applyToMatching } from "../actions";
 import { ApplyAll } from "../apply-all";
@@ -78,8 +79,12 @@ export default async function CompanyPage({ params, searchParams }: Props) {
   const { employer, matched, india, abroad, page, pages, total, indiaTotal, all, newThisWeek, departments } = found;
   // Signed in: what they have already done at this employer.
   const mine = user ? await myApplicationsAt(user.id, employer.id, [...matched, ...india, ...abroad].map((job) => job.id)) : null;
-  // The matching jobs they haven't applied to: what "Apply to all that fit" sends (X5).
-  const open = matched.filter((job) => !mine?.byJob.has(job.id));
+  // What the swipe check would refuse before Apply is tapped: the role already applied to under another listing, or this
+  // employer at its weekly limit. Said on the card up front, not after a tap (28 Nov).
+  const held = user ? await heldHistory(user.id) : null;
+  const heldOf = (job: EmployerJobRow) => (held ? heldReason(held, { employerId: employer.id, companyId: "", title: job.title }, employer.name) : null);
+  // The matching jobs they haven't applied to and can: what "Apply to all that fit" sends (X5).
+  const open = matched.filter((job) => !mine?.byJob.has(job.id) && !heldOf(job));
   const statusOf = (application: MyApplication | undefined): JobStatus | null => {
     if (!application) return null;
     const meta = statusMeta(application.status);
@@ -105,8 +110,9 @@ export default async function CompanyPage({ params, searchParams }: Props) {
           status={statusOf(mine?.byJob.get(job.id))}
           href={linked ? `${jobPath({ id: job.id, title: job.title, company: { name: job.companyName } })}?s=co` : null}
           // A job that doesn't match the profile has no Apply (owner, 27 Nov): its reason shows instead.
-          apply={linked && job.applyable && (!job.fit || job.fit.matches) ? applyFromShare.bind(null, job.id) : null}
+          apply={linked && job.applyable && (!job.fit || job.fit.matches) && !heldOf(job) ? applyFromShare.bind(null, job.id) : null}
           notMatching={job.fit && !job.fit.matches ? job.fit.reasons : null}
+          held={mine?.byJob.has(job.id) ? null : heldOf(job)}
         />
       ))}
     </JobCards>

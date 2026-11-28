@@ -177,9 +177,11 @@ export type JobCardProps = {
   status: JobStatus | null;
   /** Signed in (Phase X, X4): why the job doesn't match their profile; the page gives such a card no Apply. */
   notMatching?: string[] | null;
+  /** Why Apply can't work (the role already applied to, the weekly limit at this employer): shown in place of Apply. */
+  held?: string | null;
 };
 
-export function JobCard({ id, title, department, departmentLabel, isNew, facts, salary, href, apply, score, status, notMatching }: JobCardProps) {
+export function JobCard({ id, title, department, departmentLabel, isNew, facts, salary, href, apply, score, status, notMatching, held }: JobCardProps) {
   const activeId = useContext(ActiveJob);
   const active = activeId === id;
   return (
@@ -233,6 +235,11 @@ export function JobCard({ id, title, department, departmentLabel, isNew, facts, 
           )}
           {status ? (
             <StatusLink status={status} />
+          ) : held ? (
+            <p className="m-0 flex min-h-11 max-w-56 items-center gap-2 type-meta text-muted-foreground lg:max-w-64">
+              <Icon name={held.startsWith("You already") ? "check" : "info"} size={16} className="flex-none" />
+              {held}
+            </p>
           ) : apply ? (
             <form action={apply} className="min-w-0 flex-1 lg:flex-none">
               <ApplyButton active={active} />

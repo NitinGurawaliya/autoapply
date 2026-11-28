@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { employerFits } from "@/modules/jobs/browse";
+import { heldHistory, heldReason } from "@/modules/jobs/held";
 import { buttonVariants } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icons";
 import { CompanyMark, tierFor } from "@/components/ui/marks";
@@ -106,6 +107,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         source: true,
         postedAt: true,
         closedAt: true,
+        companyId: true,
         salaryMin: true,
         salaryMax: true,
         salaryCurrency: true,
@@ -139,6 +141,9 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     );
   }
 
+  // The role already applied to under another listing, or the employer at its weekly limit: Apply would be refused, so the
+  // bar says so up front instead of after a tap (28 Nov).
+  const heldNote = heldReason(await heldHistory(user.id), { employerId: job.company.employer?.id ?? null, companyId: job.companyId, title: job.title }, job.company.name);
   const match = feed.find((item) => item.id === job.id);
   const board = boardLabel(job.source);
   const daysAgo = daysSince(job.postedAt);
@@ -257,11 +262,11 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         ) : null}
 
         <div className="sticky bottom-[calc(82px+max(0px,env(safe-area-inset-bottom)-24px))] z-10 -mx-6 mt-8 border-t border-line bg-background/90 px-4 pt-3 pb-3 backdrop-blur-md">
-          {application || swipe?.direction === "right" || job.closedAt ? (
+          {application || swipe?.direction === "right" || job.closedAt || heldNote ? (
             // Already applied to, or closed: say so, and keep going through the feed from here.
             <div className="flex flex-col gap-2">
               <p className="m-0 text-center type-meta text-muted-foreground">
-                {application ? "Your agent has this one." : job.closedAt ? "The company has closed this job." : "You applied to this job."}
+                {application ? "Your agent has this one." : job.closedAt ? "The company has closed this job." : swipe?.direction === "right" ? "You applied to this job." : heldNote}
               </p>
               <div className="flex gap-3">
                 {application ? (
