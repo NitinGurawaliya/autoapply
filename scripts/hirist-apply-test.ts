@@ -20,6 +20,7 @@ type Mode = {
   button?: string; // the job page's button: "Apply" | "Applied"
   detail?: Record<string, unknown>;
   screening?: boolean; // Apply opens the screening page
+  form?: boolean; // Apply opens a one-page form of radios, checkboxes and a text area (29 Nov, CarDekho)
   applyStatus?: number; // the apply call's answer (200 sent)
   gap?: boolean; // Apply opens Hirist's "Functional area required!" modal (a profile field missing)
   wizard?: boolean;
@@ -42,6 +43,32 @@ const QUESTIONNAIRE = {
   ],
   status: 2,
 };
+
+const FORM_QUESTIONNAIRE = {
+  data: [
+    {
+      name: "screening",
+      sections: [
+        {
+          questions: [
+            { question: "Have you developed a RAG pipeline?", mandatory: true, type: 1, answerOptions: [""] },
+            { question: "Which of the following technologies have you worked with hands-on?", mandatory: true, type: 2, answerOptions: [""] },
+            { question: "What is the notice period you are required to serve?", mandatory: true, type: 4, answerOptions: null },
+          ],
+        },
+      ],
+    },
+  ],
+  status: 2,
+};
+
+// As CarDekho's screening page (29 Nov): numbered wording with the red "*" in a child, native radios and checkboxes in
+// their labels, a text area, and one Next for the whole page.
+const FORM_HTML =
+  '<p>1. Have you developed a RAG pipeline?<span class="req">*</span></p><label><input type="radio" name="q1"> Yes</label><label><input type="radio" name="q1"> No</label>' +
+  '<p>2. Which of the following technologies have you worked with hands-on?<span class="req">*</span></p><label><input type="checkbox" class="c"> LangChain</label><label><input type="checkbox" class="c"> FAISS</label><label><input type="checkbox" class="c"> Pinecone</label>' +
+  '<p>3. What is the notice period you are required to serve?<span class="req">*</span></p><textarea placeholder="Enter your answer"></textarea>' +
+  '<button id="next" disabled>Next</button>';
 
 const JOB_PAGE = (mode: Mode) => `<!doctype html><html><body>
 <header>${mode.header ?? ""}<button>Follow-up</button></header>
@@ -67,6 +94,21 @@ const JOB_PAGE = (mode: Mode) => `<!doctype html><html><body>
     }
     if (${mode.gap ? "true" : "false"}) { app.insertAdjacentHTML("beforeend", '<div><h3>Functional area required!</h3><p>Please update your functional area to help us show better job recommendations.</p><button>Update Profile</button></div>'); return; }
     if (${mode.wizard ? "true" : "false"}) { app.innerHTML = '<h2>Please fill in your Personal Details</h2><button>Save & Next</button>'; return; }
+    if (${mode.form ? "true" : "false"}) {
+      history.pushState({}, "", "/job/1/screening");
+      fetch("https://assessmentapi.hirist.tech/v1/questionnaire?associationPublished=1").catch(() => {});
+      app.innerHTML = ${JSON.stringify(FORM_HTML)};
+      const next = document.getElementById("next");
+      const refresh = () => {
+        const radio = app.querySelector("input[name=q1]:checked");
+        const boxes = app.querySelectorAll("input.c:checked").length;
+        next.disabled = !(radio && radio.parentElement.textContent.trim() === "Yes" && boxes === 2 && app.querySelector("textarea").value.trim());
+      };
+      app.addEventListener("input", refresh);
+      app.addEventListener("change", refresh);
+      next.onclick = post;
+      return;
+    }
     if (${mode.screening ? "true" : "false"}) {
       history.pushState({}, "", "/job/1/screening");
       fetch("https://assessmentapi.hirist.tech/v1/questionnaire?associationPublished=1").catch(() => {});
@@ -91,7 +133,7 @@ async function open(mode: Mode) {
   await context.route("https://www.hirist.tech/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: JOB_PAGE(mode) }));
   await context.route("https://gladiator.hirist.tech/job/detail**", (route) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ data: { id: 1, hasExpired: false, permanentlyRemoved: false, applyUrl: "", ...mode.detail } }) }));
   await context.route("https://gladiator.hirist.tech/user/profile**", (route) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ id: 1, functionalArea: { id: 1, name: "Software Developer" } }) }));
-  await context.route("https://assessmentapi.hirist.tech/**", (route) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(QUESTIONNAIRE) }));
+  await context.route("https://assessmentapi.hirist.tech/**", (route) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(mode.form ? FORM_QUESTIONNAIRE : QUESTIONNAIRE) }));
   let presses = 0;
   await context.route("https://gladiator.hirist.tech/job/apply", (route) => {
     presses += 1;
@@ -213,6 +255,23 @@ async function run<T>(mode: Mode, body: (page: Page, presses: () => number) => P
     check("an answer that is none of the options asks the user, and sends nothing", refused instanceof NeedsAnswerError && presses() === 0);
     const done = await hiristApply.answer(page, watch, step, "1 month", 2);
     check("the last answer, then the page's own Next: sent, from the apply call's answer", done.kind === "sent" && presses() === 1, JSON.stringify(done));
+    watch.stop();
+  });
+
+  // 4. A one-page form (29 Nov, CarDekho): a radio question, a checkbox question, a text area, then Next.
+  await run({ form: true }, async (page, presses) => {
+    const watch = hiristApply.newWatch(page, "1");
+    let step = await hiristApply.pressApply(page, watch);
+    check("a radio question is a choice of its labels (wording numbered, \"*\" in a child)", step.kind === "question" && step.question.field.type === "select" && JSON.stringify(step.question.field.options) === JSON.stringify(["Yes", "No"]) && presses() === 0, JSON.stringify(step).slice(0, 200));
+    if (step.kind !== "question") return;
+    step = await hiristApply.answer(page, watch, step, "Yes", 1);
+    check("a checkbox question is a multiple choice of its labels", step.kind === "question" && step.question.field.type === "checkbox-group" && JSON.stringify(step.question.field.options) === JSON.stringify(["LangChain", "FAISS", "Pinecone"]), JSON.stringify(step).slice(0, 200));
+    if (step.kind !== "question") return;
+    step = await hiristApply.answer(page, watch, step, "LangChain, FAISS", 2);
+    check("the text area after them is a text question", step.kind === "question" && step.question.field.type === "text" && presses() === 0, JSON.stringify(step).slice(0, 200));
+    if (step.kind !== "question") return;
+    const done = await hiristApply.answer(page, watch, step, "30 days", 3);
+    check("radio, both boxes and the text taken, then Next: sent", done.kind === "sent" && presses() === 1, JSON.stringify(done));
     watch.stop();
   });
 
