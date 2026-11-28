@@ -38,12 +38,24 @@ type Asked = { question: string; mandatory: boolean; options: string[] };
  */
 export class HiristWatch implements SiteWatch {
   readonly replies: ApplyReply[] = [];
+  /** Hirist API calls made since the press that are not reads or that failed, with Hirist's own message: for a failure to say what the page did. */
+  readonly calls: string[] = [];
   questions: Asked[] | null = null;
   private readonly onResponse = (response: Response) => {
     const url = new URL(response.url());
     const method = response.request().method();
     if (method !== "GET" && APPLY_HOST.test(url.host) && APPLY_PATH.test(url.pathname)) {
       this.replies.push({ status: response.status(), path: url.pathname.replace(/[0-9]{4,}/g, "<id>"), ok: response.status() >= 200 && response.status() < 300 });
+    }
+    if (/hirist/i.test(url.host) && (method !== "GET" || response.status() >= 400) && !/audit-uba|^logs\.|chat/.test(url.host)) {
+      const line = `${method} ${response.status()} ${url.pathname.replace(/[0-9]{4,}/g, "<id>")}`;
+      void response
+        .json()
+        .then((json: unknown) => {
+          const message = /"message":"([^"]{0,80})"/.exec(JSON.stringify(json) ?? "")?.[1];
+          this.calls.push(message ? `${line} "${message.replace(/[0-9]{4,}/g, "<n>")}"` : line);
+        })
+        .catch(() => this.calls.push(line));
     }
     if (QUESTIONNAIRE_CALL.test(response.url())) {
       void response
@@ -218,7 +230,7 @@ async function settle(page: Page, watch: HiristWatch, ms: number, questionsExpec
     if ((await page.locator("iframe[src*='recaptcha/api2/bframe'], iframe[src*='recaptcha/enterprise/bframe'], iframe[src*='hcaptcha']").count().catch(() => 0)) > 0) return { kind: "stopped", stop: "challenge", detail: "Hirist asked for a check" };
     if (await page.locator("input[name='otpIdentifier']").first().isVisible().catch(() => false)) return { kind: "stopped", stop: "needs_signin", detail: "Hirist asked to sign in" };
     const gap = await profileGapShown(page);
-    if (gap) throw new NotSentError(`Hirist wants "${gap.toLowerCase()}" set in your Hirist profile before it takes applications. Nothing was sent. Update it on hirist.tech, then retry.`);
+    if (gap) throw new NotSentError(`Hirist wants "${gap.toLowerCase()}" set in your Hirist profile before it takes applications. Nothing was sent. Update it on hirist.tech, then retry. (Calls since the press: ${watch.calls.slice(-4).join("; ") || "none"})`);
     // Hirist takes no application until the profile is complete (28 Nov, the owner's first real Apply: the press opened its
     // profile wizard, "Please fill in your Personal Details", Step 1 of 5, resume to upload). Nothing was sent.
     if (await profileWizardShown(page)) throw new NotSentError("Hirist wants your Hirist profile finished first (resume and personal details) before it takes applications. Nothing was sent. Finish it on hirist.tech, then retry.");
