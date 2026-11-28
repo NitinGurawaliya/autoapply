@@ -25,6 +25,7 @@ const BLOCKS: Record<string, Omit<Outcome, "tone">> = {
   source_not_connected: { headline: "Connect your account first", next: "Your agent applies through your own account on this site. Connect it from Account, then retry." },
   source_needs_signin: { headline: "Sign in again", next: "The job site signed you out. Sign in again from Account, then retry." },
   source_paused: { headline: "Paused on this site for now", next: "The job site asked for a check, so your agent paused there for a day. Retry tomorrow, or apply on the site yourself." },
+  max_applies_per_day_hirist: { headline: "That's all on Hirist for today", next: "Your agent has applied as often as it may on Hirist today. Swipe again tomorrow." },
   max_applies_per_day_naukri: { headline: "That's all on Naukri for today", next: "Your agent has applied as often as it may on Naukri today. Swipe again tomorrow." },
   already_applied_on_site: { headline: "You already applied", next: "Naukri shows you applied to this job yourself, so your agent left it." },
 };
