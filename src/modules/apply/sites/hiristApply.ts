@@ -164,6 +164,18 @@ function questionStep(page: Page, watch: HiristWatch, index: number, layout: Lay
   };
 }
 
+/**
+ * Hirist's "<field> required!" modal with its "Update Profile" button (28 Nov, the owner's second real Apply: "Functional area
+ * required!", the press sent nothing): a profile field Hirist wants before it takes applications. Its own heading, letters
+ * only, or null when no such modal is on screen.
+ */
+async function profileGapShown(page: Page): Promise<string | null> {
+  const text = await page.locator("body").innerText({ timeout: 2000 }).catch(() => "");
+  if (!/update profile/i.test(text)) return null;
+  const heading = /^([A-Za-z ]{3,40}) required!?$/m.exec(text);
+  return heading ? heading[1].trim() : null;
+}
+
 /** Hirist's own profile-setup wizard on screen: its personal-details step has a "Save & Next" button and its own heading. */
 async function profileWizardShown(page: Page): Promise<boolean> {
   const text = await page.locator("body").innerText({ timeout: 2000 }).catch(() => "");
@@ -179,6 +191,8 @@ async function settle(page: Page, watch: HiristWatch, ms: number, questionsExpec
   while (Date.now() < deadline) {
     if ((await page.locator("iframe[src*='recaptcha/api2/bframe'], iframe[src*='recaptcha/enterprise/bframe'], iframe[src*='hcaptcha']").count().catch(() => 0)) > 0) return { kind: "stopped", stop: "challenge", detail: "Hirist asked for a check" };
     if (await page.locator("input[name='otpIdentifier']").first().isVisible().catch(() => false)) return { kind: "stopped", stop: "needs_signin", detail: "Hirist asked to sign in" };
+    const gap = await profileGapShown(page);
+    if (gap) throw new NotSentError(`Hirist wants "${gap.toLowerCase()}" set in your Hirist profile before it takes applications. Nothing was sent. Update it on hirist.tech, then retry.`);
     // Hirist takes no application until the profile is complete (28 Nov, the owner's first real Apply: the press opened its
     // profile wizard, "Please fill in your Personal Details", Step 1 of 5, resume to upload). Nothing was sent.
     if (await profileWizardShown(page)) throw new NotSentError("Hirist wants your Hirist profile finished first (resume and personal details) before it takes applications. Nothing was sent. Finish it on hirist.tech, then retry.");

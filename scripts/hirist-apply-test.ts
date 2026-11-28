@@ -21,6 +21,7 @@ type Mode = {
   detail?: Record<string, unknown>;
   screening?: boolean; // Apply opens the screening page
   applyStatus?: number; // the apply call's answer (200 sent)
+  gap?: boolean; // Apply opens Hirist's "Functional area required!" modal (a profile field missing)
   wizard?: boolean; // Apply opens Hirist's profile-setup wizard (an incomplete Hirist profile)
 };
 
@@ -51,6 +52,7 @@ const JOB_PAGE = (mode: Mode) => `<!doctype html><html><body>
   const post = () => fetch(CORS + "/job/apply", { method: "POST", body: "{}" }).then(() => { app.querySelectorAll("button").forEach((b) => (b.textContent = "Applied")); }).catch(() => {});
   document.querySelectorAll(".a1, .a2").forEach((button) => (button.onclick = () => {
     if (button.textContent !== "Apply") return;
+    if (${mode.gap ? "true" : "false"}) { app.insertAdjacentHTML("beforeend", '<div><h3>Functional area required!</h3><p>Please update your functional area to help us show better job recommendations.</p><button>Update Profile</button></div>'); return; }
     if (${mode.wizard ? "true" : "false"}) { app.innerHTML = '<h2>Please fill in your Personal Details</h2><button>Save & Next</button>'; return; }
     if (${mode.screening ? "true" : "false"}) {
       history.pushState({}, "", "/job/1/screening");
@@ -146,6 +148,18 @@ async function run<T>(mode: Mode, body: (page: Page, presses: () => number) => P
       thrown = error;
     }
     check("Apply that opens Hirist's profile wizard is not sent, and says to finish the profile", thrown instanceof NotSentError && /profile/i.test((thrown as Error).message) && presses() === 0, thrown instanceof Error ? thrown.message.slice(0, 80) : "no error");
+    watch.stop();
+  });
+
+  await run({ gap: true }, async (page, presses) => {
+    const watch = hiristApply.newWatch(page, "1");
+    let thrown: unknown = null;
+    try {
+      await hiristApply.pressApply(page, watch);
+    } catch (error) {
+      thrown = error;
+    }
+    check("Apply that opens Hirist's \"Functional area required!\" modal is not sent, and names the missing field", thrown instanceof NotSentError && /functional area/.test((thrown as Error).message) && presses() === 0, thrown instanceof Error ? thrown.message.slice(0, 90) : "no error");
     watch.stop();
   });
 
