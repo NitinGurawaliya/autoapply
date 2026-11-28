@@ -5,6 +5,7 @@ import { sitesOn } from "@/lib/site-flags";
 import { daysAgoLabel } from "@/lib/days";
 import { cachedFeed, cachedFeedDegraded, cachedFeedExtra, rememberFeed } from "@/lib/feed-cache";
 import { employerKey, feedHistory, loadRules, roleKey } from "@/modules/governance";
+import { mixBoards } from "./mix";
 // The brief file itself, not the profile index (which pulls in resume parsing).
 import { briefOf } from "@/modules/profile/brief";
 import { fitJobs, fitOn, type FitStore, type FitWho } from "./fit";
@@ -46,7 +47,9 @@ export async function feedBoardsFor(userId: string): Promise<string[]> {
 // tagging.ts); US and OTHER = jobs abroad, shown only when the user picks them.
 const COUNTRIES = ["IN", "REMOTE", "US", "OTHER"] as const;
 export const DEFAULT_PLACES = ["IN", "REMOTE"];
-export const DEFAULT_FEED_DAYS = 60;
+// Every open job (28 Nov, owner: "all the jobs from all the past days"): 3,174 open India jobs were older than the old 60
+// days and never reached a feed. `days` is capped at 365 (parseFeedFilters).
+export const DEFAULT_FEED_DAYS = 365;
 export const STAGES = ["startup", "midsize", "mnc"] as const;
 export type Tier = "strong" | "good" | "stretch";
 
@@ -1133,10 +1136,11 @@ async function scoreFeed(userId: string, filters: FeedFilters, view: FeedView, e
       rank: job.score + job.verdict.nudge - (job.learnedNote ? LEARNED_RANK : 0),
     }))
     // Rows arrive ordered by id, so equal-ranked cards (and duplicate listings) always come out the same way.
-    .sort((a, b) => b.rank - a.rank || b.score - a.score || a.daysAgo - b.daysAgo)
-    .map(({ rank, ...job }) => {
-      void rank;
-      return job;
-    });
-  return (evaluation || view === "skipped" ? ranked : applyFeedFloor(ranked)).slice(0, run ? undefined : (evaluation?.limit ?? FEED_SIZE));
+    .sort((a, b) => b.rank - a.rank || b.score - a.score || a.daysAgo - b.daysAgo);
+  // Mixed across boards (mix.ts), not one board's jobs together; the evaluation keeps the plain order.
+  const ordered = (evaluation ? ranked : mixBoards(ranked)).map(({ rank, ...job }) => {
+    void rank;
+    return job;
+  });
+  return (evaluation || view === "skipped" ? ordered : applyFeedFloor(ordered)).slice(0, run ? undefined : (evaluation?.limit ?? FEED_SIZE));
 }

@@ -11,6 +11,7 @@ import { employerKey, feedHistory, loadRules, roleKey } from "../src/modules/gov
 import { candidateShows, companyResultsById, fitJobs, fitOn, judge, judgeJobs, listFeed, parseFeedFilters, profileVector, scoreJob, tracksOf } from "../src/modules/jobs";
 import { briefOf } from "../src/modules/profile/brief";
 import { jobGate, readingGateOn } from "../src/modules/jobs/gate";
+import { mixBoards } from "../src/modules/jobs/mix";
 import { applyFeedFloor, dedupeListings, feedBoardsFor, feedFloor, feedRows, feedTracks, levelsFor, yearsReach } from "../src/modules/jobs/match";
 
 let failed = 0;
@@ -154,9 +155,11 @@ async function referenceFeed(userId: string) {
     .filter((job) => !history.companiesAtCap.has(job.employer));
   }
   return applyFeedFloor(
-    dedupeListings(scored)
-      .map((job) => ({ ...job, rank: job.score + job.verdict.nudge }))
-      .sort((a, b) => b.rank - a.rank || b.score - a.score || a.daysAgo - b.daysAgo),
+    mixBoards(
+      dedupeListings(scored)
+        .map((job) => ({ ...job, rank: job.score + job.verdict.nudge }))
+        .sort((a, b) => b.rank - a.rank || b.score - a.score || a.daysAgo - b.daysAgo),
+    ),
   ).slice(0, 40);
 }
 

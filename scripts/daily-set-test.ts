@@ -1,6 +1,10 @@
 // The daily set (Phase P, P7, modules/jobs/daily.ts): built once per user per India day, released four at a time by
 // compare-and-set, swipes read from the Swipe table, rebuilt when the fields change, no short or degraded sets, one push
 // a day. Throwaway test users and mock jobs, all removed. Run: npx tsx scripts/daily-set-test.ts
+// This test is about the set, on its own fixture jobs. A real job in a test user's feed scores by the model, so a borderline
+// one flips in and out between two reads and breaks the comparisons. A floor above every score keeps only the mock
+// jobs, which always pass it (the feed's own floor is off by default since 28 Nov).
+process.env.FEED_FLOOR = "101";
 process.env.DAILY_SET = "1";
 // Since Phase R the whole set is released at once; these checks pin batches of four to keep testing the release.
 process.env.DAILY_RELEASE = "4";
@@ -9,7 +13,8 @@ import { db } from "../src/lib/db";
 import { dropFromFeed, forgetFeed } from "../src/lib/feed-cache";
 import { deleteAccount } from "../src/modules/account";
 import { dailyView, ensureDailySet, hasSetToday, isDefaultFeed, listFeed, markRevealed, parseFeedFilters, releaseMore } from "../src/modules/jobs";
-import { PER_EMPLOYER, pushDailySets, spreadEmployers } from "../src/modules/jobs/daily";
+import { PER_EMPLOYER, pushDailySets, setSize, spreadEmployers } from "../src/modules/jobs/daily";
+import { rankedFeed } from "../src/modules/jobs/match";
 import { employerKey } from "../src/modules/governance";
 
 let failed = 0;
@@ -47,8 +52,9 @@ async function main() {
     check("a new user gets a set of 12 on the first request", a?.jobIds.length === 12 && rows.length === 1, `${a?.jobIds.length} ${rows.length}`);
     check("two requests at once get the same set", JSON.stringify(a?.jobIds) === JSON.stringify(b?.jobIds));
     const set = a!.jobIds;
-    const ranked = (await listFeed(user.id, parseFeedFilters({}))).map((job) => job.id);
-    // The top of the ranked feed with at most 2 of one employer (Phase X, X6), as the set builder takes it.
+    // The set builder reads the first setSize() * 4 of the whole ranked list, so the employer cap has room (X6).
+    const ranked = (await rankedFeed(user.id, parseFeedFilters({}))).jobs.slice(0, setSize() * 4).map((job) => job.id);
+    // The top of those with at most 2 of one employer (Phase X, X6), as the set builder takes it.
     const owners = await db.job.findMany({ where: { id: { in: ranked } }, select: { id: true, companyId: true, company: { select: { employerId: true } } } });
     const keyOf = new Map(owners.map((job) => [job.id, employerKey({ employerId: job.company.employerId, companyId: job.companyId })]));
     const expected = spreadEmployers(ranked, (id) => keyOf.get(id) ?? id, PER_EMPLOYER, 12);

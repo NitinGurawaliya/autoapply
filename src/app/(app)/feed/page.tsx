@@ -62,10 +62,16 @@ const WINDOWS = [
   { id: "1", label: "Last day" },
   { id: "7", label: "Last 7 days" },
   { id: "30", label: "Last 30 days" },
-  { id: "60", label: "Any open job" },
+  { id: String(DEFAULT_FEED_DAYS), label: "Any open job" },
 ] as const;
 
 type Query = Record<string, string | string[] | undefined>;
+
+/**
+ * The All jobs list (Phase X, X3) is built but hidden for now (owner, 28 Nov): the feed itself shows every job, mixed
+ * across boards. ALL_JOBS=1 brings back the Today's picks | All jobs switch and /feed?mode=all.
+ */
+const allJobsOn = () => process.env.ALL_JOBS === "1";
 
 function one(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
@@ -111,7 +117,7 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in");
   const params = await searchParams;
-  if (one(params.mode) === "all") return <AllJobs userId={user.id} params={params} />;
+  if (allJobsOn() && one(params.mode) === "all") return <AllJobs userId={user.id} params={params} />;
   const filters = parseFeedFilters({
     boards: one(params.boards),
     country: one(params.country),
@@ -179,7 +185,7 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
       removeHref: href(current, { expMax: "" }),
     });
   }
-  if (current.days !== "60") {
+  if (current.days !== String(DEFAULT_FEED_DAYS)) {
     active.push({
       label: WINDOWS.find((window) => window.id === current.days)?.label ?? `Last ${current.days} days`,
       removeHref: href(current, { days: String(DEFAULT_FEED_DAYS) }),
@@ -266,7 +272,7 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
       <Suspense fallback={null}>
         <GapsLine userId={user.id} />
       </Suspense>
-      {view === "new" ? <FeedModeSwitch mode="picks" picksHref={mainHref} /> : null}
+      {view === "new" && allJobsOn() ? <FeedModeSwitch mode="picks" picksHref={mainHref} /> : null}
       {view === "skipped" ? (
         <div className="flex items-center justify-between gap-3 px-5 pt-3">
           <h1 className="m-0 type-heading">Jobs you skipped</h1>
