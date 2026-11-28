@@ -47,7 +47,9 @@ export class HiristWatch implements SiteWatch {
     if (method !== "GET" && APPLY_HOST.test(url.host) && APPLY_PATH.test(url.pathname)) {
       this.replies.push({ status: response.status(), path: url.pathname.replace(/[0-9]{4,}/g, "<id>"), ok: response.status() >= 200 && response.status() < 300 });
     }
-    if (/hirist/i.test(url.host) && (method !== "GET" || response.status() >= 400) && !/audit-uba|^logs\.|chat/.test(url.host)) {
+    // Every Hirist API call since the press, reads too (28 Nov: the first log kept only writes and failures and showed none while
+    // the page raised a missing-field modal), except the page's constant background calls.
+    if (/hirist/i.test(url.host) && !/audit-uba|^logs\.|chat/.test(url.host) && !/getLatestBlogs|industry|notification|saved-jobs|similarjobs|magic-rank|validate/.test(url.pathname)) {
       const line = `${method} ${response.status()} ${url.pathname.replace(/[0-9]{4,}/g, "<id>")}`;
       void response
         .json()
@@ -230,10 +232,12 @@ async function settle(page: Page, watch: HiristWatch, ms: number, questionsExpec
     if ((await page.locator("iframe[src*='recaptcha/api2/bframe'], iframe[src*='recaptcha/enterprise/bframe'], iframe[src*='hcaptcha']").count().catch(() => 0)) > 0) return { kind: "stopped", stop: "challenge", detail: "Hirist asked for a check" };
     if (await page.locator("input[name='otpIdentifier']").first().isVisible().catch(() => false)) return { kind: "stopped", stop: "needs_signin", detail: "Hirist asked to sign in" };
     const gap = await profileGapShown(page);
-    if (gap) throw new NotSentError(`Hirist wants "${gap.toLowerCase()}" set in your Hirist profile before it takes applications. Nothing was sent. Update it on hirist.tech, then retry. (Calls since the press: ${watch.calls.slice(-4).join("; ") || "none"})`);
+    if (gap) throw new NotSentError(`Hirist wants "${gap.toLowerCase()}" set in your Hirist profile before it takes applications. Nothing was sent. Update it on hirist.tech, then retry. (Calls since the press: ${watch.calls.slice(-7).join("; ") || "none"})`);
     // Hirist takes no application until the profile is complete (28 Nov, the owner's first real Apply: the press opened its
     // profile wizard, "Please fill in your Personal Details", Step 1 of 5, resume to upload). Nothing was sent.
     if (await profileWizardShown(page)) throw new NotSentError("Hirist wants your Hirist profile finished first (resume and personal details) before it takes applications. Nothing was sent. Finish it on hirist.tech, then retry.");
+    // After a real apply Hirist moves the page to /job/applied?jobId=<id> ("Your application has been submitted successfully!").
+    if (new URL(page.url()).pathname === "/job/applied") return { kind: "sent", evidence: "Hirist moved the job page to its applied page" };
     const sent = watch.replies.find((reply) => reply.ok);
     if (sent) return { kind: "sent", evidence: `Hirist's apply service answered ${sent.status} (${sent.path})` };
     const failed = watch.replies.find((reply) => !reply.ok);
