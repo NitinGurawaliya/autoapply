@@ -3,7 +3,8 @@
 // npx tsx scripts/hirist-listing-test.ts
 import { readFileSync } from "node:fs";
 import { adapterBoardOfHost } from "../src/modules/jobs/boards";
-import { companyQuery, fromSearch, jobUrl, planSearches, searchUrl, withDetail } from "../src/modules/jobs/fetchers/hirist";
+import { companyQuery, companySlug, fromSearch, jobUrl, planSearches, searchUrl, withDetail } from "../src/modules/jobs/fetchers/hirist";
+import { slugPart } from "../src/modules/jobs/fetchers/naukri";
 import { requiredYears, tagPosting } from "../src/modules/jobs/tagging";
 
 let failed = 0;
@@ -36,6 +37,7 @@ check("plain http is not followed", fromSearch(toHttp, adapterBoardOfHost).listi
 check("id, title and company", backend.externalId === "9100001" && backend.title === "Senior Backend Engineer" && backend.company.name === "Acme Software" && backend.company.slug === "7001");
 check("the company's logo is kept only over https", backend.company.logoUrl === "https://img.example.test/acme.png" && qa.company.logoUrl === null);
 check("the job page is the slug of company and title, then the id", backend.applyUrl === "https://www.hirist.tech/j/acme-software-senior-backend-engineer-9100001", backend.applyUrl);
+check("a company id of 0 is no id: the name keys the company", companySlug(0 as unknown as string, "Yoda Technologies") === slugPart("Yoda Technologies") && companySlug("0", "Acme") !== "0" && companySlug("7001", "Acme") === "7001" && companySlug(null, "Acme") === slugPart("Acme"));
 check("a job-detail path from Hirist is used as given", jobUrl({ id: "1", title: "x", companyName: "y", jobDetailUrl: "/j/real-slug-1" }) === "https://www.hirist.tech/j/real-slug-1");
 check("the place, and remote from Hirist's work-from-home flag", backend.location === "Pune" && backend.isRemote === false && data.location === "Bangalore" && data.isRemote === true);
 check("posted time from the epoch milliseconds", backend.postedAt.getTime() === 1795753248424);

@@ -92,6 +92,16 @@ export function applyKindOf(applyUrl: string | null | undefined, boardOfHost: (h
   return board ? { kind: "board", via: board, url: url.toString() } : { kind: "none", via: null, url: null };
 }
 
+/**
+ * The company's key: Hirist's own company id, or the name when it has none. 29 Nov: Hirist gives `companyId: 0` for
+ * jobs it keeps no company page for, and "0" as the key put 108 jobs of many employers under one company, named after
+ * the first one read (and their applies under that one's weekly limit).
+ */
+export function companySlug(companyId: string | null | undefined, companyName: string) {
+  const own = String(companyId ?? "").trim();
+  return own && !/^0+$/.test(own) ? own : slugPart(companyName);
+}
+
 /** The job's own page: Hirist's slug is the company and the title, then the id; the id alone opens it (probe, 27 Nov). */
 export function jobUrl(listing: { id: string; title: string; companyName: string; jobDetailUrl?: string | null }) {
   const given = (listing.jobDetailUrl ?? "").trim();
@@ -134,7 +144,7 @@ function toListing(raw: unknown, boardOfHost: (host: string) => string | null): 
     },
     applyKind: apply.kind,
     applyVia: apply.via,
-    company: { slug: String(listing.companyData?.companyId ?? "").trim() || slugPart(companyName), name: companyName, logoUrl: logo && /^https:\/\//i.test(logo) ? logo : null },
+    company: { slug: companySlug(listing.companyData?.companyId, companyName), name: companyName, logoUrl: logo && /^https:\/\//i.test(logo) ? logo : null },
   };
 }
 

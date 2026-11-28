@@ -225,6 +225,17 @@ const CHECKBOX_STATE = `((drawer, option, tick) => {
   return Boolean(box.checked);
 })`;
 
+/**
+ * Ticks the drawer's checkbox `option`: its label first, then the checkbox itself when the label did not tick it (28 Nov:
+ * a label Naukri renders under its own layer took no click, 30 s timeout, Save left disabled).
+ */
+async function tickOption(page: Page, option: string) {
+  const clicked = await page.locator(DRAWER).locator("label.mcc__label").filter({ hasText: exact(option) }).last().click({ timeout: 5_000 }).then(() => true, () => false);
+  if (!clicked || !(await page.evaluate(`${CHECKBOX_STATE}(${JSON.stringify(DRAWER)}, ${JSON.stringify(option)}, false)`))) {
+    await page.evaluate(`${CHECKBOX_STATE}(${JSON.stringify(DRAWER)}, ${JSON.stringify(option)}, true)`);
+  }
+}
+
 async function save(page: Page) {
   const button = page.locator(`${DRAWER} .sendMsg`).last();
   await button.click({ timeout: 10_000 });
@@ -245,7 +256,17 @@ export async function answer(page: Page, watch: ApplyWatch, current: { question:
 
   if (value === null) {
     if (!question.skip) throw new NeedsAnswerError(pending());
-    await drawer.locator(".chatbot_Chip").filter({ hasText: exact(question.skip) }).last().click();
+    // 29 Nov, Shipmozo: a multi-select question's "Skip this question" is one of its checkboxes (a radio question's, one of
+    // its radios), then Save; elsewhere a chip.
+    if (question.control === "checkbox") {
+      await tickOption(page, question.skip);
+      await save(page);
+    } else if (question.control === "radio") {
+      await drawer.locator("label.ssrc__label").filter({ hasText: exact(question.skip) }).last().click({ timeout: 10_000 });
+      await save(page);
+    } else {
+      await pressChip(page, question.skip, question.field.label);
+    }
     return nextStep(page, watch, since, step + 1);
   }
 
@@ -261,14 +282,7 @@ export async function answer(page: Page, watch: ApplyWatch, current: { question:
     case "checkbox": {
       const picked = optionsFor(options, value);
       if (!picked) throw new NeedsAnswerError(pending());
-      for (const option of picked) {
-        // 28 Nov: a label Naukri renders under its own layer took no click (30 s timeout, Save left disabled), so the
-        // option's own checkbox is ticked when the label does not tick it.
-        const clicked = await drawer.locator("label.mcc__label").filter({ hasText: exact(option) }).last().click({ timeout: 5_000 }).then(() => true, () => false);
-        if (!clicked || !(await page.evaluate(`${CHECKBOX_STATE}(${JSON.stringify(DRAWER)}, ${JSON.stringify(option)}, false)`))) {
-          await page.evaluate(`${CHECKBOX_STATE}(${JSON.stringify(DRAWER)}, ${JSON.stringify(option)}, true)`);
-        }
-      }
+      for (const option of picked) await tickOption(page, option);
       await save(page);
       break;
     }
