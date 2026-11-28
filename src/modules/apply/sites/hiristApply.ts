@@ -178,7 +178,8 @@ const MARK_QUESTIONS = `((needles) => {
     if (start < 0) return { found: false, textareas: 0, buttons: [] };
     const next = starts.slice(index + 1).find((position) => position > start);
     const segment = everything.slice(start, next === undefined ? everything.length : next);
-    const areas = segment.filter((element) => element.tagName === "TEXTAREA" && shown(element));
+    // A text area, or a one-line box (28 Nov: CarDekho's screening asked in an input, "showed no box for a question").
+    const areas = segment.filter((element) => (element.tagName === "TEXTAREA" || (element.tagName === "INPUT" && ["text", "number", "tel", "email"].includes(element.type) && !["query", "loc", "experience", "otpIdentifier"].includes(element.name))) && shown(element));
     const buttons = segment.filter((element) => element.tagName === "BUTTON" && shown(element) && !["next", "back", "previous"].includes(norm(element.textContent)));
     [...areas, ...buttons].forEach((element) => element.setAttribute("data-hq", String(index)));
     return { found: true, textareas: areas.length, buttons: buttons.map((element) => (element.innerText || "").trim()) };
@@ -323,7 +324,7 @@ export async function answer(page: Page, watch: SiteWatch, step: Extract<SiteSte
       if (!option) throw new NeedsAnswerError(pending());
       await mine.filter({ hasText: exact(option) }).first().click();
     } else {
-      const area = page.locator(`textarea[data-hq="${index}"]`).first();
+      const area = page.locator(`textarea[data-hq="${index}"], input[data-hq="${index}"]`).first();
       if (!(await area.isVisible().catch(() => false))) throw new NotSentError("Hirist's screening page showed no box for a question");
       await area.fill(value);
     }

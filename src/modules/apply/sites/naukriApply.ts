@@ -210,6 +210,21 @@ async function pressChip(page: Page, option: string, label: string) {
   });
 }
 
+// Whether the drawer's checkbox for `option` is ticked; with `tick`, ticks it first when it is not (the input's own click, so
+// the page's handlers run). The checkbox is the label's `for` target, or the checkbox beside the label.
+const CHECKBOX_STATE = `((drawer, option, tick) => {
+  const root = document.querySelector(drawer);
+  if (!root) return false;
+  const want = option.replace(/\\s+/g, " ").trim().toLowerCase();
+  const labels = Array.from(root.querySelectorAll("label.mcc__label")).filter((l) => (l.innerText || l.textContent || "").replace(/\\s+/g, " ").trim().toLowerCase() === want);
+  const label = labels[labels.length - 1];
+  if (!label) return false;
+  const box = (label.htmlFor && document.getElementById(label.htmlFor)) || (label.parentElement && label.parentElement.querySelector("input[type=checkbox]"));
+  if (!box) return false;
+  if (tick && !box.checked) box.click();
+  return Boolean(box.checked);
+})`;
+
 async function save(page: Page) {
   const button = page.locator(`${DRAWER} .sendMsg`).last();
   await button.click({ timeout: 10_000 });
@@ -246,7 +261,14 @@ export async function answer(page: Page, watch: ApplyWatch, current: { question:
     case "checkbox": {
       const picked = optionsFor(options, value);
       if (!picked) throw new NeedsAnswerError(pending());
-      for (const option of picked) await drawer.locator("label.mcc__label").filter({ hasText: exact(option) }).last().click();
+      for (const option of picked) {
+        // 28 Nov: a label Naukri renders under its own layer took no click (30 s timeout, Save left disabled), so the
+        // option's own checkbox is ticked when the label does not tick it.
+        const clicked = await drawer.locator("label.mcc__label").filter({ hasText: exact(option) }).last().click({ timeout: 5_000 }).then(() => true, () => false);
+        if (!clicked || !(await page.evaluate(`${CHECKBOX_STATE}(${JSON.stringify(DRAWER)}, ${JSON.stringify(option)}, false)`))) {
+          await page.evaluate(`${CHECKBOX_STATE}(${JSON.stringify(DRAWER)}, ${JSON.stringify(option)}, true)`);
+        }
+      }
       await save(page);
       break;
     }
