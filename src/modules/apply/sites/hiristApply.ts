@@ -82,8 +82,34 @@ export function askedOf(json: unknown): Asked[] {
 
 const visibleButtons = (page: Page) => page.locator("button:visible");
 
+// The job page asks Hirist for the user's own profile a moment after its Apply button shows, and checks the profile on the press
+// (28 Nov: a press made the instant the button appeared got "Functional area required!" with the profile complete, as the
+// owner's own browser applied fine). So a press waits until the page's own profile call has answered.
+const PROFILE_CALL = /gladiator\.hirist\.tech\/user\/profile/i;
+const profileSeen = new WeakMap<Page, { answered: boolean }>();
+function trackProfile(page: Page) {
+  if (profileSeen.has(page)) return;
+  const state = { answered: false };
+  profileSeen.set(page, state);
+  page.on("response", (response) => {
+    if (PROFILE_CALL.test(response.url()) && response.status() === 200) state.answered = true;
+  });
+  // A new document starts the page's loading again.
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame()) state.answered = false;
+  });
+}
+
+async function profileLoaded(page: Page) {
+  const state = profileSeen.get(page);
+  for (let waited = 0; state && !state.answered && waited < 15_000; waited += 300) await page.waitForTimeout(300);
+  // The page then settles its own state from the answer.
+  await page.waitForTimeout(1500);
+}
+
 /** What the job page offers, signed in, before anything is pressed. */
 export async function readJobPage(page: Page): Promise<JobPageRead> {
+  trackProfile(page);
   // Hirist's own job record again, as the page fetches it: expired, or sent to the company's own site. Each reply is read as it
   // arrives and the first that reads is kept: a reply of the page being navigated away from never finishes reading
   // (response.json() waits for ever), so it must not be waited for.
@@ -220,6 +246,7 @@ export async function pressApply(page: Page, watch: SiteWatch): Promise<SiteStep
   const hirist = watch as HiristWatch;
   const button = visibleButtons(page).filter({ hasText: /^Apply$/ }).first();
   if (!(await button.isVisible().catch(() => false))) return { kind: "unclear", detail: "Hirist's job page showed no Apply button" };
+  await profileLoaded(page);
   await button.click();
   return settle(page, hirist, WAIT_MS, true);
 }

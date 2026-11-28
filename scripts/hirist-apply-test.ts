@@ -48,10 +48,14 @@ const JOB_PAGE = (mode: Mode) => `<!doctype html><html><body>
 <script>
   const CORS = "https://gladiator.hirist.tech";
   fetch(CORS + "/job/detail?jobcode=1").catch(() => {});
+  // Hirist's page learns the user's profile a moment after its Apply button shows; a press before that gets the missing-field modal.
+  let profileReady = false;
+  setTimeout(() => fetch(CORS + "/user/profile?apply=true").then(() => { profileReady = true; }).catch(() => {}), 1500);
   const app = document.getElementById("app");
   const post = () => fetch(CORS + "/job/apply", { method: "POST", body: "{}" }).then(() => { app.querySelectorAll("button").forEach((b) => (b.textContent = "Applied")); }).catch(() => {});
   document.querySelectorAll(".a1, .a2").forEach((button) => (button.onclick = () => {
     if (button.textContent !== "Apply") return;
+    if (!profileReady) { app.insertAdjacentHTML("beforeend", '<div><h3>Functional area required!</h3><button>Update Profile</button></div>'); return; }
     if (${mode.gap ? "true" : "false"}) { app.insertAdjacentHTML("beforeend", '<div><h3>Functional area required!</h3><p>Please update your functional area to help us show better job recommendations.</p><button>Update Profile</button></div>'); return; }
     if (${mode.wizard ? "true" : "false"}) { app.innerHTML = '<h2>Please fill in your Personal Details</h2><button>Save & Next</button>'; return; }
     if (${mode.screening ? "true" : "false"}) {
@@ -77,6 +81,7 @@ async function open(mode: Mode) {
   const cors = { "access-control-allow-origin": "*" };
   await context.route("https://www.hirist.tech/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: JOB_PAGE(mode) }));
   await context.route("https://gladiator.hirist.tech/job/detail**", (route) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ data: { id: 1, hasExpired: false, permanentlyRemoved: false, applyUrl: "", ...mode.detail } }) }));
+  await context.route("https://gladiator.hirist.tech/user/profile**", (route) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ id: 1, functionalArea: { id: 1, name: "Software Developer" } }) }));
   await context.route("https://assessmentapi.hirist.tech/**", (route) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(QUESTIONNAIRE) }));
   let presses = 0;
   await context.route("https://gladiator.hirist.tech/job/apply", (route) => {
@@ -135,6 +140,15 @@ async function run<T>(mode: Mode, body: (page: Page, presses: () => number) => P
     const watch = hiristApply.newWatch(page, "1");
     const step = await hiristApply.pressApply(page, watch);
     check("an apply call that fails is unclear, never sent", step.kind === "unclear" && /500/.test(step.detail), JSON.stringify(step));
+    watch.stop();
+  });
+
+  // 2a. The profile is learned a moment after the button shows: the press waits for it, so it is not met with the modal.
+  await run({}, async (page, presses) => {
+    const watch = hiristApply.newWatch(page, "1");
+    await hiristApply.readJobPage(page);
+    const step = await hiristApply.pressApply(page, watch);
+    check("a press right after the page loads waits for the profile call and sends (no false modal)", step.kind === "sent" && presses() === 1, JSON.stringify(step).slice(0, 120));
     watch.stop();
   });
 
