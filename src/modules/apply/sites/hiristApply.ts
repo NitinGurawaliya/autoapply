@@ -288,10 +288,15 @@ export async function pressApply(page: Page, watch: SiteWatch): Promise<SiteStep
     // Hirist's own Apply shows its "Functional area required!" nudge to a user whose functional area is one of two broad ones,
     // at most once a day in a browser (its page code: localStorage functionalAreaModalLastShown, 24 h), and lets the next
     // press through (29 Nov: our runs start without that memory, so every press met it; the owner's own browser applied).
-    // Closed as a person closes it, and Apply pressed once more; a nudge that comes back is a real gap, not sent.
+    // Closed as a person closes it; its Apply buttons then stay on their spinner (29 Nov), so the page is opened again, as a
+    // person reloads it, and Apply pressed once more. The page remembers the nudge for a day, so that press goes through; a
+    // nudge that comes back is a real gap, not sent.
     await dismissNudge(page);
+    await page.reload({ waitUntil: "domcontentloaded", timeout: 45_000 }).catch(() => undefined);
     const again = visibleButtons(page).filter({ hasText: /^Apply$/ }).first();
+    await again.waitFor({ state: "visible", timeout: 20_000 }).catch(() => undefined);
     if (!(await again.isVisible().catch(() => false))) throw error;
+    await profileLoaded(page);
     await again.click();
     return settle(page, hirist, WAIT_MS, true);
   }

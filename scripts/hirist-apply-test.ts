@@ -59,6 +59,8 @@ const JOB_PAGE = (mode: Mode) => `<!doctype html><html><body>
     if (!profileReady) { app.insertAdjacentHTML("beforeend", '<div><h3>Functional area required!</h3><button>Update Profile</button></div>'); return; }
     if (${mode.nudge ? "true" : "false"} && !localStorage.getItem("functionalAreaModalLastShown")) {
       localStorage.setItem("functionalAreaModalLastShown", String(Date.now()));
+      // As on Hirist: its Apply buttons stay on their spinner after the nudge.
+      document.querySelectorAll(".a1, .a2").forEach((b) => (b.textContent = ""));
       app.insertAdjacentHTML("beforeend", '<div id="nudge" role="dialog"><h3>Functional area required!</h3><p>Please update your functional area to help us show better job recommendations</p><button>Update Profile</button></div>');
       document.addEventListener("keydown", (e) => { if (e.key === "Escape") { const n = document.getElementById("nudge"); if (n) n.remove(); } });
       return;
