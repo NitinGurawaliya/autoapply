@@ -2,6 +2,7 @@ import { hostname } from "node:os";
 import { db } from "@/lib/db";
 import { APPLY_QUEUE, getBoss, INGEST_SOURCE_QUEUE, LEGACY_APPLY_QUEUES, READER_PLAN_QUEUE, READER_RUN_QUEUE, SITE_APPLY_QUEUE, SOURCE_CONNECT_QUEUE, SOURCE_INGEST_TICK } from "@/lib/queue";
 import { guardUndiciParserAssertions } from "@/lib/undici-guard";
+import { sitesOn } from "@/lib/site-flags";
 import { canShowWindow } from "@/modules/apply/browser";
 import { relayConfig, startRelay } from "@/modules/apply/sites/relay";
 import { sharedReaderOn } from "@/modules/sources";
@@ -93,8 +94,10 @@ async function main() {
   // screen applies; one without (the Docker worker) reads jobs only. The pre-18 Nov queues are emptied here too.
   const applies = canShowWindow();
   if (applies) for (const queue of [APPLY_QUEUE, ...LEGACY_APPLY_QUEUES]) await boss.work(queue, { localConcurrency: concurrency }, handleApply);
-  // Naukri applications (lib/queue.ts SITE_APPLY_QUEUE): one at a time per worker, in the user's own window.
-  if (applies) await boss.work(SITE_APPLY_QUEUE, { localConcurrency: 1 }, handleApply);
+  // Applications on a user's own signed-in site (Naukri; lib/queue.ts SITE_APPLY_QUEUE): one at a time per worker, in the user's
+  // own window. Only a worker that has a site's apply switched on (ENABLE_<SITE>_APPLY) takes them: one without it would pick
+  // an application up only to block it as "switched off" (28 Nov: a laptop apply worker did, for a swiped Naukri job).
+  if (applies && sitesOn("apply").length > 0) await boss.work(SITE_APPLY_QUEUE, { localConcurrency: 1 }, handleApply);
   // Signing in to a user's own job-site account (Naukri): a window the person sees, so a screen is needed (docs/naukri/TDD.md 4.2).
   if (applies) await startSignInRelay();
   if (applies) await boss.work(SOURCE_CONNECT_QUEUE, { localConcurrency: 2 }, handleSourceConnect);
