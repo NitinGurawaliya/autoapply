@@ -24,7 +24,8 @@ import { sendPush } from "@/lib/push";
 import { markStopped } from "@/modules/sources";
 import { SITE_INFO, SITES } from "@/modules/sources/sites";
 import { isSignedInApplySite, runGate, type SignedInApplySite } from "./sites/gate";
-import { answer, ApplyWatch, pressApply, readJobPage, type NaukriStep } from "./sites/naukriApply";
+import { driverOf } from "./sites/drivers";
+import type { SiteStep, SiteWatch } from "./sites/siteApply";
 import type { Answer, Profile } from "@prisma/client";
 import { trackSubmitted } from "@/lib/funnel";
 
@@ -695,7 +696,6 @@ async function execute(applicationId: string, options: { person?: boolean }) {
 // derived, guessed; never a guess where the rules forbid one) and asks the user for anything left, closing the window
 // first. Nothing is sent while a question is open: Naukri applies when the last answer is saved, and says so in its
 // own apply service's reply to its own page (sites/naukriChat.ts readApplyReply).
-const SITE_MAX_QUESTIONS = 15;
 const SITE_LABEL: Record<SignedInApplySite, string> = Object.fromEntries(SITES.map((site) => [site, SITE_INFO[site].label])) as Record<SignedInApplySite, string>;
 
 type SiteRunInput = {
@@ -780,6 +780,11 @@ async function runOnSite({ application, job, profile, answers, site, mock }: Sit
   const applicationId = application.id;
   const userId = application.userId;
   const label = SITE_LABEL[site];
+  const apply = driverOf(site).apply;
+  if (!apply) {
+    await block(applicationId, "board_not_supported", `Applying on ${label} is not built yet`);
+    return;
+  }
   const rules = loadRules();
   const pauseHours = sourceRules(site)?.pause_hours_after_challenge ?? 24;
   const attempt = application.attempt + 1;
@@ -804,7 +809,7 @@ async function runOnSite({ application, job, profile, answers, site, mock }: Sit
   };
 
   let session: Awaited<ReturnType<typeof openBrowser>> | null = null;
-  let watch: ApplyWatch | null = null;
+  let watch: SiteWatch | null = null;
   let confirmedSent = false;
   // The last thing pressed could have sent it: Apply itself, or a saved answer (the drawer's last one makes the page
   // apply). False while a question is open on screen, where nothing is sent.
@@ -813,7 +818,7 @@ async function runOnSite({ application, job, profile, answers, site, mock }: Sit
   try {
     session = await openBrowser(job.applyUrl, userId, mock ? { handoff: false } : { site, persist: false });
     const page = session.page;
-    const read = await readJobPage(page);
+    const read = await apply.readJobPage(page);
     if (read.kind === "stop") throw await stopSite(read.stop, read.detail);
     if (read.state === "already_applied") {
       // After a press of ours on an earlier run, Naukri recorded it (the drawer's last answer, or Apply itself): sent.
@@ -844,15 +849,15 @@ async function runOnSite({ application, job, profile, answers, site, mock }: Sit
       return;
     }
     await setApp(applicationId, { status: "filling" });
-    watch = new ApplyWatch(page, job.externalId);
+    watch = apply.newWatch(page, job.externalId);
     await writeEvent(applicationId, SUBMIT_ATTEMPT, `Apply is being pressed on ${label}: from here the application may have been sent`);
     maySent = true;
-    let step: NaukriStep = await pressApply(page, watch);
+    let step: SiteStep = await apply.pressApply(page, watch);
     let asked = 0;
     while (step.kind === "question") {
       maySent = false;
       asked += 1;
-      if (asked > SITE_MAX_QUESTIONS) throw new NotSentError(`${label} asked more than ${SITE_MAX_QUESTIONS} questions; nothing was sent`);
+      if (asked > apply.maxQuestions) throw new NotSentError(`${label} asked more than ${apply.maxQuestions} questions; nothing was sent`);
       if (asked === 1) await writeEvent(applicationId, "inspect", `${label} opened its questions`);
       const question = step.question;
       const { resolved } = await resolveForm({ userId, source: site, fields: [question.field], profile, answers, job: jobInfo, draftEssays: true, log: resolveLog });
@@ -867,7 +872,7 @@ async function runOnSite({ application, job, profile, answers, site, mock }: Sit
         return;
       }
       await setApp(applicationId, { status: "filling" });
-      step = await answer(page, watch, step, value ? value.value : null, asked);
+      step = await apply.answer(page, watch, step, value ? value.value : null, asked);
       maySent = true;
       if (value) {
         filled.push({ key: value.key, label: value.label, value: value.value, source: value.source, selector: value.selector, basis: value.basis });
@@ -881,7 +886,7 @@ async function runOnSite({ application, job, profile, answers, site, mock }: Sit
       // Naukri). Its own job page then says whether it recorded the application: "Applied" is the proof.
       await page.waitForTimeout(2500);
       await page.goto(job.applyUrl, { waitUntil: "domcontentloaded", timeout: 45_000 }).catch(() => undefined);
-      const after = await readJobPage(page).catch(() => null);
+      const after = await apply.readJobPage(page).catch(() => null);
       if (after?.kind === "state" && after.state === "already_applied") {
         step = { kind: "sent", evidence: `${label} shows this job as applied (its answer after the questions said nothing)` };
       }

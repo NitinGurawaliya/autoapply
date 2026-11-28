@@ -24,7 +24,7 @@ Built 27 Nov, offline checks PASS: `hirist-otp-test` (the steps against a page l
 **Done when:** `hirist-otp-test` PASS on a page laid out like Hirist's login (was: `hirist-connect-smoke`); the owner's real code connect leaves the connection `connected` with the session sealed; the worker log holds no code, number, email or page content.
 
 <a id="k19"></a>
-### [ ] K19 — Hirist apply
+### [~] K19 — Hirist apply
 Do: `apply/sites/hiristApply.ts` (job page state, Apply, screening answered by the answer engine, Hirist's reply), `app/mock/hirist`, `urls.ts` mock paths, routing to `apply-site`, `signed_in_sources.hirist` in `config/rules.json`.
 Design: [4.4 Apply](TDD.md#44-apply-as-naukri-k4).
 **Done when:** `hirist-mock-smoke` PASS (test profile, mock page, sent); a dry run on 3 real jobs presses nothing and reads each form; the owner's first real apply is sent, then `ENABLE_HIRIST_APPLY=1`.

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { FormField } from "../adapter";
+import type { JobPageState } from "./siteApply";
 
 // Naukri's own Apply, read without a browser (K4, docs/naukri/TDD.md 4.7): what the job page offers, what Naukri's apply
 // service answered, and the question its chat drawer asks now. Recon 5 Nov from Naukri's own scripts (the job page's
@@ -20,7 +21,7 @@ export const APPLY_CALL = /\/cloudgateway-workflow\/workflow-services\/apply-wor
 export const RESPOND_CALL = /\/cloudgateway-chatbot\/chatbot-services\/botapi\/v\d+\/respond(\?|$)/;
 
 /** What a Naukri job page offers before anything is pressed. */
-export type JobPageState = "apply" | "company_site" | "already_applied" | "interest_only" | "expired" | "unknown";
+export type { JobPageState } from "./siteApply";
 
 export type JobPageSignals = { apply: boolean; companySite: boolean; applied: boolean; interest: boolean; text: string };
 

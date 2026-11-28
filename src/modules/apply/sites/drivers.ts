@@ -9,15 +9,16 @@ import type { Site } from "@/modules/sources";
 import { enterLoginCode as hiristEnterCode, readJob as hiristReadJob, readSearch as hiristReadSearch, sendLoginCode as hiristSendCode, waitForSignIn as hiristWaitForSignIn } from "./hirist";
 import { onSignedInPage, readJob, readSearch, waitForSignIn, type SignInResult } from "./naukri";
 import { enterLoginCode, sendLoginCode, type OtpStep } from "./naukriOtp";
+import { answer as naukriAnswer, ApplyWatch as NaukriWatch, pressApply as naukriPressApply, readJobPage as naukriReadJobPage, type NaukriStep } from "./naukriApply";
 import type { PageRead, PageStop } from "./read";
+import type { SiteApply } from "./siteApply";
 
 export type { OtpStep } from "./naukriOtp";
 export type { SignInResult } from "./naukri";
 
 /**
  * One driver per signed-in portal (docs/hirist/TDD.md 4.1): what differs between Naukri and Hirist, behind one shape, so
- * the shared reader, a user's own read and the connect stay one piece of code. The apply part joins in K19, when a second
- * site applies.
+ * the shared reader, a user's own read, the connect and the apply run loop stay one piece of code.
  */
 export type SiteDriver = {
   site: Site;
@@ -48,6 +49,8 @@ export type SiteDriver = {
     sendCode(page: Page, loginId: string): Promise<OtpStep>;
     enterCode(page: Page, code: string): Promise<OtpStep>;
   };
+  /** The site's own Apply for the run loop (runner.ts runOnSite); null while the site's adapter is not built. */
+  apply: SiteApply | null;
 };
 
 const naukri: SiteDriver = {
@@ -67,6 +70,13 @@ const naukri: SiteDriver = {
     searchesFor: plannerOf("naukri"),
   },
   login: { loginId: "mobile", waitForSignIn, onSignedInPage, sendCode: sendLoginCode, enterCode: enterLoginCode },
+  apply: {
+    maxQuestions: 15,
+    readJobPage: naukriReadJobPage,
+    newWatch: (page, externalId) => new NaukriWatch(page, externalId),
+    pressApply: (page, watch) => naukriPressApply(page, watch as NaukriWatch),
+    answer: (page, watch, step, value, asked) => naukriAnswer(page, watch as NaukriWatch, step as Extract<NaukriStep, { kind: "question" }>, value, asked),
+  },
 };
 
 const hirist: SiteDriver = {
@@ -87,6 +97,7 @@ const hirist: SiteDriver = {
   },
   // Hirist has no per-user read (its jobs come from the shared reader), so there is no signed-in page to check.
   login: { loginId: "mobile_or_email", waitForSignIn: hiristWaitForSignIn, onSignedInPage: () => false, sendCode: hiristSendCode, enterCode: hiristEnterCode },
+  apply: null,
 };
 
 const DRIVERS: Partial<Record<Site, SiteDriver>> = { naukri, hirist };

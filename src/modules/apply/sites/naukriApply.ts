@@ -2,6 +2,7 @@ import type { Page, Response } from "playwright";
 import { customQuestionKey } from "@/modules/answers";
 import { NeedsAnswerError, NotSentError } from "../adapter";
 import { pageStop, type PageStop } from "./naukri";
+import type { JobPageRead } from "./siteApply";
 import { APPLY_CALL, dobParts, jobPageState, optionFor, optionsFor, questionOf, readApplyReply, RESPOND_CALL, type ApplyReply, type DrawerQuestion, type DrawerSnapshot, type JobPageSignals, type JobPageState } from "./naukriChat";
 
 // Naukri's own Apply in the user's signed-in window (K4, docs/naukri/TDD.md 4.7): the only Playwright code that presses
@@ -14,7 +15,7 @@ const WAIT_MS = 30_000;
 // After the bot's reply, the drawer is read only once nothing has changed for this long (it types messages in one by one).
 const SETTLE_MS = 1200;
 
-export type JobPageRead = { kind: "state"; state: JobPageState } | { kind: "stop"; stop: PageStop; detail: string };
+export type { JobPageRead } from "./siteApply";
 
 /** What the job page offers, signed in, before anything is pressed. Waits for one of its buttons to render. */
 export async function readJobPage(page: Page): Promise<JobPageRead> {
