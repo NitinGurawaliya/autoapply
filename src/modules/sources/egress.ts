@@ -36,7 +36,11 @@ type Env = Record<string, string | undefined>;
 export function sessionName(userId: string, site: Site, env: Env = process.env, length?: number) {
   const secret = env.SIGNED_IN_PROXY_SECRET?.trim() || env.BROWSER_STATE_KEY?.trim();
   if (!secret) throw new EgressRefused("SIGNED_IN_PROXY_SECRET (or BROWSER_STATE_KEY) is not set, so a user's proxy session cannot be named.");
-  const digest = createHmac("sha256", secret).update(`${site}:${userId}`).digest("hex");
+  // SIGNED_IN_PROXY_ROTATION_<SITE> (optional, a short word): a new sticky address on that site for every user of this
+  // worker, for when the provider's addresses are turned away (29 Nov: Hirist answered one with a reCAPTCHA on every page).
+  // Other sites keep theirs; unset, nothing changes.
+  const rotation = env[`SIGNED_IN_PROXY_ROTATION_${site.toUpperCase()}`]?.trim();
+  const digest = createHmac("sha256", secret).update(rotation ? `${site}:${userId}:${rotation}` : `${site}:${userId}`).digest("hex");
   // Letters and digits only: every provider's session field takes that.
   if (length === undefined) return digest.slice(0, 16);
   return BigInt(`0x${digest}`).toString(36).padStart(length, "0").slice(0, length);
