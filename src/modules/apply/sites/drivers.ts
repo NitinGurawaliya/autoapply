@@ -6,6 +6,7 @@ import type { BucketInput } from "@/modules/jobs/fetchers/naukriBuckets";
 import type { SearchPage, SiteListing, SiteSearch } from "@/modules/jobs/fetchers/siteListing";
 import { plannerOf } from "@/modules/jobs/fetchers/siteSearches";
 import type { Site } from "@/modules/sources";
+import { hiristApply } from "./hiristApply";
 import { enterLoginCode as hiristEnterCode, readJob as hiristReadJob, readSearch as hiristReadSearch, sendLoginCode as hiristSendCode, waitForSignIn as hiristWaitForSignIn } from "./hirist";
 import { onSignedInPage, readJob, readSearch, waitForSignIn, type SignInResult } from "./naukri";
 import { enterLoginCode, sendLoginCode, type OtpStep } from "./naukriOtp";
@@ -97,7 +98,7 @@ const hirist: SiteDriver = {
   },
   // Hirist has no per-user read (its jobs come from the shared reader), so there is no signed-in page to check.
   login: { loginId: "mobile_or_email", waitForSignIn: hiristWaitForSignIn, onSignedInPage: () => false, sendCode: hiristSendCode, enterCode: hiristEnterCode },
-  apply: null,
+  apply: hiristApply,
 };
 
 const DRIVERS: Partial<Record<Site, SiteDriver>> = { naukri, hirist };
