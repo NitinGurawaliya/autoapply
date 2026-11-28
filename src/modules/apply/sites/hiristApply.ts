@@ -216,6 +216,23 @@ async function profileGapShown(page: Page): Promise<string | null> {
   return heading ? heading[1].trim() : null;
 }
 
+/** A missing-field nudge on Hirist's page: nothing was sent; the press may be tried once more after closing it. */
+class ProfileNudge extends NotSentError {}
+
+/** Closes Hirist's nudge the way a person does: Escape, then its backdrop, then a close control. Never "Update Profile". */
+async function dismissNudge(page: Page) {
+  await page.keyboard.press("Escape").catch(() => undefined);
+  await page.waitForTimeout(700);
+  if (!(await profileGapShown(page))) return;
+  const backdrop = page.locator(".MuiBackdrop-root:visible").first();
+  if (await backdrop.isVisible().catch(() => false)) await backdrop.click({ force: true, position: { x: 5, y: 5 } }).catch(() => undefined);
+  await page.waitForTimeout(700);
+  if (!(await profileGapShown(page))) return;
+  const close = page.locator("[aria-label*='close' i]:visible, button:has-text('Close'):visible").first();
+  if (await close.isVisible().catch(() => false)) await close.click().catch(() => undefined);
+  await page.waitForTimeout(700);
+}
+
 /** Hirist's own profile-setup wizard on screen: its personal-details step has a "Save & Next" button and its own heading. */
 async function profileWizardShown(page: Page): Promise<boolean> {
   const text = await page.locator("body").innerText({ timeout: 2000 }).catch(() => "");
@@ -232,7 +249,7 @@ async function settle(page: Page, watch: HiristWatch, ms: number, questionsExpec
     if ((await page.locator("iframe[src*='recaptcha/api2/bframe'], iframe[src*='recaptcha/enterprise/bframe'], iframe[src*='hcaptcha']").count().catch(() => 0)) > 0) return { kind: "stopped", stop: "challenge", detail: "Hirist asked for a check" };
     if (await page.locator("input[name='otpIdentifier']").first().isVisible().catch(() => false)) return { kind: "stopped", stop: "needs_signin", detail: "Hirist asked to sign in" };
     const gap = await profileGapShown(page);
-    if (gap) throw new NotSentError(`Hirist wants "${gap.toLowerCase()}" set in your Hirist profile before it takes applications. Nothing was sent. Update it on hirist.tech, then retry. (Calls since the press: ${watch.calls.slice(-7).join("; ") || "none"})`);
+    if (gap) throw new ProfileNudge(`Hirist wants "${gap.toLowerCase()}" set in your Hirist profile before it takes applications. Nothing was sent. Update it on hirist.tech, then retry. (Calls since the press: ${watch.calls.slice(-7).join("; ") || "none"})`);
     // Hirist takes no application until the profile is complete (28 Nov, the owner's first real Apply: the press opened its
     // profile wizard, "Please fill in your Personal Details", Step 1 of 5, resume to upload). Nothing was sent.
     if (await profileWizardShown(page)) throw new NotSentError("Hirist wants your Hirist profile finished first (resume and personal details) before it takes applications. Nothing was sent. Finish it on hirist.tech, then retry.");
@@ -264,7 +281,20 @@ export async function pressApply(page: Page, watch: SiteWatch): Promise<SiteStep
   if (!(await button.isVisible().catch(() => false))) return { kind: "unclear", detail: "Hirist's job page showed no Apply button" };
   await profileLoaded(page);
   await button.click();
-  return settle(page, hirist, WAIT_MS, true);
+  try {
+    return await settle(page, hirist, WAIT_MS, true);
+  } catch (error) {
+    if (!(error instanceof ProfileNudge)) throw error;
+    // Hirist's own Apply shows its "Functional area required!" nudge to a user whose functional area is one of two broad ones,
+    // at most once a day in a browser (its page code: localStorage functionalAreaModalLastShown, 24 h), and lets the next
+    // press through (29 Nov: our runs start without that memory, so every press met it; the owner's own browser applied).
+    // Closed as a person closes it, and Apply pressed once more; a nudge that comes back is a real gap, not sent.
+    await dismissNudge(page);
+    const again = visibleButtons(page).filter({ hasText: /^Apply$/ }).first();
+    if (!(await again.isVisible().catch(() => false))) throw error;
+    await again.click();
+    return settle(page, hirist, WAIT_MS, true);
+  }
 }
 
 /**

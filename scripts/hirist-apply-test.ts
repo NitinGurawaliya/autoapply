@@ -22,7 +22,8 @@ type Mode = {
   screening?: boolean; // Apply opens the screening page
   applyStatus?: number; // the apply call's answer (200 sent)
   gap?: boolean; // Apply opens Hirist's "Functional area required!" modal (a profile field missing)
-  wizard?: boolean; // Apply opens Hirist's profile-setup wizard (an incomplete Hirist profile)
+  wizard?: boolean;
+  nudge?: boolean; // Hirist's once-a-day nudge: the first press shows it and remembers, the next goes through // Apply opens Hirist's profile-setup wizard (an incomplete Hirist profile)
 };
 
 const QUESTIONNAIRE = {
@@ -56,6 +57,12 @@ const JOB_PAGE = (mode: Mode) => `<!doctype html><html><body>
   document.querySelectorAll(".a1, .a2").forEach((button) => (button.onclick = () => {
     if (button.textContent !== "Apply") return;
     if (!profileReady) { app.insertAdjacentHTML("beforeend", '<div><h3>Functional area required!</h3><button>Update Profile</button></div>'); return; }
+    if (${mode.nudge ? "true" : "false"} && !localStorage.getItem("functionalAreaModalLastShown")) {
+      localStorage.setItem("functionalAreaModalLastShown", String(Date.now()));
+      app.insertAdjacentHTML("beforeend", '<div id="nudge" role="dialog"><h3>Functional area required!</h3><p>Please update your functional area to help us show better job recommendations</p><button>Update Profile</button></div>');
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape") { const n = document.getElementById("nudge"); if (n) n.remove(); } });
+      return;
+    }
     if (${mode.gap ? "true" : "false"}) { app.insertAdjacentHTML("beforeend", '<div><h3>Functional area required!</h3><p>Please update your functional area to help us show better job recommendations.</p><button>Update Profile</button></div>'); return; }
     if (${mode.wizard ? "true" : "false"}) { app.innerHTML = '<h2>Please fill in your Personal Details</h2><button>Save & Next</button>'; return; }
     if (${mode.screening ? "true" : "false"}) {
@@ -149,6 +156,15 @@ async function run<T>(mode: Mode, body: (page: Page, presses: () => number) => P
     await hiristApply.readJobPage(page);
     const step = await hiristApply.pressApply(page, watch);
     check("a press right after the page loads waits for the profile call and sends (no false modal)", step.kind === "sent" && presses() === 1, JSON.stringify(step).slice(0, 120));
+    watch.stop();
+  });
+
+  // 2c. Hirist's once-a-day nudge: closed as a person closes it, Apply pressed again, sent.
+  await run({ nudge: true }, async (page, presses) => {
+    const watch = hiristApply.newWatch(page, "1");
+    await hiristApply.readJobPage(page);
+    const step = await hiristApply.pressApply(page, watch);
+    check("the once-a-day nudge is closed and the second press sends (the page's own rule)", step.kind === "sent" && presses() === 1, JSON.stringify(step).slice(0, 120));
     watch.stop();
   });
 
