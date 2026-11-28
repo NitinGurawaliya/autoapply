@@ -121,6 +121,12 @@ async function main() {
     const plain = await employerPage(`w6-multi-${stamp}`, 1);
     ok("without fits the page is as before", plain?.kind === "page" && plain.matched.length === 0 && [...plain.india, ...plain.abroad].every((row) => row.fit === null));
 
+    // The same role listed on the employer's other board account: marked up front, not refused after a tap (28 Nov).
+    await job(lever.id, "s2", "lever", `W6 Senior Account Executive ${stamp}`);
+    const held = (await get(`/companies/w6-multi-${stamp}`, false, `authjs.session-token=${token}`)).body.replace(/<!-- -->/g, "");
+    ok("signed in: the same role on another board account says it was already applied to", held.includes("You already applied to this role"));
+    ok("signed out: no such line", !(await get(`/companies/w6-multi-${stamp}`)).body.includes("You already applied to this role"));
+
     ok("a Naukri-only employer is a 404", (await get(`/companies/w6-naukrionly-${stamp}`)).status === 404);
     const everything = [index, page, await get("/companies/browse/w")].map((r) => r.body).join("\n");
     ok("no response mentions naukri.com", !/naukri\.com/i.test(everything));

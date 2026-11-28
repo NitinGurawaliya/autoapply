@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { applyToAll } from "@/modules/apply/lifecycle";
 import { loadRules } from "@/modules/governance";
 import { employerFits } from "@/modules/jobs/browse";
+import { heldHistory, heldReason } from "@/modules/jobs/held";
 
 export type ApplyAllState = { sent: number; held: number; skipped: number; message: string } | null;
 
@@ -37,8 +38,14 @@ export async function applyToMatching(slug: string): Promise<ApplyAllState> {
   const decided = new Set(
     (await db.swipe.findMany({ where: { userId: user.id, direction: "right", jobId: { in: matching.map(([id]) => id) } }, select: { jobId: true } })).map((swipe) => swipe.jobId),
   );
-  const ids = matching.map(([id]) => id).filter((id) => !decided.has(id));
+  // Not the role already applied to under another listing, and nothing at all at the weekly limit: Apply would be refused.
+  const held = await heldHistory(user.id);
+  const titles = new Map((await db.job.findMany({ where: { id: { in: matching.map(([id]) => id) } }, select: { id: true, title: true } })).map((job) => [job.id, job.title]));
+  const ids = matching
+    .map(([id]) => id)
+    .filter((id) => !decided.has(id) && !heldReason({ ...held, companiesAtCap: new Set() }, { employerId: employer.id, companyId: "", title: titles.get(id) ?? id }, ""));
   if (ids.length === 0) return { sent: 0, held: 0, skipped: 0, message: "You've applied to every job here that fits." };
+  if (held.companiesAtCap.has(`e:${employer.id}`)) return { sent: 0, held: ids.length, skipped: 0, message: heldLine(ids.length, "max_per_company_per_week") };
   const result = await applyToAll(user.id, ids);
   revalidatePath(page);
   const lines = [
