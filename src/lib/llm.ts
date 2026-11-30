@@ -206,6 +206,8 @@ async function postJson(url: string, payload: unknown, options: CallOptions, pro
           signal: AbortSignal.timeout(timeoutMs),
         });
         if (response.status !== 429 && response.status < 500) return response;
+        // An account out of credits answers 429 too (insufficient_quota): waiting does not help, so fail at once.
+        if (response.status === 429 && /insufficient_quota|credit_balance_exhausted/.test(await response.clone().text().catch(() => ""))) return response;
         lastError = `status ${response.status}`;
       } catch (error) {
         lastError = error instanceof Error ? error.name === "TimeoutError" ? `timeout after ${timeoutMs} ms` : error.message : "fetch failed";

@@ -183,7 +183,13 @@ export async function inferAnswers(input: {
   const standing = input.answers
     .filter((row) => !isCustomQuestionKey(row.key) && !skip.has(row.key) && !/^accept_|^essay_/.test(row.key) && !NOT_THEIRS.has(row.source) && row.answer.trim() && row.question?.trim())
     .map((row) => ({ id: row.key, key: row.key, question: row.question ?? row.key, answer: row.answer, source: row.source, context: (row.context ?? null) as Recalled["context"], updatedAt: row.updatedAt ?? new Date(0), score: 1, n: ++next }));
-  const found = await recall(input.userId, fields.map((field) => field.label), { limit: CANDIDATES, minScore: MIN_SCORE, excludeKeys: input.excludeKeys });
+  // The closest wordings need the embeddings API; without it (30 Nov: OpenAI out of credits while the text calls ran on
+  // Vertex) the standing facts and the profile still answer, so a failed recall only offers no per-question candidates.
+  const found = await recall(input.userId, fields.map((field) => field.label), { limit: CANDIDATES, minScore: MIN_SCORE, excludeKeys: input.excludeKeys })
+    .catch((error) => {
+      console.log(`infer: saved-answer recall unavailable (${error instanceof Error ? error.message.slice(0, 120) : "error"}); standing facts only`);
+      return new Map<string, Recalled[]>();
+    });
   const offered = fields.map((field) => (found.get(field.label) ?? []).filter((row) => !NOT_THEIRS.has(row.source) && row.answer.trim() && isCustomQuestionKey(row.key)).map((row) => ({ ...row, n: ++next })));
   const saved = (row: { n: number; question: string; answer: string; context: unknown; updatedAt: Date }) => ({ n: row.n, question: row.question.slice(0, 300), answer: row.answer.slice(0, 300), answeredFor: row.context ?? null, savedOn: new Date(row.updatedAt).toISOString().slice(0, 16) });
   const toConfirm: Array<{ label: string; source: string; value: string; answer: string }> = [];
