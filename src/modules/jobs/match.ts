@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { similarityScale } from "@/lib/llm";
 import { sitesOn } from "@/lib/site-flags";
 import { daysAgoLabel } from "@/lib/days";
 import { cachedFeed, cachedFeedDegraded, cachedFeedExtra, rememberFeed } from "@/lib/feed-cache";
@@ -756,6 +757,8 @@ export async function feedRows(input: {
   employerId?: string | null;
 }) {
   const onlyIds = input.onlyIds ?? null;
+  // Similarity on the scale the floor and bands were measured on (lib/llm.ts similarityScale).
+  const scale = similarityScale("job");
   const query = input.query?.trim().toLowerCase() || null;
   const queryWords = query ? query.split(/[^a-z0-9+#]+/).filter(Boolean) : [];
   const page = input.page ?? null;
@@ -788,7 +791,7 @@ export async function feedRows(input: {
              j.skills, j."skillsRequired", j."skillsHash", j."salaryMin", j."salaryMax", j."salaryCurrency", j."salaryPeriod",
              j."roleFamily", j.kind, j.flags, j."readingCurrent",
              CASE WHEN ${input.vector}::text IS NULL OR j.embedding IS NULL THEN NULL
-                  ELSE (1 - (j.embedding <=> ${input.vector}::halfvec))::float8 END AS similarity
+                  ELSE (((1 - (j.embedding <=> ${input.vector}::halfvec)) - ${scale.b}::float8) / ${scale.a}::float8)::float8 END AS similarity
       FROM "Job" j
       JOIN "Company" c ON c.id = j."companyId"
       LEFT JOIN hit h ON h.id = j.id
@@ -811,7 +814,7 @@ export async function feedRows(input: {
         AND ${input.readingGate
           ? gateSql({ tracks: input.tracks, avoid: input.avoid })
           : Prisma.sql`(${input.tracks}::text[] IS NULL OR j.source = 'mock' OR j.track = ANY(${input.tracks}::text[]))`}
-        AND (${input.vector}::text IS NULL OR j.embedding IS NULL OR 1 - (j.embedding <=> ${input.vector}::halfvec) >= ${input.minSimilarity ?? SIMILARITY_FLOOR})
+        AND (${input.vector}::text IS NULL OR j.embedding IS NULL OR ((1 - (j.embedding <=> ${input.vector}::halfvec)) - ${scale.b}::float8) / ${scale.a}::float8 >= ${input.minSimilarity ?? SIMILARITY_FLOOR})
         -- All jobs (X3): a role or skill typed by the person, in the title or among the posting's words; pay stated.
         AND (${query}::text IS NULL OR lower(j.title) LIKE ${`%${query ?? ""}%`} OR (cardinality(${queryWords}::text[]) > 0 AND j.terms @> ${queryWords}::text[]))
         AND (NOT ${input.payStated ?? false}::boolean OR j."salaryMin" IS NOT NULL)

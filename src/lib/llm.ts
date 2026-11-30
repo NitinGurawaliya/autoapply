@@ -265,8 +265,70 @@ async function complete(system: string, user: string, requested?: string, option
   return body.choices?.[0]?.message?.content ?? "";
 }
 
-export const EMBEDDING_MODEL = process.env.OPENAI_EMBEDDING_MODEL?.trim() || "text-embedding-3-small";
+/**
+ * Which service makes the vectors: EMBEDDING_PROVIDER, else Vertex when the text calls are on Vertex (30 Nov, owner: "we
+ * don't want to use OpenAI at all now"), else OpenAI. Vectors of two models cannot be compared, so a switch clears every
+ * stored vector and makes them again (scripts/reembed.ts).
+ */
+export type EmbeddingProvider = "openai" | "vertex";
+export function embeddingProvider(): EmbeddingProvider {
+  const name = process.env.EMBEDDING_PROVIDER?.trim().toLowerCase();
+  if (name === "openai" || name === "vertex") return name;
+  return llmProvider() === "vertex" ? "vertex" : "openai";
+}
+
+/** The model behind the vectors: VERTEX_EMBEDDING_MODEL (gemini-embedding-001) or OPENAI_EMBEDDING_MODEL (text-embedding-3-small). */
+export function embeddingModel() {
+  return embeddingProvider() === "vertex"
+    ? process.env.VERTEX_EMBEDDING_MODEL?.trim() || "gemini-embedding-001"
+    : process.env.OPENAI_EMBEDDING_MODEL?.trim() || "text-embedding-3-small";
+}
 export const EMBEDDING_DIMENSIONS = 1536;
+
+/**
+ * Every similarity threshold (the feed's 0.35 floor and 0.45-0.6 bands, answer memory's 0.54 and 0.45) was measured on
+ * OpenAI text-embedding-3-small. Gemini's cosines sit higher and closer together, so each SQL similarity is put back on
+ * that scale: openai = (cosine - b) / a. Measured 30 Nov on the real profiles: 1,080 resume-job pairs at 512 dimensions
+ * (r 0.86, gemini = 0.338 openai + 0.563) and 1,560 question-wording pairs at 1536 (r 0.92, gemini = 0.331 openai + 0.673).
+ */
+export function similarityScale(kind: "job" | "label"): { a: number; b: number } {
+  if (embeddingProvider() !== "vertex") return { a: 1, b: 0 };
+  return kind === "job" ? { a: 0.338, b: 0.563 } : { a: 0.331, b: 0.673 };
+}
+
+/** Gemini embeddings on Vertex: a few dozen texts per call (each job text is ~500 tokens). */
+const VERTEX_EMBED_BATCH = 50;
+
+async function embedOnVertex(texts: string[], dimensions: number, lane?: LlmLane): Promise<number[][]> {
+  const account = process.env.VERTEX_PROJECT?.trim() || serviceAccount().project_id;
+  const location = process.env.VERTEX_LOCATION?.trim() || "global";
+  const host = location === "global" ? "aiplatform.googleapis.com" : `${location}-aiplatform.googleapis.com`;
+  const url = `https://${host}/v1/projects/${account}/locations/${location}/publishers/google/models/${embeddingModel()}:predict`;
+  const out: number[][] = [];
+  for (let start = 0; start < texts.length; start += VERTEX_EMBED_BATCH) {
+    const batch = texts.slice(start, start + VERTEX_EMBED_BATCH);
+    const started = Date.now();
+    const response = await postJson(
+      url,
+      // SEMANTIC_SIMILARITY: the same task on both sides (resume and job, question and question), as measured above.
+      { instances: batch.map((content) => ({ content, task_type: "SEMANTIC_SIMILARITY" })), parameters: { outputDimensionality: dimensions } },
+      { lane },
+      "vertex",
+    );
+    const body = (await response.json().catch(() => ({}))) as {
+      error?: { message?: string };
+      predictions?: Array<{ embeddings?: { values?: number[]; statistics?: { token_count?: number } } }>;
+    };
+    if (!response.ok || !body.predictions) throw new Error(body.error?.message ?? `Vertex embeddings failed (${response.status})`);
+    const tokens = body.predictions.reduce((sum, item) => sum + (item.embeddings?.statistics?.token_count ?? 0), 0);
+    console.log(`llm embed model=${embeddingModel()} inputs=${batch.length} tokens=${tokens} latencyMs=${Date.now() - started}`);
+    for (const item of body.predictions) {
+      if (!item.embeddings?.values) throw new Error("Vertex embeddings: a text came back without a vector");
+      out.push(item.embeddings.values);
+    }
+  }
+  return out;
+}
 
 /**
  * One vector per text, in order. Used to find a user's past questions that mean the same thing (modules/answers), and
@@ -274,6 +336,7 @@ export const EMBEDDING_DIMENSIONS = 1536;
  */
 export async function embed(texts: string[], options?: { dimensions?: number; lane?: LlmLane }): Promise<number[][]> {
   if (texts.length === 0) return [];
+  if (embeddingProvider() === "vertex") return embedOnVertex(texts, options?.dimensions ?? EMBEDDING_DIMENSIONS, options?.lane);
   const out: number[][] = [];
   // The API takes many inputs per call; keep batches modest.
   for (let start = 0; start < texts.length; start += 256) {
@@ -281,7 +344,7 @@ export async function embed(texts: string[], options?: { dimensions?: number; la
     const started = Date.now();
     const response = await postJson(
       "https://api.openai.com/v1/embeddings",
-      { model: EMBEDDING_MODEL, input: batch, dimensions: options?.dimensions ?? EMBEDDING_DIMENSIONS },
+      { model: embeddingModel(), input: batch, dimensions: options?.dimensions ?? EMBEDDING_DIMENSIONS },
       { lane: options?.lane },
     );
     const body = (await response.json()) as {

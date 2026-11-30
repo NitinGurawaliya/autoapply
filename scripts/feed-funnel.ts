@@ -2,6 +2,7 @@
 // write. It follows feedRows' rules (match.ts) closely enough to see where jobs go; the model's verdicts and the 65
 // floor come after the last stage. npx tsx scripts/feed-funnel.ts --email <email> [--days 60]
 import { db } from "../src/lib/db";
+import { similarityScale } from "../src/lib/llm";
 import { FEED_BOARDS, feedTracks } from "../src/modules/jobs";
 import { levelsFor, yearsReach } from "../src/modules/jobs/match";
 
@@ -26,7 +27,7 @@ async function main() {
     WITH me AS (SELECT embedding FROM "Profile" WHERE "userId" = ${user.id}),
     j AS (
       SELECT j.source, j.eligibility, j."postedAt", j."experienceMin", j.track, j.seniority,
-             (1 - (j.embedding <=> me.embedding))::float8 AS sim,
+             (((1 - (j.embedding <=> me.embedding)) - ${similarityScale("job").b}::float8) / ${similarityScale("job").a}::float8)::float8 AS sim,
              EXISTS (SELECT 1 FROM "Swipe" s WHERE s."userId" = ${user.id} AND s."jobId" = j.id) AS swiped
       FROM "Job" j CROSS JOIN me WHERE j."closedAt" IS NULL),
     s AS (

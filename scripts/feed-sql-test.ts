@@ -7,6 +7,7 @@
 // npx tsx scripts/feed-sql-test.ts            (old judge)
 // RELEVANCE_FIT=1 npx tsx scripts/feed-sql-test.ts   (fit path)
 import { db } from "../src/lib/db";
+import { similarityScale } from "../src/lib/llm";
 import { employerKey, feedHistory, loadRules, roleKey } from "../src/modules/governance";
 import { candidateShows, companyResultsById, fitJobs, fitOn, judge, judgeJobs, listFeed, parseFeedFilters, profileVector, scoreJob, tracksOf } from "../src/modules/jobs";
 import { briefOf } from "../src/modules/profile/brief";
@@ -110,8 +111,9 @@ async function referenceFeed(userId: string) {
   // Each job's closeness, one query; then the same shortlist the feed judges (the 150 closest still open to apply).
   const sims = new Map<string, number>();
   if (vector) {
+    const { a, b } = similarityScale("job");
     const rows = await db.$queryRaw<Array<{ id: string; s: number }>>`
-      SELECT id, (1 - (embedding <=> ${vector}::halfvec))::float8 AS s FROM "Job" WHERE id = ANY(${jobs.map((job) => job.id)}::text[]) AND embedding IS NOT NULL`;
+      SELECT id, (((1 - (embedding <=> ${vector}::halfvec)) - ${b}::float8) / ${a}::float8)::float8 AS s FROM "Job" WHERE id = ANY(${jobs.map((job) => job.id)}::text[]) AND embedding IS NOT NULL`;
     for (const row of rows) sims.set(row.id, row.s);
   }
   // The guards count the employer (W4), its own board account until the company is linked.

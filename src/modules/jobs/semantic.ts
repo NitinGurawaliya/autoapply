@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { db } from "@/lib/db";
 import { z } from "zod";
-import { callJson, embed } from "@/lib/llm";
+import { callJson, embed, embeddingModel, similarityScale } from "@/lib/llm";
 import { ADJACENT, classifyTitle, seniorityOf, TRACK_LABELS, tracksOf, type Track } from "./functions";
 import { poolSql } from "./pool";
 import { requiredYears } from "./tagging";
@@ -85,7 +85,9 @@ type ProfileForVector = { id: string; currentTitle: string | null; yearsExperien
 export async function profileVector(profile: ProfileForVector): Promise<string | null> {
   const text = profileText(profile);
   if (!text) return null;
-  const hash = createHash("md5").update(text).digest("hex");
+  // The model is part of the hash (30 Nov, OpenAI → Vertex): a switch makes the resume's vector again.
+  const model = embeddingModel();
+  const hash = createHash("md5").update(model === "text-embedding-3-small" ? text : `${model}:${text}`).digest("hex");
   if (profile.embeddedFrom === hash) {
     const rows = await db.$queryRaw<Array<{ v: string | null }>>`SELECT embedding::text AS v FROM "Profile" WHERE id = ${profile.id}`;
     if (rows[0]?.v) return rows[0].v;
@@ -104,8 +106,9 @@ export async function profileVector(profile: ProfileForVector): Promise<string |
 /** How close one job is to the resume (cosine similarity), or null when either has no vector. */
 export async function jobSimilarity(jobId: string, vector: string | null) {
   if (!vector) return null;
+  const { a, b } = similarityScale("job");
   const rows = await db.$queryRaw<Array<{ s: number | null }>>`
-    SELECT CASE WHEN embedding IS NULL THEN NULL ELSE 1 - (embedding <=> ${vector}::halfvec) END AS s FROM "Job" WHERE id = ${jobId}`;
+    SELECT CASE WHEN embedding IS NULL THEN NULL ELSE ((1 - (embedding <=> ${vector}::halfvec)) - ${b}::float8) / ${a}::float8 END AS s FROM "Job" WHERE id = ${jobId}`;
   return rows[0]?.s ?? null;
 }
 

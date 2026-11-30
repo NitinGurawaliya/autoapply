@@ -4,6 +4,7 @@
 //   npx tsx scripts/feed-gates-report.ts --email <email> [--samples 12]
 import { Prisma } from "@prisma/client";
 import { db } from "../src/lib/db";
+import { similarityScale } from "../src/lib/llm";
 import { poolSql } from "../src/modules/jobs/pool";
 import { feedTracks, levelsFor, SIMILARITY_FLOOR, yearsReach } from "../src/modules/jobs/match";
 import { gateSql } from "../src/modules/jobs/gate";
@@ -30,7 +31,7 @@ async function main() {
     ["years", Prisma.sql`(j."experienceMin" IS NULL OR j."experienceMin" <= ${band.maxYears}::int)`],
     ["level", Prisma.sql`(j.seniority IS NULL OR j.seniority = ANY(${band.levels}::text[]))`],
     ["field", gateSql({ tracks, avoid: profile.avoid ?? [] })],
-    ["resume_closeness", vector ? Prisma.sql`(j.embedding IS NULL OR 1 - (j.embedding <=> ${vector}::halfvec) >= ${SIMILARITY_FLOOR})` : Prisma.sql`true`],
+    ["resume_closeness", vector ? Prisma.sql`(j.embedding IS NULL OR ((1 - (j.embedding <=> ${vector}::halfvec)) - ${similarityScale("job").b}::float8) / ${similarityScale("job").a}::float8 >= ${SIMILARITY_FLOOR})` : Prisma.sql`true`],
   ];
   const pool = Prisma.sql`${poolSql("j")} AND NOT EXISTS (SELECT 1 FROM "Swipe" s WHERE s."userId" = ${user!.id} AND s."jobId" = j.id)`;
   const count = async (where: Prisma.Sql) => (await db.$queryRaw<Array<{ source: string; n: number }>>`SELECT j.source, count(*)::int n FROM "Job" j WHERE ${pool} AND ${where} GROUP BY 1 ORDER BY 2 DESC`);
@@ -46,7 +47,7 @@ async function main() {
     console.log(`\nREMOVED ONLY BY ${name}: ${fmt(await count(onlyThis))}`);
     const rows = await db.$queryRaw<Array<{ source: string; title: string; track: string | null; role: string | null; reading: boolean | null; fn: string | null; exp: number | null; seniority: string | null; sim: number | null }>>`
       SELECT j.source, j.title, j.track, j."roleFamily" AS role, j."readingCurrent" AS reading, j.function AS fn, j."experienceMin" AS exp, j.seniority,
-             ${vector ? Prisma.sql`(1 - (j.embedding <=> ${vector}::halfvec))::float8` : Prisma.sql`NULL::float8`} AS sim
+             ${vector ? Prisma.sql`(((1 - (j.embedding <=> ${vector}::halfvec)) - ${similarityScale("job").b}::float8) / ${similarityScale("job").a}::float8)::float8` : Prisma.sql`NULL::float8`} AS sim
       FROM "Job" j WHERE ${pool} AND ${onlyThis} ORDER BY random() LIMIT ${samples}`;
     for (const r of rows) console.log(`    ${r.source} | ${r.title.slice(0, 60)} | track=${r.track} role=${r.role}${r.reading ? "" : "(old)"} fn=${r.fn} exp=${r.exp} lvl=${r.seniority} sim=${r.sim?.toFixed(2)}`);
   }

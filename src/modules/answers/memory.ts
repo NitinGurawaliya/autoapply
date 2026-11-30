@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { db } from "@/lib/db";
-import { embed, EMBEDDING_MODEL } from "@/lib/llm";
+import { embed, embeddingModel, similarityScale } from "@/lib/llm";
 
 /**
  * Answer memory: every saved answer's question is embedded (pgvector, same database), so a new wording on a form can
@@ -37,8 +37,10 @@ export async function labelVectors(labels: string[]): Promise<Map<string, string
   const out = new Map<string, string>();
   if (wanted.length === 0) return out;
   const hashes = wanted.map(labelHash);
+  const model = embeddingModel();
+  // Only vectors of the current model: another model's cannot be compared (a row of the old one is replaced below).
   const cached = await db.$queryRaw<Array<{ labelHash: string; vector: string }>>`
-    SELECT "labelHash", "embedding"::text AS "vector" FROM "LabelEmbedding" WHERE "labelHash" = ANY(${hashes})`;
+    SELECT "labelHash", "embedding"::text AS "vector" FROM "LabelEmbedding" WHERE "labelHash" = ANY(${hashes}) AND "model" = ${model}`;
   const byHash = new Map(cached.map((row) => [row.labelHash, row.vector]));
   const missing = wanted.filter((label) => !byHash.has(labelHash(label)));
   if (missing.length > 0) {
@@ -48,8 +50,9 @@ export async function labelVectors(labels: string[]): Promise<Map<string, string
       byHash.set(labelHash(label), vector);
       await db.$executeRaw`
         INSERT INTO "LabelEmbedding" ("labelHash", "label", "embedding", "model")
-        VALUES (${labelHash(label)}, ${label}, ${vector}::vector, ${EMBEDDING_MODEL})
-        ON CONFLICT ("labelHash") DO NOTHING`;
+        VALUES (${labelHash(label)}, ${label}, ${vector}::vector, ${model})
+        ON CONFLICT ("labelHash") DO UPDATE SET "embedding" = EXCLUDED."embedding", "model" = EXCLUDED."model"
+        WHERE "LabelEmbedding"."model" IS DISTINCT FROM EXCLUDED."model"`;
     }
   }
   for (const label of wanted) out.set(label, byHash.get(labelHash(label))!);
@@ -58,16 +61,20 @@ export async function labelVectors(labels: string[]): Promise<Map<string, string
 
 /** Embeds this user's answers whose wording has no embedding yet or changed since it was embedded. Returns how many. */
 export async function ensureEmbeddings(userId: string) {
+  // The hash names the model too (30 Nov, OpenAI → Vertex), so a model switch re-embeds every answer; OpenAI's
+  // text-embedding-3-small keeps the plain md5 of the wording that its rows already carry.
+  const model = embeddingModel();
+  const prefix = model === "text-embedding-3-small" ? "" : `${model}:`;
   const stale = await db.$queryRaw<Array<{ id: string; question: string }>>`
     SELECT "id", "question" FROM "Answer"
     WHERE "userId" = ${userId} AND length(trim("question")) > 0
-      AND ("embedding" IS NULL OR "embeddedHash" IS DISTINCT FROM md5("question"))`;
+      AND ("embedding" IS NULL OR "embeddedHash" IS DISTINCT FROM md5(${prefix} || "question"))`;
   if (stale.length === 0) return 0;
   const vectors = await labelVectors(stale.map((row) => row.question));
   for (const row of stale) {
     const vector = vectors.get(clean(row.question));
     if (!vector) continue;
-    await db.$executeRaw`UPDATE "Answer" SET "embedding" = ${vector}::vector, "embeddedHash" = md5("question") WHERE "id" = ${row.id}`;
+    await db.$executeRaw`UPDATE "Answer" SET "embedding" = ${vector}::vector, "embeddedHash" = md5(${prefix} || "question") WHERE "id" = ${row.id}`;
   }
   return stale.length;
 }
@@ -82,12 +89,14 @@ export async function recall(userId: string, labels: string[], options: { limit?
   if (labels.length === 0) return out;
   await ensureEmbeddings(userId);
   const vectors = await labelVectors(labels);
+  // Scores on the scale RECALL_MIN_SCORE was measured on (lib/llm.ts similarityScale).
+  const { a, b } = similarityScale("label");
   await Promise.all(
     labels.map(async (label) => {
       const vector = vectors.get(clean(label));
       if (!vector) return out.set(label, []);
       const rows = await db.$queryRaw<Array<Omit<Recalled, "score"> & { score: number }>>`
-        SELECT "id", "key", "question", "answer", "source", "context", "updatedAt", 1 - ("embedding" <=> ${vector}::vector) AS "score"
+        SELECT "id", "key", "question", "answer", "source", "context", "updatedAt", ((1 - ("embedding" <=> ${vector}::vector)) - ${b}::float8) / ${a}::float8 AS "score"
         FROM "Answer"
         WHERE "userId" = ${userId} AND "embedding" IS NOT NULL AND "source" <> 'guessed' AND "key" NOT LIKE 'accept\\_%' AND NOT ("key" = ANY(${exclude}))
         ORDER BY "embedding" <=> ${vector}::vector

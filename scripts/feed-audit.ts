@@ -5,6 +5,7 @@
 // a task or a paid task is off-target. Reads only (the model's verdicts are cached per resume as the feed does). The feed cache is per process.
 // npx tsx scripts/feed-audit.ts [--skipped] [userId-suffix ...]   (default: every real profile; --skipped: the cards they skipped)
 import { db } from "../src/lib/db";
+import { similarityScale } from "../src/lib/llm";
 import { fitOn, listFeed, parseFeedFilters, tracksOf } from "../src/modules/jobs";
 import { classifyTitle } from "../src/modules/jobs/functions";
 import { profileVector } from "../src/modules/jobs/semantic";
@@ -51,7 +52,7 @@ async function audit(userId: string, view: "new" | "skipped" = "new") {
   const rows = ids.length
     ? await db.$queryRaw<Array<{ id: string; seniority: string | null; track: string | null; eligibility: string; experienceMin: number | null; sim: number | null; roleFamily: string | null; kind: string | null; flags: string[]; readingCurrent: boolean }>>`
         SELECT id, seniority, track, eligibility, "experienceMin", "roleFamily", kind, flags, "readingCurrent",
-               CASE WHEN ${vector}::text IS NULL OR embedding IS NULL THEN NULL ELSE (1 - (embedding <=> ${vector}::halfvec))::float8 END AS sim
+               CASE WHEN ${vector}::text IS NULL OR embedding IS NULL THEN NULL ELSE (((1 - (embedding <=> ${vector}::halfvec)) - ${similarityScale("job").b}::float8) / ${similarityScale("job").a}::float8)::float8 END AS sim
         FROM "Job" WHERE id = ANY(${ids}::text[])`
     : [];
   const byId = new Map(rows.map((row) => [row.id, row]));
