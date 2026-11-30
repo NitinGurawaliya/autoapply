@@ -138,7 +138,12 @@ async function writeFieldLabel(source: string, label: string, key: string) {
  * LLM_BACKGROUND_CONCURRENT; interactive calls (field mapping, guesses, essays during an apply run) never wait behind
  * them (docs/relevance/TDD.md 4.1.3). */
 export type LlmLane = "background" | "interactive";
-type CallOptions = { lane?: LlmLane; timeoutMs?: number };
+/**
+ * How much Gemini thinks before it answers (reasoning_effort; thinking is billed as output). Unset: the model's own
+ * default. Sent only to Gemini (AI Studio or Vertex); OpenAI's gpt-4o-mini takes none.
+ */
+export type Reasoning = "minimal" | "low" | "medium" | "high";
+type CallOptions = { lane?: LlmLane; timeoutMs?: number; reasoning?: Reasoning };
 
 const TRIES = 4;
 const MAX_WAIT_MS = 30_000;
@@ -232,6 +237,7 @@ async function complete(system: string, user: string, requested?: string, option
       // Vertex names its models by publisher ("google/gemini-2.5-flash").
       model: provider === "vertex" && !model.includes("/") ? `google/${model}` : model,
       temperature: 0,
+      ...(provider !== "openai" && options.reasoning ? { reasoning_effort: options.reasoning } : {}),
       // Gemini's endpoints (AI Studio and Vertex) are held to JSON by the prompt (callJson's system line) and the
       // schema check, not by response_format; OpenAI keeps its JSON mode.
       ...(provider === "openai" ? { response_format: { type: "json_object" } } : {}),
@@ -376,7 +382,7 @@ export async function callJson<T>(
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const prompt = attempt === 0 ? user : `${user}\n\nThe previous response failed validation: ${lastError}`;
-    const raw = stripFences(await complete(jsonSystem, prompt, options?.model, { lane: options?.lane, timeoutMs: options?.timeoutMs }));
+    const raw = stripFences(await complete(jsonSystem, prompt, options?.model, { lane: options?.lane, timeoutMs: options?.timeoutMs, reasoning: options?.reasoning }));
     try {
       parsed = schema.parse(JSON.parse(raw));
       break;

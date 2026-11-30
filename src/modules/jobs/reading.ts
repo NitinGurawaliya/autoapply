@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { callJson } from "@/lib/llm";
+import { callJson, type Reasoning } from "@/lib/llm";
 import { classifyTitle, TRACKS, TRACK_LABELS } from "./functions";
 import { poolSql } from "./pool";
 import { requiredYears } from "./tagging";
@@ -209,9 +209,19 @@ export function checkReading(job: ReadingInput, answer: z.output<typeof resultSc
   return { roleFamily, kind, flags, summary: answer.summary.trim().slice(0, 300), evidence: kept, requirements, dropped };
 }
 
+/**
+ * How much Gemini thinks per reading (READING_REASONING, default "low"; "default" leaves the model's own). Owner, 30 Nov:
+ * thinking was ~85 % of a reading's cost on gemini-2.5-flash ($1.80 per 1,000 jobs); low was checked against the
+ * default on real jobs first.
+ */
+function readingReasoning(): Reasoning | undefined {
+  const value = process.env.READING_REASONING?.trim().toLowerCase() || "low";
+  return value === "minimal" || value === "low" || value === "medium" || value === "high" ? value : undefined;
+}
+
 async function askModel(jobs: ReadingInput[]) {
   const payload = jobs.map((job, n) => ({ n, ...postingText(job) }));
-  const answer = await callJson(answerSchema, READING_SYSTEM, JSON.stringify({ jobs: payload }), { lane: "background", timeoutMs: 90_000 });
+  const answer = await callJson(answerSchema, READING_SYSTEM, JSON.stringify({ jobs: payload }), { lane: "background", timeoutMs: 90_000, reasoning: readingReasoning() });
   const out = new Map<number, Reading>();
   for (const result of answer.results) {
     const job = jobs[result.n];
