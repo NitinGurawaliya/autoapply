@@ -43,6 +43,10 @@ env:
   # GEMINI_API_KEY) to move them to Gemini; unset keeps OpenAI. Embeddings stay on OpenAI. The web app must match.
   LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
   GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+  # 30 Nov: or "vertex": Gemini on Vertex AI, signed in with the service-account key in the secret VERTEX_SA_KEY (its
+  # JSON in base64); VERTEX_MODEL optional (default gemini-2.5-flash).
+  VERTEX_SA_KEY: ${{ secrets.VERTEX_SA_KEY }}
+  VERTEX_MODEL: ${{ vars.VERTEX_MODEL }}
   VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
   VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
   VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}

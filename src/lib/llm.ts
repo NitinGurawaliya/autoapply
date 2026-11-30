@@ -1,42 +1,101 @@
-import { createHash } from "node:crypto";
+import { createHash, createSign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { z } from "zod";
 import { db } from "@/lib/db";
 
 /**
- * Which service answers the text calls (callJson): "openai" (default) or "gemini" (LLM_PROVIDER=gemini, 21 Nov), through
- * Gemini's OpenAI-compatible endpoint with GEMINI_API_KEY. Embeddings stay on OpenAI either way: every stored job and
- * profile vector is an OpenAI vector, and a Gemini vector cannot be compared with them.
+ * Which service answers the text calls (callJson): "openai" (default); "gemini" (LLM_PROVIDER=gemini, 21 Nov), through
+ * Gemini's OpenAI-compatible endpoint with GEMINI_API_KEY; or "vertex" (LLM_PROVIDER=vertex, 30 Nov), Gemini on Google
+ * Cloud's Vertex AI through its OpenAI-compatible endpoint, signed in with a service-account key (VERTEX_SA_KEY, or
+ * VERTEX_SA_FILE locally). Embeddings stay on OpenAI either way: every stored job and profile vector is an OpenAI
+ * vector, and a Gemini vector cannot be compared with them.
  */
-export type LlmProvider = "openai" | "gemini";
+export type LlmProvider = "openai" | "gemini" | "vertex";
 export function llmProvider(): LlmProvider {
-  return process.env.LLM_PROVIDER?.trim().toLowerCase() === "gemini" ? "gemini" : "openai";
+  const name = process.env.LLM_PROVIDER?.trim().toLowerCase();
+  return name === "gemini" || name === "vertex" ? name : "openai";
 }
+
+const PROVIDER_NAME: Record<LlmProvider, string> = { openai: "OpenAI", gemini: "Gemini", vertex: "Vertex" };
 
 const OPENAI_CHAT_URL = "https://api.openai.com/v1/chat/completions";
 const GEMINI_CHAT_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 
-/** The default text model: OPENAI_MODEL (gpt-4o-mini), or on Gemini GEMINI_MODEL (gemini-2.5-flash). */
+/** The default text model: OPENAI_MODEL (gpt-4o-mini); on Gemini GEMINI_MODEL, on Vertex VERTEX_MODEL (gemini-2.5-flash). */
 export function defaultModel() {
-  return llmProvider() === "gemini" ? process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash" : process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini";
+  const provider = llmProvider();
+  if (provider === "gemini") return process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+  if (provider === "vertex") return process.env.VERTEX_MODEL?.trim() || "gemini-2.5-flash";
+  return process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini";
 }
 
-/** The stronger model for judgement calls (fit.ts): GEMINI_FIT_MODEL (gemini-2.5-pro) on Gemini, else FIT_MODEL. */
+/**
+ * The stronger model for judgement calls (fit.ts): GEMINI_FIT_MODEL (gemini-2.5-pro) on Gemini; on Vertex
+ * VERTEX_FIT_MODEL, else the default model (30 Nov: the Vertex project serves no 2.5 Pro); else FIT_MODEL.
+ */
 export function strongModel(): string | null {
-  return llmProvider() === "gemini" ? process.env.GEMINI_FIT_MODEL?.trim() || "gemini-2.5-pro" : process.env.FIT_MODEL?.trim() || null;
+  const provider = llmProvider();
+  if (provider === "gemini") return process.env.GEMINI_FIT_MODEL?.trim() || "gemini-2.5-pro";
+  if (provider === "vertex") return process.env.VERTEX_FIT_MODEL?.trim() || null;
+  return process.env.FIT_MODEL?.trim() || null;
 }
 
-/** A model name the provider can serve: on Gemini an OpenAI name (gpt-…, o1…) a caller passed becomes the default. */
+/** A model name the provider can serve: off OpenAI, an OpenAI name (gpt-…, o1…) a caller passed becomes the default. */
 function modelFor(requested: string | undefined) {
   const name = requested?.trim();
   if (!name) return defaultModel();
-  if (llmProvider() === "gemini" && /^(gpt-|o\d)/i.test(name)) return defaultModel();
+  if (llmProvider() !== "openai" && /^(gpt-|o\d)/i.test(name)) return defaultModel();
   return name;
 }
 
 const memory = new Map<string, unknown>();
 
-function loadEnvKey(name: "OPENAI_API_KEY" | "GEMINI_API_KEY") {
+type ServiceAccount = { client_email: string; private_key: string; project_id: string; token_uri?: string };
+let vertexToken: { value: string; expiresAt: number } | null = null;
+
+/** The Vertex service account: VERTEX_SA_KEY (its JSON, or that JSON in base64) or VERTEX_SA_FILE (a path to it). */
+function serviceAccount(): ServiceAccount {
+  for (const name of ["VERTEX_SA_KEY", "VERTEX_SA_FILE"]) loadEnvKey(name);
+  const inline = process.env.VERTEX_SA_KEY?.trim();
+  const text = inline
+    ? inline.startsWith("{") ? inline : Buffer.from(inline, "base64").toString("utf8")
+    : process.env.VERTEX_SA_FILE?.trim() ? readFileSync(process.env.VERTEX_SA_FILE.trim(), "utf8") : "";
+  if (!text) throw new Error("VERTEX_SA_KEY or VERTEX_SA_FILE is not set");
+  const account = JSON.parse(text) as ServiceAccount;
+  if (!account.client_email || !account.private_key || !account.project_id) throw new Error("The Vertex service-account key is incomplete");
+  return account;
+}
+
+/** A Vertex access token (an hour long), made from the service account's signed assertion; renewed 5 minutes early. */
+async function vertexAccessToken() {
+  if (vertexToken && vertexToken.expiresAt - Date.now() > 5 * 60_000) return vertexToken.value;
+  const account = serviceAccount();
+  const tokenUri = account.token_uri || "https://oauth2.googleapis.com/token";
+  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = `${encode({ alg: "RS256", typ: "JWT" })}.${encode({ iss: account.client_email, scope: "https://www.googleapis.com/auth/cloud-platform", aud: tokenUri, iat: now, exp: now + 3600 })}`;
+  const signature = createSign("RSA-SHA256").update(unsigned).sign(account.private_key, "base64url");
+  const response = await fetch(tokenUri, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${unsigned}.${signature}` }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  const body = (await response.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error_description?: string };
+  if (!response.ok || !body.access_token) throw new Error(`Vertex sign-in failed (${response.status}${body.error_description ? `: ${body.error_description}` : ""})`);
+  vertexToken = { value: body.access_token, expiresAt: Date.now() + (body.expires_in ?? 3600) * 1000 };
+  return vertexToken.value;
+}
+
+/** Vertex's OpenAI-compatible chat endpoint for the service account's project (VERTEX_PROJECT, VERTEX_LOCATION: global). */
+function vertexChatUrl() {
+  const project = process.env.VERTEX_PROJECT?.trim() || serviceAccount().project_id;
+  const location = process.env.VERTEX_LOCATION?.trim() || "global";
+  const host = location === "global" ? "aiplatform.googleapis.com" : `${location}-aiplatform.googleapis.com`;
+  return `https://${host}/v1/projects/${project}/locations/${location}/endpoints/openapi/chat/completions`;
+}
+
+function loadEnvKey(name: string) {
   if (process.env[name]) return;
   let text = "";
   try {
@@ -127,15 +186,19 @@ function waitMs(response: Response | null, attempt: number) {
  */
 async function postJson(url: string, payload: unknown, options: CallOptions, provider: LlmProvider = "openai") {
   const keyName = provider === "gemini" ? "GEMINI_API_KEY" : "OPENAI_API_KEY";
-  loadEnvKey(keyName);
-  const apiKey = process.env[keyName];
-  if (!apiKey) throw new Error(`${keyName} is not set`);
+  let staticKey = "";
+  if (provider !== "vertex") {
+    loadEnvKey(keyName);
+    staticKey = process.env[keyName] ?? "";
+    if (!staticKey) throw new Error(`${keyName} is not set`);
+  }
   const timeoutMs = options.timeoutMs ?? envInt("LLM_TIMEOUT_MS", 60_000);
   return inLane(options.lane ?? "interactive", async () => {
     let lastError = "";
     for (let attempt = 0; attempt < TRIES; attempt += 1) {
       let response: Response | null = null;
       try {
+        const apiKey = provider === "vertex" ? await vertexAccessToken() : staticKey;
         response = await fetch(url, {
           method: "POST",
           headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
@@ -153,7 +216,7 @@ async function postJson(url: string, payload: unknown, options: CallOptions, pro
         await new Promise((resolve) => setTimeout(resolve, wait));
       }
     }
-    throw new Error(`${provider === "gemini" ? "Gemini" : "OpenAI"} request failed after ${TRIES} tries (${lastError})`);
+    throw new Error(`${PROVIDER_NAME[provider]} request failed after ${TRIES} tries (${lastError})`);
   });
 }
 
@@ -162,12 +225,13 @@ async function complete(system: string, user: string, requested?: string, option
   const provider = llmProvider();
   const model = modelFor(requested);
   const response = await postJson(
-    provider === "gemini" ? GEMINI_CHAT_URL : OPENAI_CHAT_URL,
+    provider === "gemini" ? GEMINI_CHAT_URL : provider === "vertex" ? vertexChatUrl() : OPENAI_CHAT_URL,
     {
-      model,
+      // Vertex names its models by publisher ("google/gemini-2.5-flash").
+      model: provider === "vertex" && !model.includes("/") ? `google/${model}` : model,
       temperature: 0,
-      // Gemini's endpoint is held to JSON by the prompt (callJson's system line) and the schema check, not by
-      // response_format; OpenAI keeps its JSON mode.
+      // Gemini's endpoints (AI Studio and Vertex) are held to JSON by the prompt (callJson's system line) and the
+      // schema check, not by response_format; OpenAI keeps its JSON mode.
       ...(provider === "openai" ? { response_format: { type: "json_object" } } : {}),
       messages: [
         { role: "system", content: system },
@@ -181,16 +245,20 @@ async function complete(system: string, user: string, requested?: string, option
   const body = (await response.json()) as {
     error?: { message?: string };
     choices?: Array<{ message?: { content?: string | null } }>;
-    usage?: { prompt_tokens?: number; completion_tokens?: number };
+    usage?: { prompt_tokens?: number; completion_tokens?: number; completion_tokens_details?: { reasoning_tokens?: number } };
   };
   if (!response.ok) {
-    throw new Error(body.error?.message ?? `${provider === "gemini" ? "Gemini" : "OpenAI"} request failed (${response.status})`);
+    // Vertex answers an error as a one-item array ([{ error }]); OpenAI and AI Studio as an object.
+    const error = Array.isArray(body) ? (body[0] as typeof body | undefined)?.error : body.error;
+    throw new Error(error?.message ?? `${PROVIDER_NAME[provider]} request failed (${response.status})`);
   }
   llmUsage.calls += 1;
   llmUsage.input += body.usage?.prompt_tokens ?? 0;
-  llmUsage.output += body.usage?.completion_tokens ?? 0;
+  // Gemini's thinking is billed as output but not counted in completion_tokens (Vertex, 30 Nov): added here.
+  const reasoning = body.usage?.completion_tokens_details?.reasoning_tokens ?? 0;
+  llmUsage.output += (body.usage?.completion_tokens ?? 0) + (provider === "openai" ? 0 : reasoning);
   console.log(
-    `llm tokens model=${model} input=${body.usage?.prompt_tokens ?? 0} output=${body.usage?.completion_tokens ?? 0} latencyMs=${latencyMs}`,
+    `llm tokens model=${model} input=${body.usage?.prompt_tokens ?? 0} output=${body.usage?.completion_tokens ?? 0} reasoning=${reasoning} latencyMs=${latencyMs}`,
   );
   return body.choices?.[0]?.message?.content ?? "";
 }
