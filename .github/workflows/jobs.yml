@@ -41,7 +41,8 @@ env:
   OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
   # 21 Nov: the text calls' provider (lib/llm.ts). Set the repository variable LLM_PROVIDER to "gemini" (with the secret
   # GEMINI_API_KEY) to move them to Gemini; unset keeps OpenAI. Embeddings stay on OpenAI. The web app must match.
-  LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
+  # 30 Nov (owner: "we don't want to use OpenAI at all now"): the variable or the secret LLM_PROVIDER, else Vertex.
+  LLM_PROVIDER: ${{ vars.LLM_PROVIDER || secrets.LLM_PROVIDER || 'vertex' }}
   GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
   # 30 Nov: or "vertex": Gemini on Vertex AI, signed in with the service-account key in the secret VERTEX_SA_KEY (its
   # JSON in base64); VERTEX_MODEL optional (default gemini-2.5-flash).
