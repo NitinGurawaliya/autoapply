@@ -56,8 +56,43 @@ export function workableSlugOf(url: URL) {
   return first;
 }
 
+/**
+ * Read gently (30 Nov, owner: "fix Workable"): four reads at once from GitHub's runner got 429 for half the accounts
+ * (5,481 of 10,947), and each 429 counted as the company failing, so it was backed off. Now one request at a time per
+ * process, WORKABLE_GAP_MS apart (default 1 s: ~320 reads an hour are due), and a 429 is "refused" (cadence.ts REFUSED:
+ * no failure, no back-off). After a 429 nothing is sent until its Retry-After (else 60 s) has passed; the reads asked
+ * for meanwhile are refused without a request, and the GitHub tick stops reading Workable for that run.
+ */
+const GAP_MS = Number(process.env.WORKABLE_GAP_MS) || 1000;
+let lane: Promise<unknown> = Promise.resolve();
+let nextAt = 0;
+let coolUntil = 0;
+
+function paced<T>(run: () => Promise<T>): Promise<T> {
+  const turn = lane.then(async () => {
+    const wait = nextAt - Date.now();
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    try {
+      return await run();
+    } finally {
+      nextAt = Date.now() + GAP_MS;
+    }
+  });
+  lane = turn.catch(() => undefined);
+  return turn;
+}
+
 async function account(slug: string) {
-  const response = await fetch(`${API}/${encodeURIComponent(slug)}?details=true`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(30000) });
+  // Checked again at its turn: reads already waiting when a 429 came are not sent either.
+  const response = await paced(async () =>
+    Date.now() < coolUntil ? null : fetch(`${API}/${encodeURIComponent(slug)}?details=true`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(30000) }),
+  );
+  if (!response) throw new Error(`workable ${slug} refused (429, cooling down)`);
+  if (response.status === 429) {
+    const after = Number(response.headers.get("retry-after"));
+    coolUntil = Date.now() + (Number.isFinite(after) && after > 0 ? Math.min(after, 600) : 60) * 1000;
+    throw new Error(`workable ${slug} refused (429)`);
+  }
   if (!response.ok) throw new Error(`workable ${slug} ${response.status}`);
   return bodySchema.parse(await response.json());
 }

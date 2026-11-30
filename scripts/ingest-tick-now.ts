@@ -7,6 +7,7 @@
 //   --all reads every active company, due or not.
 import { db } from "../src/lib/db";
 import { guardUndiciParserAssertions } from "../src/lib/undici-guard";
+import { REFUSED } from "../src/modules/jobs/cadence";
 import { ingestOne, startTickRun } from "../src/modules/jobs/ingest";
 import { refreshCompanyFacts } from "../src/modules/jobs/company-facts";
 import { linkPending, relinkDomains } from "../src/modules/jobs/employers";
@@ -19,6 +20,9 @@ function arg(name: string) {
 
 const CONCURRENCY = 8;
 const PER_BOARD = 4;
+// 30 Nov: Workable answered four reads at once with 429s (fetchers/workable.ts paces it, one request a second).
+const BOARD_LIMIT: Record<string, number> = { workable: 1 };
+const limitOf = (source: string) => BOARD_LIMIT[source] ?? PER_BOARD;
 
 async function main() {
   guardUndiciParserAssertions();
@@ -38,9 +42,12 @@ async function main() {
   const stats = new Map<string, { read: number; unchanged: number; failed: number; created: number; createdIndia: number; tiers: Record<string, number> }>();
   const queue = [...companies];
   let done = 0;
+  // A board that refused a read (a 429, its bot check: cadence.ts REFUSED) is not asked again this run: its companies
+  // left in the queue stay due, untouched, and come first next hour.
+  const paused = new Map<string, number>();
   const worker = async () => {
     while (queue.length) {
-      const index = queue.findIndex((company) => (perBoard.get(company.source) ?? 0) < PER_BOARD);
+      const index = queue.findIndex((company) => (perBoard.get(company.source) ?? 0) < limitOf(company.source));
       if (index < 0) {
         await new Promise((resolve) => setTimeout(resolve, 200));
         continue;
@@ -54,6 +61,16 @@ async function main() {
           stat.read += 1;
           if (result.unchanged) stat.unchanged += 1;
           if (result.error) stat.failed += 1;
+          if (result.error && REFUSED.test(result.error) && !paused.has(company.source)) {
+            let left = 0;
+            for (let i = queue.length - 1; i >= 0; i -= 1) {
+              if (queue[i].source !== company.source) continue;
+              queue.splice(i, 1);
+              left += 1;
+            }
+            paused.set(company.source, left);
+            console.log(`  ${company.source} refused a read (${result.error.slice(0, 80)}): its other ${left} due companies wait for the next run`);
+          }
           stat.created += result.created;
           stat.createdIndia += result.createdEligible;
           stat.tiers[result.tier] = (stat.tiers[result.tier] ?? 0) + 1;
@@ -70,6 +87,7 @@ async function main() {
   const seconds = Math.round((Date.now() - started) / 1000);
   console.log(`read ${done} companies in ${seconds} s`);
   console.table([...stats.entries()].map(([source, s]) => ({ source, ...s, tiers: Object.entries(s.tiers).map(([tier, n]) => `${tier} ${n}`).join(", ") })));
+  for (const [source, left] of paused) console.log(`paused: ${source} refused, ${left} due companies left for the next run`);
   const logos = Number(arg("--logos") ?? 300);
   if (logos > 0) {
     const found = await refreshLogos({ limit: logos, write: true }).catch(() => null);
