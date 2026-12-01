@@ -143,7 +143,9 @@ export type LlmLane = "background" | "interactive";
  * default. Sent only to Gemini (AI Studio or Vertex); OpenAI's gpt-4o-mini takes none.
  */
 export type Reasoning = "minimal" | "low" | "medium" | "high";
-type CallOptions = { lane?: LlmLane; timeoutMs?: number; reasoning?: Reasoning };
+type CallOptions = { lane?: LlmLane; timeoutMs?: number; reasoning?: Reasoning; tries?: number };
+/** A user message with an image (readImage): OpenAI's content parts, which Gemini's OpenAI-compatible endpoints take too. */
+type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string; detail?: "high" } };
 
 const TRIES = 4;
 const MAX_WAIT_MS = 30_000;
@@ -200,7 +202,8 @@ async function postJson(url: string, payload: unknown, options: CallOptions, pro
   const timeoutMs = options.timeoutMs ?? envInt("LLM_TIMEOUT_MS", 60_000);
   return inLane(options.lane ?? "interactive", async () => {
     let lastError = "";
-    for (let attempt = 0; attempt < TRIES; attempt += 1) {
+    const tries = options.tries ?? TRIES;
+    for (let attempt = 0; attempt < tries; attempt += 1) {
       let response: Response | null = null;
       try {
         const apiKey = provider === "vertex" ? await vertexAccessToken() : staticKey;
@@ -217,17 +220,17 @@ async function postJson(url: string, payload: unknown, options: CallOptions, pro
       } catch (error) {
         lastError = error instanceof Error ? error.name === "TimeoutError" ? `timeout after ${timeoutMs} ms` : error.message : "fetch failed";
       }
-      if (attempt < TRIES - 1) {
+      if (attempt < tries - 1) {
         const wait = waitMs(response, attempt);
         console.log(`llm retry attempt=${attempt + 1} reason="${lastError}" waitMs=${wait}`);
         await new Promise((resolve) => setTimeout(resolve, wait));
       }
     }
-    throw new Error(`${PROVIDER_NAME[provider]} request failed after ${TRIES} tries (${lastError})`);
+    throw new Error(`${PROVIDER_NAME[provider]} request failed after ${tries} tries (${lastError})`);
   });
 }
 
-async function complete(system: string, user: string, requested?: string, options: CallOptions = {}) {
+async function complete(system: string, user: string | ContentPart[], requested?: string, options: CallOptions & { text?: boolean; maxTokens?: number } = {}) {
   const started = Date.now();
   const provider = llmProvider();
   const model = modelFor(requested);
@@ -239,8 +242,10 @@ async function complete(system: string, user: string, requested?: string, option
       temperature: 0,
       ...(provider !== "openai" && options.reasoning ? { reasoning_effort: options.reasoning } : {}),
       // Gemini's endpoints (AI Studio and Vertex) are held to JSON by the prompt (callJson's system line) and the
-      // schema check, not by response_format; OpenAI keeps its JSON mode.
-      ...(provider === "openai" ? { response_format: { type: "json_object" } } : {}),
+      // schema check, not by response_format; OpenAI keeps its JSON mode. readImage asks for plain text.
+      ...(provider === "openai" && !options.text ? { response_format: { type: "json_object" } } : {}),
+      // A token cap only on OpenAI: Gemini counts its thinking inside max_tokens, so a small cap leaves no answer.
+      ...(provider === "openai" && options.maxTokens ? { max_tokens: options.maxTokens } : {}),
       messages: [
         { role: "system", content: system },
         { role: "user", content: user },
@@ -269,6 +274,28 @@ async function complete(system: string, user: string, requested?: string, option
     `llm tokens model=${model} input=${body.usage?.prompt_tokens ?? 0} output=${body.usage?.completion_tokens ?? 0} reasoning=${reasoning} latencyMs=${latencyMs}`,
   );
   return body.choices?.[0]?.message?.content ?? "";
+}
+
+/**
+ * The text an image shows (an image CAPTCHA, modules/apply/captcha/ai.ts), on the configured provider (2 Dec: Keka's
+ * CAPTCHA read still called OpenAI directly after its credits ran out, and every Keka apply failed after Submit). Plain
+ * text back, one try by default: a slow or refused read is dropped and the caller loads a new image.
+ */
+export async function readImage(
+  system: string,
+  prompt: string,
+  image: { data: Buffer; mime?: string },
+  options: { timeoutMs?: number; maxTokens?: number; reasoning?: Reasoning; tries?: number } = {},
+) {
+  const url = `data:${image.mime ?? "image/png"};base64,${image.data.toString("base64")}`;
+  return complete(system, [{ type: "image_url", image_url: { url, detail: "high" } }, { type: "text", text: prompt }], undefined, {
+    lane: "interactive",
+    text: true,
+    tries: options.tries ?? 1,
+    timeoutMs: options.timeoutMs,
+    maxTokens: options.maxTokens,
+    reasoning: options.reasoning,
+  });
 }
 
 /**
