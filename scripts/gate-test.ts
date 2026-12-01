@@ -23,7 +23,9 @@ check("no reading: the title's stored track", trackOf(job({})) === "backend");
 check("no stored track: the title decides", trackOf(job({ track: undefined, title: "Senior Frontend Developer" })) === "frontend");
 check("a non-tech title is non_tech", trackOf(job({ track: null, title: "Account Executive, Enterprise" })) === "non_tech");
 check("a current reading decides over the title", trackOf(read({ title: "Software Engineer", track: "software", roleFamily: "ml_ai" })) === "ml_ai");
-check("a stale reading is ignored", trackOf(job({ readingCurrent: false, roleFamily: "non_tech" })) === "backend");
+// 1 Dec: an out-of-date reading still decides the family until the job is read again (gate.ts trackOf).
+check("a stale reading still decides the family", trackOf(job({ readingCurrent: false, roleFamily: "non_tech" })) === "non_tech");
+check("a job never read goes by its title", trackOf(job({ readingCurrent: false, roleFamily: null })) === "backend");
 check("a current reading without a family falls back to the title", trackOf(read({ roleFamily: null })) === "backend");
 check("a reading can say a tech-sounding title is non_tech", trackOf(read({ title: "Trainer - Python", track: "backend", roleFamily: "non_tech" })) === "non_tech");
 
@@ -33,7 +35,8 @@ check("another track fails the field", rule(pass(read({ roleFamily: "frontend" }
 check("title AND reading: a reading outside the tracks takes the job out", rule(pass(read({ title: "Backend Engineer", roleFamily: "data_engineering" }), ["backend"])) === "field");
 check("title AND reading: a reading in the tracks cannot put a job in", rule(pass(read({ title: "Frontend Engineer", track: "frontend", roleFamily: "backend" }), ["backend"])) === "field");
 check("title AND reading: title and reading both in the tracks pass", rule(pass(read({ title: "Software Engineer", track: "software", roleFamily: "ml_ai" }), ["ml_ai", "software"])) === "pass");
-check("title AND reading: a stale reading leaves the title alone deciding", rule(pass(job({ readingCurrent: false, roleFamily: "data_engineering" }), ["backend"])) === "pass");
+check("title AND reading: a stale reading can still take a job out", rule(pass(job({ readingCurrent: false, roleFamily: "data_engineering" }), ["backend"])) === "field");
+check("title AND reading: a stale reading in the tracks keeps the job", rule(pass(job({ readingCurrent: false, roleFamily: "backend" }), ["backend"])) === "pass");
 check("title AND reading: a current reading without a family leaves the title deciding", rule(pass(read({ roleFamily: null }), ["backend"])) === "pass");
 check("titleTrack ignores the reading", titleTrack(read({ roleFamily: "ml_ai" })) === "backend");
 check("no tracks skips the field part", rule(pass(read({ roleFamily: "frontend" }), null)) === "pass");

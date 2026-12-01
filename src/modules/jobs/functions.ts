@@ -91,7 +91,9 @@ const RULES: Array<[Track, RegExp]> = [
   ["security", /\b(security|appsec|secops|soc|siem|cyber\w*|infosec|penetration|pentest\w*|red team|blue team|threat|vulnerability|identity and access|iam|incident response|detection|cryptograph\w*|privacy engineer|trust (and|&) safety engineer)\b/i],
   ["data_science", /\b(data scien\w*|data analyst|product analyst|business analyst|bi analyst|insights analyst|analytics|business intelligence|\bbi\b|statistician|quantitative|decision scien\w*|experimentation)\b/i],
   ["data_engineering", /\b(data engineer\w*|data platform|data infrastructure|etl|big data|data warehouse|analytics engineer|database|dba|data pipeline)\b/i],
-  ["embedded", /\b(embedded|firmware|hardware|fpga|asic|silicon|electrical engineer|rtl|verification engineer|robotics|kernel|drivers?)\b/i],
+  // Chip and board design before frontend's "design engineer" (1 Dec: "Connector Design Engineer", "Memory Design
+  // Engineer", "Digital Design Engineer" reached a developer's feed as frontend).
+  ["embedded", /\b(embedded|firmware|hardware|fpga|asic|silicon|electrical engineer|rtl|verification engineer|robotics|kernel|drivers?|(?:memory|digital|analog|mixed[- ]signal|circuit|pcb|rf|chip|layout|physical|connector|board|power|soc|ic|interconnect|dft|logic|gpu|qpu|mask|package) design)\b/i],
   ["devops", /\b(devops|dev ops|sre|site reliability|reliability|infrastructure|infra|platform engineer\w*|cloud|kubernetes|(?<!distributed )systems engineer|production engineer|build engineer|release engineer|network engineer|linux|observability|developer productivity|developer experience|devex)\b/i],
   ["mobile", /\b(mobile|ios|android|react native|flutter|swift|kotlin)\b/i],
   ["frontend", /\b(front[- ]?end|frontend|ui engineer|ux engineer|web engineer|web developer|javascript engineer|react engineer|design engineer)\b/i],
@@ -117,11 +119,20 @@ export function seniorityOf(title: string): Seniority | null {
 }
 
 /** Function, track and seniority of a posting from its title; a non-tech title has track null. */
+/**
+ * A "Design Engineer" of another engineering discipline is not software (1 Dec: on the Workday boards most design
+ * engineers are piping, electrical, substation, civil, CAD and aerostructure roles, and "design engineer" alone reads as
+ * frontend). A plain, UI or web "Design Engineer" stays frontend; the reading and the fit check judge those.
+ */
+const DESIGN_ENGINEER = /\bdesign engineer/i;
+const DISCIPLINE = /\b(electrical|piping|controls?|creo|substation|switchgear|civil|structur\w*|propulsion|wiring|harness|bim|fixture|aero\w*|solar|hvac|mechanical|brake|elv|cad|cada|automotive|transformers?|mv|hv|lv|plant|tooling|mou?ld)\b/i;
+const disciplineDesign = (title: string) => DESIGN_ENGINEER.test(title) && DISCIPLINE.test(title);
+
 export function classifyTitle(title: string): { function: JobFunction; track: Track | null; seniority: Seniority | null } {
   const seniority = seniorityOf(title);
   // "Engineering Manager" is tech even though it says manager; "Product Manager, Infrastructure" is not.
   const management = RULES[0][1].test(title);
-  if (!management && NOT_TECH.test(title)) return { function: "non_tech", track: null, seniority };
+  if (!management && (NOT_TECH.test(title) || disciplineDesign(title))) return { function: "non_tech", track: null, seniority };
   for (const [track, pattern] of RULES) if (pattern.test(title)) return { function: FUNCTION_OF[track], track, seniority };
   return { function: "non_tech", track: null, seniority };
 }

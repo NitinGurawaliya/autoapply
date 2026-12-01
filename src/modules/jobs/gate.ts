@@ -41,11 +41,14 @@ export function titleTrack(job: Pick<GateJob, "title" | "track">): string | null
 }
 
 /**
- * The job's family: the reading's roleFamily when the reading is current and names one, else the title's track.
- * Decides non-tech; the field needs the title's track and this family both in the tracks.
+ * The job's family: the reading's roleFamily when the job has been read and the reading names one, else the title's
+ * track. Decides non-tech; the field needs the title's track and this family both in the tracks. A reading made out of
+ * date by a changed posting still counts here until the job is read again (1 Dec: a 3M "Connector Design Engineer"
+ * read as non_tech reached a feed as frontend by its title the day Workday re-listed it): the reading only ever takes a
+ * job out, and a posting's edits rarely change what the job is.
  */
 export function trackOf(job: GateJob): string | null {
-  if (current(job) && job.roleFamily) return job.roleFamily;
+  if (job.roleFamily) return job.roleFamily;
   return titleTrack(job);
 }
 
@@ -67,7 +70,7 @@ export function jobGate(job: GateJob, who: { tracks: string[] | null; avoid?: re
   if (options.field && who.tracks) {
     const title = titleTrack(job);
     if (!title || !who.tracks.includes(title)) return { pass: false, rule: "field" };
-    if (current(job) && job.roleFamily && !who.tracks.includes(job.roleFamily)) return { pass: false, rule: "field" };
+    if (job.roleFamily && !who.tracks.includes(job.roleFamily)) return { pass: false, rule: "field" };
   }
   const kind = current(job) ? job.kind : null;
   const flags = current(job) ? (job.flags ?? []) : [];
@@ -100,10 +103,10 @@ export function gateSql(who: { tracks: string[] | null; avoid?: readonly string[
   const tracks = who.tracks;
   const avoid = [...(who.avoid ?? [])];
   return Prisma.sql`coalesce(j.source = 'mock' OR (
-    coalesce(CASE WHEN j."readingCurrent" THEN j."roleFamily" END, j.track, CASE WHEN j.function = 'non_tech' THEN 'non_tech' END) IS DISTINCT FROM 'non_tech'
+    coalesce(j."roleFamily", j.track, CASE WHEN j.function = 'non_tech' THEN 'non_tech' END) IS DISTINCT FROM 'non_tech'
     AND (${tracks}::text[] IS NULL OR (
       j.track = ANY(${tracks}::text[])
-      AND (NOT j."readingCurrent" OR j."roleFamily" IS NULL OR j."roleFamily" = ANY(${tracks}::text[]))))
+      AND (j."roleFamily" IS NULL OR j."roleFamily" = ANY(${tracks}::text[]))))
     AND (NOT j."readingCurrent" OR (
       coalesce(j.kind, '') NOT IN ('gig', 'task')
       AND NOT ('paid_task' = ANY(j.flags))
