@@ -6,8 +6,8 @@
 //   npx tsx scripts/ingest-workday-browser.ts [--all] [--added-by import] [--slug nvidia.wd5/NVIDIAExternalCareerSite[,other…]] [--limit 500] [--days 60]
 //     [--file workday.csv] [--shard 0/2] [--skip-read-since 2026-11-23T16:40:00Z]
 //   Default: the active Workday companies due now, most overdue first. --all: every active one. --file: the companies
-//   of a career-site CSV (scripts/import-workday-companies.ts), due or not. --shard k/n: every n-th company from the
-//   k-th, so n runs (n Chromes) split one list without overlap. --skip-read-since: leave out companies read without an
+//   of a career-site CSV (scripts/import-workday-companies.ts), due or not. --shard k/n: the companies whose id hashes to k
+//   of n, so n runs (n Chromes) split the companies without overlap, whenever each starts. --skip-read-since: leave out companies read without an
 //   error since then (a run restarted, or one that already read them).
 import { readFileSync } from "node:fs";
 import { db } from "../src/lib/db";
@@ -61,7 +61,11 @@ async function main() {
         }),
       )
     : null;
-  const companies = chosen.filter((company) => !pick || pick.has(company.id)).filter((_, index) => index % parts === part).slice(0, limit);
+  // The shard is a hash of the company's id, not its place in this list (1 Dec: with --skip-read-since, the second
+  // Chrome, started 40 s later, no longer listed the companies the first had just read, every index shifted by one,
+  // and both Chromes read the same companies).
+  const shardOf = (id: string) => [...id].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 7) % parts;
+  const companies = chosen.filter((company) => !pick || pick.has(company.id)).filter((company) => shardOf(company.id) === part).slice(0, limit);
   if (!companies.length) {
     console.log("ingest-workday-browser: no company to read");
     return;
