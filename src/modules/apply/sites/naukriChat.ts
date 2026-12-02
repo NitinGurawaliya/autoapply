@@ -25,7 +25,8 @@ export type { JobPageState } from "./siteApply";
 
 export type JobPageSignals = { apply: boolean; companySite: boolean; applied: boolean; interest: boolean; text: string };
 
-const EXPIRED = /(job|this job) (is )?(no longer (available|active|accepting)|has expired|expired)|no longer accepting applications|job not found|this job has been removed/i;
+// 2 Dec: Naukri's own closed page says "Job you are looking for is expired" (BMW Techworks, read as "no Apply button").
+const EXPIRED = /(job|this job)( you are looking for| you're looking for)? (is )?(no longer (available|active|accepting)|has expired|expired)|no longer accepting applications|job not found|this job has been removed/i;
 
 export function jobPageState(signals: JobPageSignals): JobPageState {
   if (signals.applied) return "already_applied";

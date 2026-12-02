@@ -4,16 +4,16 @@ import type { z } from "zod";
 import { db } from "@/lib/db";
 
 /**
- * Which service answers the text calls (callJson): "openai" (default); "gemini" (LLM_PROVIDER=gemini, 21 Nov), through
- * Gemini's OpenAI-compatible endpoint with GEMINI_API_KEY; or "vertex" (LLM_PROVIDER=vertex, 30 Nov), Gemini on Google
- * Cloud's Vertex AI through its OpenAI-compatible endpoint, signed in with a service-account key (VERTEX_SA_KEY, or
- * VERTEX_SA_FILE locally). Embeddings stay on OpenAI either way: every stored job and profile vector is an OpenAI
- * vector, and a Gemini vector cannot be compared with them.
+ * Which service answers the text calls (callJson): "vertex" (the default since 2 Dec; LLM_PROVIDER=vertex since 30 Nov),
+ * Gemini on Google Cloud's Vertex AI through its OpenAI-compatible endpoint, signed in with a service-account key
+ * (VERTEX_SA_KEY, or VERTEX_SA_FILE locally); "gemini" (LLM_PROVIDER=gemini, 21 Nov), Gemini's OpenAI-compatible
+ * endpoint with GEMINI_API_KEY; or "openai" only when named. Embeddings follow (embeddingProvider below).
  */
 export type LlmProvider = "openai" | "gemini" | "vertex";
 export function llmProvider(): LlmProvider {
   const name = process.env.LLM_PROVIDER?.trim().toLowerCase();
-  return name === "gemini" || name === "vertex" ? name : "openai";
+  // 2 Dec (owner: "make all use vertex ai"): unset means Vertex; OpenAI only when asked for by name.
+  return name === "gemini" || name === "openai" ? name : "vertex";
 }
 
 const PROVIDER_NAME: Record<LlmProvider, string> = { openai: "OpenAI", gemini: "Gemini", vertex: "Vertex" };
