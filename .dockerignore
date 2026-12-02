@@ -13,3 +13,4 @@ tests
 .github
 deploy
 *.zip
+.secrets

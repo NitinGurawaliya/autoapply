@@ -139,3 +139,45 @@ Design: [13.17 Shared signed-out reader](TDD.md#1317-shared-signed-out-reader-k1
 **Done when:** `scripts/naukri-reader-test.ts` prints PASS (planner and matching; plan from connected users; atomic claim; a window against a fake page stores jobs and records the run; the incremental stop; a company bucket keeps only its own listings; a check ends the window, pauses the reader and moves it to a new address; the daily page budget); one live window in the screen image against real Naukri, signed out through the reader's own address, stores jobs and records its run, with the window's proxy bytes in the Done line; typecheck and lint pass. K11's simulator measures page loads a day against the number of buckets.
 Done 27 Nov: `naukri-reader-test` PASS twice (planner, matching, claim, a window on a fake page, the incremental stop, a company bucket, a check pausing the reader with a new address, the daily budget). Live in the screen image, signed out through the reader's own proxy address, no check: a company window (6 buckets, 6 pages, 3 job pages, 40 listed, 20 new, 2.5 MB) and a window on the owner's search buckets (3 buckets, 6 pages, 9 job pages, 120 listed, 16 new, 22 changed, 2.4 MB); Naukri jobs 162 to 198.
 2 of those 6 company names found their own listings; Bajaj Finance, EY, PwC and EYGBS did not (Naukri spells them differently, or its name search puts other companies first) and wait 14 days. 808 company buckets loaded. On 27 Nov `NAUKRI_READER=1` went on the Naukri container: its first four windows (6 to 8 buckets each, 3.8 MB for the largest) left 283 open Naukri jobs, no check; a search Naukri answers with 400 is read as empty.
+
+## Naukri live on the owner's laptop (owner, 2 Dec 2026)
+
+Owner, 2 Dec: "all of it will run on our laptop only; max we can get a domain to connect it with the server so the OTP login flow works". Until one laptop is not enough (about 15 Naukri users: one window at a time, a minute between applies), the owner's laptop is the host for Naukri: the sources container on Xvfb, its relay reached through a Cloudflare Tunnel on the owner's domain. K10's cloud workers wait until then. K6's checks and the owner's answers to 13.15 items 1, 2 and 4 still come before K26's other users.
+
+<a id="k21"></a>
+### [x] K21 — The Naukri container from main, on Vertex, with an env file that lasts
+Do: `scripts/naukri-container.ps1` builds `Dockerfile.worker --target screen` from the clean `autoapply-worker` checkout (origin/main) and runs `swipeapply-naukri` (`--only=sources`, Xvfb, relay on 8787, `--restart unless-stopped`) from an env file outside the repo (`C:\Users\USER\swipeapply-tasks\naukri.env`), with `LLM_PROVIDER=vertex` and the service-account key mounted read-only; it refuses while a Naukri apply or sign-in is running. The container ran a 28 Nov branch image on OpenAI (no credits: every Naukri chatbot answer and guess would fail).
+Design: ARCHITECTURE 6.20 (Owner's laptop host) · [13.12 Architecture](TDD.md#1312-architecture-connect-keep-alive-run).
+**Done when:** the container runs the main image, its log shows the relay and the reader, one reader run stores jobs, and a Vertex call from inside it answers; typecheck and lint pass.
+Done 2 Dec: `swipeapply-screen:main-d46519a` (7.0 GB, built in 171 s) replaced `hirist13` (28 Nov, on OpenAI); a Vertex call from inside answered in 1.6 s; its first reader run: 8 buckets, 75 listed, 29 new. `scripts/naukri-container.ps1`, `scripts/naukri-busy.ts`.
+
+<a id="k22"></a>
+### [ ] K22 — The relay on the owner's domain (Cloudflare Tunnel)
+Do: the owner's domain on Cloudflare; `cloudflared` as a Windows service with one tunnel, `connect.<domain>` → `http://localhost:8787`; the container's `SOURCE_STREAM_PUBLIC_URL=https://connect.<domain>` and `APP_URL` = the production app (the relay's only allowed Origin); the same `SOURCE_STREAM_SECRET` on Vercel. DEPLOY "Naukri on the owner's laptop".
+Design: ARCHITECTURE 6.20 (Owner's laptop host) · [13.16 OTP connect](TDD.md#1316-otp-connect-owner-23-nov-2026-after-the-first-live-try).
+**Done when:** from a phone on mobile data, the owner connects Naukri on the production app with number and code, "Connected as <name>" shown; the relay's log has the stream's open and close and nothing typed.
+
+<a id="k23"></a>
+### [x] K23 — Naukri jobs read by the model
+Do: `modules/jobs/pool.ts` `poolSql` takes every signed-in site (`modules/sources/sites.ts` SITES: Naukri, Hirist), whatever its switches, beside the shared boards (GitHub's reading carries no `ENABLE_NAUKRI`), so readings and skills labels are spent on Naukri's jobs too (until now they reached a connected user's feed on their title alone). Who sees them is unchanged: `feedBoardsFor` (connected users only).
+Design: ARCHITECTURE 6.20 (Shared reader) · docs/relevance/TDD.md 4.1.1.
+**Done when:** `readingCoverage()` counts Naukri's open India jobs in its pool and one run of `scripts/backfill-job-reading.ts` reads them; typecheck and lint pass.
+Done 2 Dec: the pool grew 23,106 → 24,950 (1,658 Naukri and 53 Hirist unread); one 50-minute Vertex run (gemini-2.5-flash) left 5 Naukri unread; `modules/jobs/pool.ts` (POOL_BOARDS = shared boards + SITES).
+
+<a id="k24"></a>
+### [~] K24 — Health: the apply worker and the Naukri worker each
+Do: `/api/health` reports the apply worker (a beat without `:sources`) and, with `ENABLE_NAUKRI=1`, the sources worker (`…:sources`, with a screen) separately; 503 when either is down for 5 minutes, so an uptime monitor on it alerts the owner (DEPLOY).
+Design: ARCHITECTURE 6.20 (Owner's laptop host).
+**Done when:** `/api/health` shows both with their last beat; with the container stopped it answers 503 naming the Naukri worker; typecheck and lint pass.
+
+<a id="k25"></a>
+### [~] K25 — The laptop as a server
+Do: `scripts/laptop-server.ps1` (run once as administrator): on mains power never sleep or hibernate, the lid does nothing; Docker Desktop at sign-in; the apply worker's start at sign-in checked; it prints what it changed and what is left to the owner (Windows sign-in on boot, Windows Update active hours, the uptime monitor).
+Design: ARCHITECTURE 6.20 (Owner's laptop host).
+**Done when:** after a restart with nobody at the laptop, within 5 minutes the apply worker and the Naukri worker beat again and `/api/health` answers 200.
+
+<a id="k26"></a>
+### [ ] K26 — Naukri open to users: a pilot of 5, then 20
+Do: after K6's checks and K21–K25: `ENABLE_NAUKRI=1` and `ENABLE_NAUKRI_APPLY=1` on Vercel; 5 users connect from their phones; a week's numbers (connects, applies sent, checks and Access Denied per user, proxy GB a user a day), then 20. A check halves `max_applies_per_day` first.
+Design: [8. Rollout](TDD.md#8-rollout) · [9. Risks](TDD.md#9-risks).
+**Done when:** the Done line records the pilot week of 5 users and the decision on 20.
