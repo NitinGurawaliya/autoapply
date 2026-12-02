@@ -149,6 +149,9 @@ async function main() {
   const startedAt = new Date();
   const beat = async () => {
     await db.workerBeat.upsert({ where: { id: host }, create: { id: host, beatAt: new Date(), startedAt, hasScreen: canShowWindow() }, update: { beatAt: new Date(), startedAt, hasScreen: canShowWindow() } }).catch(() => undefined);
+    // The single worker (2 Dec, scripts/worker-container.ps1) also serves signed-in sites: it beats as their worker too,
+    // so /api/health's naukriWorker sees it as a `--only=sources` worker is seen.
+    if (signedIn) await db.workerBeat.upsert({ where: { id: `${host}:sources` }, create: { id: `${host}:sources`, beatAt: new Date(), startedAt, hasScreen: true }, update: { beatAt: new Date(), startedAt, hasScreen: true } }).catch(() => undefined);
   };
   void beat();
   setInterval(() => void beat(), 60_000);
