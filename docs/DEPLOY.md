@@ -115,7 +115,9 @@ Until one laptop is not enough (about 15 Naukri users), Naukri runs on the owner
 3. **Health (K24).** `/api/health` names `applyWorker` and `naukriWorker` (with `ENABLE_NAUKRI=1` on Vercel) and answers 503 when either has not beaten for 5 minutes: put a free uptime monitor on it that alerts the owner.
 4. **The laptop (K25).** `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\laptop-server.ps1` (add `-Check` to only report): on mains power no sleep, no hibernate, the lid does nothing; Docker Desktop at sign-in. Left to the owner: Windows signing in by itself after a restart, Windows Update's active hours, the uptime monitor.
 
-### One apply worker in one container (owner, 2 Dec, on trial)
+### One apply worker in one container (owner, 2 Dec, tried, not in use)
+
+Tried on 2 Dec (Workday, Greenhouse and two Naukri applies went through it); the owner then kept ATS applies on the laptop's own screen (`npm run worker:prod`) and Naukri in `swipeapply-naukri`. Kept for a VPS later.
 
 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\worker-container.ps1` runs the same screen image without `--only=sources` as `swipeapply-apply`: every board's applies (x3) in the stealthy Chrome on Xvfb, Naukri and Hirist sign-ins, runs and applies, the shared readers, the relay on 8787 and the reaper. It replaces both `swipeapply-naukri` and the laptop's `npm run worker:prod`, so stop the laptop's launcher (and its Startup shortcut) first: two apply workers split the queue. Env file `C:\Users\USER\swipeapply-tasks\allinone.env` (outside the repo) = `naukri.env` plus `ACCOUNTS_KEY`, `INGEST_MODE=off`, `DISCOVER_CRON=off`, `BOARD_DAY_CRON=off`, `WORKER_NAME=swipeapply-apply`; browser profiles on the volume `swipeapply-data`. It beats as `swipeapply-apply` and `swipeapply-apply:sources`, so `/api/health` sees both workers. The same command runs on a VPS; there the address is a datacenter one (the trial on the laptop does not test that). The Workday browser read stays on the Windows task.
 
