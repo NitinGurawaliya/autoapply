@@ -202,7 +202,7 @@ Design: [docs/naukri/TDD.md](naukri/TDD.md) (final, 3 Nov). Tasks with their Do,
 - [x] [K19 — Hirist apply](hirist/TASKS.md#k19)
 - [ ] [K20 — Hirist profile setup from the user's resume (later)](hirist/TASKS.md#k20)
 - [x] [K21 — The Naukri container from main, on Vertex, with an env file that lasts](naukri/TASKS.md#k21)
-- [ ] [K22 — The relay on the owner's domain (Cloudflare Tunnel)](naukri/TASKS.md#k22)
+- [x] [K22 — The relay on a public address (Tailscale Funnel)](naukri/TASKS.md#k22)
 - [x] [K23 — Naukri jobs read by the model](naukri/TASKS.md#k23)
 - [~] [K24 — Health: the apply worker and the Naukri worker each](naukri/TASKS.md#k24)
 - [~] [K25 — The laptop as a server](naukri/TASKS.md#k25)

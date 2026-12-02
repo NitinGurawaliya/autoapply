@@ -2,6 +2,7 @@ import { hostname } from "node:os";
 import { db } from "@/lib/db";
 import { APPLY_QUEUE, getBoss, INGEST_SOURCE_QUEUE, LEGACY_APPLY_QUEUES, READER_PLAN_QUEUE, READER_RUN_QUEUE, SITE_APPLY_QUEUE, SOURCE_CONNECT_QUEUE, SOURCE_INGEST_TICK, WHATSAPP_INBOUND_QUEUE } from "@/lib/queue";
 import { guardUndiciParserAssertions } from "@/lib/undici-guard";
+import { sealKeyReady } from "@/lib/sealed";
 import { sitesOn } from "@/lib/site-flags";
 import { canShowWindow } from "@/modules/apply/browser";
 import { relayConfig, startRelay } from "@/modules/apply/sites/relay";
@@ -99,12 +100,16 @@ async function main() {
   // Applications on a user's own signed-in site (Naukri; lib/queue.ts SITE_APPLY_QUEUE): one at a time per worker, in the user's
   // own window. Only a worker that has a site's apply switched on (ENABLE_<SITE>_APPLY) takes them: one without it would pick
   // an application up only to block it as "switched off" (28 Nov: a laptop apply worker did, for a swiped Naukri job).
-  if (applies && sitesOn("apply").length > 0) await boss.work(SITE_APPLY_QUEUE, { localConcurrency: 1 }, handleApply);
+  // Signed-in sites need the key that seals and opens a user's session (BROWSER_STATE_KEY): a worker without it never takes
+  // their sign-ins, runs or applies (2 Dec: the laptop apply worker, keyless, took a phone sign-in beside the Naukri
+  // container and failed it with "sign-in isn't available right now").
+  const signedIn = applies && sealKeyReady();
+  if (signedIn && sitesOn("apply").length > 0) await boss.work(SITE_APPLY_QUEUE, { localConcurrency: 1 }, handleApply);
   // Signing in to a user's own job-site account (Naukri): a window the person sees, so a screen is needed (docs/naukri/TDD.md 4.2).
-  if (applies) await startSignInRelay();
-  if (applies) await boss.work(SOURCE_CONNECT_QUEUE, { localConcurrency: 2 }, handleSourceConnect);
+  if (signedIn) await startSignInRelay();
+  if (signedIn) await boss.work(SOURCE_CONNECT_QUEUE, { localConcurrency: 2 }, handleSourceConnect);
   // A user's run on their signed-in site, in their window: one at a time per worker (docs/naukri/TDD.md 4.2).
-  if (applies) await boss.work(INGEST_SOURCE_QUEUE, { localConcurrency: 1 }, handleSourceIngest);
+  if (signedIn) await boss.work(INGEST_SOURCE_QUEUE, { localConcurrency: 1 }, handleSourceIngest);
   if (applies) await startReader(boss);
   await boss.work(SOURCE_INGEST_TICK, handleSourceIngestTick);
   await boss.work("ingest", handleIngest);
@@ -119,7 +124,7 @@ async function main() {
   const perHost = Math.min(Math.max(Number(process.env.INGEST_PER_HOST) || 4, 1), ingestConcurrency);
   // A gentle board (Workday, modules/jobs/cadence.ts) one company at a time (owner, 18 Nov: its bot check).
   await boss.work("ingest-company", { localConcurrency: ingestConcurrency, groupConcurrency: { default: perHost, tiers: { gentle: 1 } } }, handleIngestCompany);
-  console.log(applies ? `worker listening for apply (x${concurrency}), ${SOURCE_CONNECT_QUEUE}, ${INGEST_SOURCE_QUEUE} and ingest` : "worker listening for ingest only (no screen, so no applications)");
+  console.log(applies ? `worker listening for apply (x${concurrency}), ${signedIn ? `${SOURCE_CONNECT_QUEUE}, ${INGEST_SOURCE_QUEUE} and ` : "no signed-in sites (no BROWSER_STATE_KEY), "}ingest` : "worker listening for ingest only (no screen, so no applications)");
   // Phase Y, Y2: WhatsApp messages need no screen, so the Docker worker takes them too. One job per sender at a time (the
   // group), so a user's messages are handled in order. Off unless WHATSAPP_ENABLED=1.
   if (whatsappEnabled()) await boss.work(WHATSAPP_INBOUND_QUEUE, { localConcurrency: 4, groupConcurrency: 1 }, handleWhatsAppInbound);

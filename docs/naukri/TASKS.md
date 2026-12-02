@@ -152,10 +152,11 @@ Design: ARCHITECTURE 6.20 (Owner's laptop host) · [13.12 Architecture](TDD.md#1
 Done 2 Dec: `swipeapply-screen:main-d46519a` (7.0 GB, built in 171 s) replaced `hirist13` (28 Nov, on OpenAI); a Vertex call from inside answered in 1.6 s; its first reader run: 8 buckets, 75 listed, 29 new. `scripts/naukri-container.ps1`, `scripts/naukri-busy.ts`.
 
 <a id="k22"></a>
-### [ ] K22 — The relay on the owner's domain (Cloudflare Tunnel)
-Do: the owner's domain on Cloudflare; `cloudflared` as a Windows service with one tunnel, `connect.<domain>` → `http://localhost:8787`; the container's `SOURCE_STREAM_PUBLIC_URL=https://connect.<domain>` and `APP_URL` = the production app (the relay's only allowed Origin); the same `SOURCE_STREAM_SECRET` on Vercel. DEPLOY "Naukri on the owner's laptop".
+### [x] K22 — The relay on a public address (Tailscale Funnel)
+Do: owner, 2 Dec, "use Tailscale Funnel": Tailscale on the laptop with Funnel on 443 → `http://127.0.0.1:8787` (`tailscale funnel --bg 8787`, kept across restarts by the Tailscale service); the container's `SOURCE_STREAM_PUBLIC_URL=https://<laptop>.<tailnet>.ts.net` and `APP_URL` = the production app (the relay's only allowed Origin); the same `SOURCE_STREAM_SECRET` on Vercel. A Cloudflare quick tunnel was tried first and cannot carry the sign-in: it held a server-sent-event stream until it ended (all events at 6.3 s, with or without compression, `no-transform` or padding), so the sheet waited on "Opening Naukri" forever; a named Cloudflare tunnel on a domain remains the alternative. DEPLOY "Naukri on the owner's laptop".
 Design: ARCHITECTURE 6.20 (Owner's laptop host) · [13.16 OTP connect](TDD.md#1316-otp-connect-owner-23-nov-2026-after-the-first-live-try).
 **Done when:** from a phone on mobile data, the owner connects Naukri on the production app with number and code, "Connected as <name>" shown; the relay's log has the stream's open and close and nothing typed.
+Done 2 Dec: the owner connected on the production app through Funnel ("Connected as Nitin", 13:00 UTC); the relay logged only "stream opened" and "stream closed (connected)"; the test stream through Funnel: first event 94 ms, then 1 a second (the quick tunnel: all at 6.3 s). The first try failed: the keyless laptop apply worker took the sign-in, so `src/worker/index.ts` now takes signed-in-site jobs only with `BROWSER_STATE_KEY` (`sealKeyReady`).
 
 <a id="k23"></a>
 ### [x] K23 — Naukri jobs read by the model
