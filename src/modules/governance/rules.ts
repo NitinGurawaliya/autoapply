@@ -39,6 +39,8 @@ const readerRulesSchema = z.object({
 });
 export type ReaderRules = z.infer<typeof readerRulesSchema>;
 
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
 const rulesSchema = z.object({
   require_user_approval: z.boolean(),
   allow_submit_on_real_sites: z.boolean(),
@@ -55,6 +57,12 @@ const rulesSchema = z.object({
   max_attempts: z.number(),
   signed_in_sources: z.record(z.string(), sourceRulesSchema).default({}),
   shared_readers: z.record(z.string(), readerRulesSchema).default({}),
+  // Phase Y, Y5 (docs/whatsapp/TDD.md 4.8): the pace of what WhatsApp sends on its own.
+  whatsapp_drops_per_day: z.number().int().min(0).max(3).default(2),
+  whatsapp_messages_per_user_per_day: z.number().int().min(1).default(30),
+  whatsapp_quiet_hours: z.tuple([hhmm, hhmm]).default(["21:00", "10:00"]),
+  whatsapp_min_gap_minutes: z.number().int().min(0).default(180),
+  whatsapp_ignored_before_backoff: z.number().int().min(1).default(3),
 });
 
 export type Rules = z.infer<typeof rulesSchema>;
@@ -90,6 +98,24 @@ export function sourceRules(site: string): SourceRules | null {
 /** The pace and caps for the shared reader of one site, or null when the rules file has none (the reader then never runs). */
 export function readerRules(site: string): ReaderRules | null {
   return loadRules().shared_readers[site] ?? null;
+}
+
+/**
+ * The WhatsApp pace (Phase Y, Y5; docs/whatsapp/TDD.md 4.8), named for the module that reads it: the most drops a day (a
+ * user's own setting may only lower it), every outbound a day, the quiet hours in the user's zone ([start, end), local), the
+ * gap between two proactive messages, and the drops in a row without a reply before drops stop.
+ */
+export type WhatsAppPace = { dropsPerDay: number; messagesPerDay: number; quietHours: [string, string]; minGapMinutes: number; ignoredBeforeBackoff: number };
+
+export function whatsappRules(): WhatsAppPace {
+  const rules = loadRules();
+  return {
+    dropsPerDay: rules.whatsapp_drops_per_day,
+    messagesPerDay: rules.whatsapp_messages_per_user_per_day,
+    quietHours: rules.whatsapp_quiet_hours,
+    minGapMinutes: rules.whatsapp_min_gap_minutes,
+    ignoredBeforeBackoff: rules.whatsapp_ignored_before_backoff,
+  };
 }
 
 export async function check(stage: GovernanceStage, ctx: GovernanceContext) {

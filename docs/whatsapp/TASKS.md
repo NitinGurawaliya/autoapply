@@ -37,10 +37,11 @@ Done 3 Dec (offline part only; the entry stays `[~]`): `whatsapp-test` PASS, 227
 Still open (needs Meta and a linked phone): `whatsapp-smoke` on `/mock/greenhouse` (the question as buttons on a real phone, the tap resuming a real run, "Sent" arriving, the application page showing `via whatsapp`), a code asked by a real Greenhouse run, the closed-window template (approval pending).
 
 <a id="y5"></a>
-### [ ] Y5 — Drops, pace and consent
+### [~] Y5 — Drops, pace and consent
 Do: the five `whatsapp_*` rules in `config/rules.json` and `modules/governance`; `schedule.ts` drops (random times, quiet hours, gap, the daily cap, back-off on `ignored`), the `swipeapply_drop` template with the job id in its button payload; STOP → confirm → `optedOutAt`, "start", "pause N days" → `pausedUntil`; `dropsPerDay` and `pausedUntil` in settings and on the card; `unlink` and account delete tested.
 Design: [4.1 item 7](TDD.md#41-components) · [4.4 confirm_stop](TDD.md#44-conversation-state-machine) · [4.6 item 3](TDD.md#46-sequence-the-morning-and-the-drops-y3-y5) · [4.8 Checks, refusals and pace](TDD.md#48-checks-refusals-and-pace).
 **Done when:** `whatsapp-test` PASS for a seeded week of plans (never in quiet hours, never under 3 hours apart, never above the day's cap, no drop after 3 ignored, one reply resets it, a paused or stopped user gets nothing); on the owner's phone two days of drops land at different times inside 10:00–21:00; STOP then "yes" stops the next drop and "start" brings the morning back; Unlink deletes the row and the card shows unlinked; account delete leaves no `WhatsAppLink` or `WhatsAppMessage` row.
+Done 3 Dec (offline and the database only; the phone checks are open): `whatsapp-test` PASS 288 checks: 420 seeded plans (840 drops, 3 zones) none in quiet hours, under 3 h or above 2; a 7-day 5-minute nudge run for 7 users (55 messages) holds the gap, the caps, the back-off at 3 and its reset, ask mode, pause and stop; STOP/yes/start/pause in the chat; unlink and account delete on a real test user leave 0 link, message and code rows. Code: `schedule.ts`, `consent.ts` (new), `nudge.ts`, `conversation.ts`, `chat.ts`, `inbound.ts`, `store.ts`, settings route, Account card, `modules/account`, `config/rules.json`, `governance/rules.ts`.
 
 <a id="y6"></a>
 ### [ ] Y6 — The conversational agent (owner, 3 Dec: talks like a person, on Vertex)

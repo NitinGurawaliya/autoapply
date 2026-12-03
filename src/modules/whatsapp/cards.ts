@@ -78,6 +78,20 @@ export function jobCard(job: CardJob, position?: { at: number; of: number }): Ca
   };
 }
 
+const TIER_LEAD = { strong: "Strong fit", good: "Good fit", stretch: "Stretch" } as const;
+
+/**
+ * Y5: the drop template's three variables (Y1 page, template 2): company, role, and the fit in words with one line why
+ * ("Good fit: you run Docker and Kubernetes at work."). Meta refuses a variable with a line break, a tab or four spaces in a
+ * row, or an empty one: `plain` makes each one line, and the third always has words. No personal data: the job's words only.
+ */
+export function dropParams(job: CardJob): [string, string, string] {
+  const why = plain(job.reason, 200).replace(/[.!?…]*$/, "");
+  const lead = job.tier ? TIER_LEAD[job.tier] : "";
+  const fit = lead && why ? `${lead}: ${why}.` : lead ? `${lead}.` : why ? `${why}.` : copy.dropFitFallback();
+  return [plain(job.company, 60) || "A company", plain(job.title, 90) || "A role", fit];
+}
+
 /** The template's two variables, as text: jobs in today's set, and released and not yet swiped (Y1 page, template 1). */
 export const digestParams = (total: number, ready: number): [string, string] => [String(total), String(ready)];
 

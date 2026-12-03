@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { enqueueWhatsAppInbound, enqueueWhatsAppSend } from "@/lib/queue";
+import { whatsappRules } from "@/modules/governance";
 import { createClient } from "./client";
 import { chatUrl, createLinkCode as createLinkCodeWith, unlink as unlinkWith } from "./link";
 import { changeSettings, type SettingsPatch } from "./schedule";
@@ -77,8 +78,14 @@ export const createLinkCode = (userId: string) => createLinkCodeWith(userId, pri
 /** DELETE /api/whatsapp/link: the row, and with it the number, is gone at once. */
 export const unlink = (userId: string) => unlinkWith(userId, prismaStore);
 
-/** PATCH /api/whatsapp/settings: the morning time and the zone ("ok", "no_link" or "invalid"). */
-export const updateSettings = (userId: string, patch: SettingsPatch) => changeSettings(userId, patch, prismaStore);
+/** PATCH /api/whatsapp/settings: the morning time, the zone, the drops a day (0 to the rule) and the pause ("ok", "no_link" or "invalid"). */
+export const updateSettings = (userId: string, patch: SettingsPatch) => changeSettings(userId, patch, prismaStore, whatsappRules());
+
+/**
+ * Y5: account delete (modules/account deleteAccount). The link cascades with the user, but WhatsAppMessage and
+ * WhatsAppLinkCode carry the user id without a foreign key, so they are deleted here, with the link, in one transaction.
+ */
+export const forgetWhatsApp = (userId: string) => prismaStore.forgetUser(userId);
 
 export type LinkStatus = {
   linked: boolean;

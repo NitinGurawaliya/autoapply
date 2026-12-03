@@ -29,7 +29,13 @@ export async function handleLinkedMessage(link: LinkRow, message: InboundMessage
   const { store, client } = deps;
   // The read receipt and the typing dots while the cards load: a courtesy, never an error.
   await client.markRead(message.wamid, { typing: true });
-  const turn = await converse({ userId: link.userId, morningAt: link.morningAt, state: readState(link.state), message }, deps.conversation);
+  const turn = await converse(
+    { userId: link.userId, morningAt: link.morningAt, state: readState(link.state), message, optedOutAt: link.optedOutAt, pausedUntil: link.pausedUntil, timezone: link.timezone },
+    deps.conversation,
+  );
+  // Y5: stop confirmed, start (or any message after a stop), pause N days. Written before the replies go, so a reply that
+  // fails to send never leaves the user stopped or paused against their word.
+  if (turn.link) await store.updateConsent(link.userId, turn.link);
 
   for (const reply of turn.replies) {
     try {

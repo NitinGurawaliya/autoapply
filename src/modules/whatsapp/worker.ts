@@ -7,7 +7,7 @@ import { shareLinksEnabled } from "@/lib/share-gate";
 import { track } from "@/lib/funnel";
 import { submitAnswers } from "@/modules/answers";
 import { swipeRight } from "@/modules/apply/lifecycle";
-import { loadRules } from "@/modules/governance";
+import { loadRules, whatsappRules } from "@/modules/governance";
 import { dailyView, releaseMore } from "@/modules/jobs";
 import { trackOf } from "@/modules/jobs/gate";
 import { learnFromSwipes } from "@/modules/profile";
@@ -159,11 +159,12 @@ export function handleInboundMessage(message: InboundMessage) {
   });
 }
 
-/** The cron's step: today's plan for everyone, and the morning digest where it is due. */
+/** The cron's step: today's plan for everyone, the morning digest and the drops (Y5) where they are due. */
 export function nudgeNow() {
   return runNudge({
     store: prismaStore,
     client: whatsappClient,
+    pace: whatsappRules(),
     loadView: (userId) => dailyView(userId),
     // Y4 (TDD 4.7 item 4): the last day's results, for the free-form digest's "Yesterday" line.
     async yesterday(userId, now) {

@@ -62,8 +62,8 @@ export async function handleInbound(message: InboundMessage, deps: InboundDeps):
   const link = await store.findLinkByPhone(message.from);
   if (link) {
     await store.touchInbound(link.userId, now);
-    // A user who wrote stop gets nothing until they write start (Y5); a paused one is still answered.
-    if (deps.onLinked && link.optedOutAt === null) await deps.onLinked(link, message);
+    // Y5: a user who stopped is opted back in by their own message (start, or anything: consent.ts); a paused one is answered.
+    if (deps.onLinked) await deps.onLinked(link, message);
     return "linked_user";
   }
   if (await deps.allow(`wa-stranger:${key}`, 1, DAY)) {

@@ -1,8 +1,10 @@
 import { explainOutcome } from "@/lib/explain";
 import { CODE_KEY, jobCard, matchOption, parseAskId, parseButtonId, plain, question, readCode, type AskQuestion, type CardJob, type QuestionMessage } from "./cards";
 import type { ListRow, ReplyButton } from "./client";
+import { consentStep } from "./consent";
 import { copy } from "./copy";
 import type { ConversationState } from "./state";
+import type { ConsentPatch } from "./store";
 
 /**
  * Phase Y, Y3 (docs/whatsapp/TDD.md 4.1 item 4, 4.4 idle and deck): the state machine, as a pure function. Given the user's
@@ -18,7 +20,8 @@ import type { ConversationState } from "./state";
  *         user's own through the same function the app's answers route calls (`asks.save`); the next question follows, the
  *         last resumes the run. A deck in progress is parked beside it and comes back after. See the ask block in `converse`.
  *
- * The confirm_stop mode arrives in Y5; a stored state in it reads as idle here.
+ *   confirm_stop (Y5, TDD 4.4): stop, start and pause run first, before an open question, in consent.ts (code, never a
+ *         model); their change to the link (`optedOutAt`, `pausedUntil`) comes back in `Turn.link` for the caller to write.
  */
 
 /** The deck times out after this long without a message. */
@@ -72,7 +75,7 @@ export type ConversationDeps = {
 export type Reply = { text: string; buttons?: ReplyButton[]; footer?: string; list?: { label: string; rows: ListRow[] }; applicationId?: string };
 /** Recorded by the caller (lib/funnel.ts): an Apply that started an application; an ask answered in the chat (jobId `ask:<applicationId>`). */
 export type FunnelNote = { step: "whatsapp_apply" | "whatsapp_answer"; jobId: string; detail: string };
-export type Turn = { replies: Reply[]; state: ConversationState; funnel: FunnelNote[] };
+export type Turn = { replies: Reply[]; state: ConversationState; funnel: FunnelNote[]; link?: ConsentPatch };
 export type Incoming = { kind: string; text?: string; payload?: string };
 
 type Action = { type: "show"; n?: number } | { type: "more" | "apply" | "skip"; jobId?: string } | { type: "apply_all" } | { type: "unknown" };
@@ -136,7 +139,34 @@ const sameKeys = (a: string[], b: string[]) => a.length === b.length && a.every(
 const SKIP = /^(skip|skip it|skip this|pass|i dont know|i don t know|dont know|don t know|idk|no idea|not sure)$/;
 const LATER = /^(later|not now|cancel|stop asking)$/;
 
-export async function converse(input: { userId: string; morningAt: string; state: ConversationState | null; message: Incoming }, deps: ConversationDeps): Promise<Turn> {
+export type ConverseInput = {
+  userId: string;
+  morningAt: string;
+  state: ConversationState | null;
+  message: Incoming;
+  /** Y5: the link's consent, for stop, start and pause (consent.ts). Left out (Y3's and Y4's tests), the user has not stopped. */
+  optedOutAt?: Date | null;
+  pausedUntil?: Date | null;
+  timezone?: string;
+};
+
+/** One inbound message: consent first (stop, start, pause; consent.ts), then the ask, the deck and idle. */
+export async function converse(input: ConverseInput, deps: ConversationDeps): Promise<Turn> {
+  const consent = consentStep({
+    state: input.state,
+    message: input.message,
+    optedOutAt: input.optedOutAt ?? null,
+    pausedUntil: input.pausedUntil ?? null,
+    morningAt: input.morningAt,
+    timezone: input.timezone ?? "Asia/Kolkata",
+    now: deps.now(),
+  });
+  if (consent.turn) return consent.turn;
+  const turn = await flow(input, deps);
+  return consent.link ? { ...turn, link: { ...consent.link, ...turn.link } } : turn;
+}
+
+async function flow(input: ConverseInput, deps: ConversationDeps): Promise<Turn> {
   const { userId, morningAt } = input;
   const now = deps.now();
   const stamp = now.toISOString();

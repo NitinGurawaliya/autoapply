@@ -8,7 +8,8 @@ import { cn } from "cn";
 /**
  * Phase Y, Y2 (docs/whatsapp/TDD.md 5, design/whatsapp.html "The Account card"): SwipeApply on WhatsApp. Unlinked, linking
  * (the code, polling until the user's own "Join" message arrives), linked (the number masked), paused, stopped, plus loading
- * and error. Not rendered at all while WHATSAPP_ENABLED is off (the Account page decides). Pause and Resume come with Y5.
+ * and error. Not rendered at all while WHATSAPP_ENABLED is off (the Account page decides). Y5: Pause asks for the days and
+ * Resume ends a pause early (PATCH /api/whatsapp/settings `pausedUntil`); the time and the drops a day are shown, not edited.
  */
 
 type Status = {
@@ -24,6 +25,10 @@ type Status = {
 type Code = { url: string; code: string; expiresAt: number };
 
 const POLL_MS = 3000;
+/** The pause lengths offered on the card; the chat takes any "pause N days" up to 90. */
+const PAUSE_DAYS = [1, 3, 7] as const;
+/** The instant a pause of `days` from now ends (read on the click, never during render). */
+const pauseEnd = (days: number) => new Date(Date.now() + days * 24 * 3600_000).toISOString();
 
 function ChatMark() {
   return (
@@ -65,6 +70,7 @@ export function WhatsAppCard() {
   const [code, setCode] = useState<Code | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [choosingPause, setChoosingPause] = useState(false);
 
   const read = useCallback(async () => {
     try {
@@ -128,6 +134,23 @@ export function WhatsAppCard() {
       await read();
     } catch {
       setError("Couldn't unlink. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Pause for `days` (null resumes). The card shows what the route returns. */
+  async function setPause(days: number | null) {
+    setBusy(true);
+    setError("");
+    try {
+      const pausedUntil = days === null ? null : pauseEnd(days);
+      const response = await fetch("/api/whatsapp/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pausedUntil }) });
+      if (!response.ok) throw new Error("pause");
+      setStatus((await response.json()) as Status);
+      setChoosingPause(false);
+    } catch {
+      setError(days === null ? "Couldn't resume. Try again." : "Couldn't pause. Try again.");
     } finally {
       setBusy(false);
     }
@@ -204,7 +227,35 @@ export function WhatsAppCard() {
         <Rows morningAt={status.morningAt} dropsPerDay={status.dropsPerDay} />
         {paused ? <p className="m-0 text-base leading-normal text-muted-foreground">Nothing is sent until then. Write to us any time and we answer.</p> : null}
         {errorLine}
-        <div className="flex items-center justify-end gap-2">{unlinkButton}</div>
+        {paused ? (
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="primary" size="lg" className="flex-1" disabled={busy} onClick={() => void setPause(null)}>
+              Resume
+            </Button>
+            {unlinkButton}
+          </div>
+        ) : choosingPause ? (
+          <div className="flex flex-col gap-3">
+            <p className="m-0 text-sm text-muted-foreground">Pause for how long?</p>
+            <div className="flex items-center gap-2">
+              {PAUSE_DAYS.map((days) => (
+                <Button key={days} type="button" variant="line" size="md" className="flex-1" disabled={busy} onClick={() => void setPause(days)}>
+                  {days === 1 ? "1 day" : `${days} days`}
+                </Button>
+              ))}
+              <Button type="button" variant="quiet" size="text" disabled={busy} onClick={() => setChoosingPause(false)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="line" size="lg" className="flex-1" disabled={busy} onClick={() => setChoosingPause(true)}>
+              Pause
+            </Button>
+            {unlinkButton}
+          </div>
+        )}
       </section>
     );
   }

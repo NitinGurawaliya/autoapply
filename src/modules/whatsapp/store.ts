@@ -30,10 +30,17 @@ export type LinkRow = {
   dropsPerDay: number;
   lastInboundAt: Date | null;
   lastOutboundAt: Date | null;
+  /** Y5: drops sent in a row with no reply; the back-off reads it, the user's next message resets it. */
+  ignored: number;
   /** The two Json columns as stored; the module reads them through readState and readPlan (Zod), never raw. */
   state: unknown;
   plan: unknown;
 };
+
+/** The settings a user may change (PATCH /api/whatsapp/settings), validated by schedule.ts changeSettings. */
+export type SettingsWrite = { morningAt?: string; timezone?: string; dropsPerDay?: number; pausedUntil?: Date | null };
+/** What a consent word changes on the link (consent.ts). */
+export type ConsentPatch = { optedOutAt?: Date | null; pausedUntil?: Date | null };
 
 export interface Store {
   /** Stores one message; false when its wamid is already stored (a second delivery of the same inbound). */
@@ -64,13 +71,22 @@ export interface Store {
   saveState(userId: string, state: ConversationState): Promise<void>;
   /** null clears it: the next nudge draws today's again. */
   savePlan(userId: string, plan: DayPlan | null): Promise<void>;
-  updateSettings(userId: string, patch: { morningAt?: string; timezone?: string }): Promise<void>;
+  updateSettings(userId: string, patch: SettingsWrite): Promise<void>;
+
+  /** Y5: outbound messages to the user since `since` (every kind, the failed ones too): the day's cap reads it. */
+  countOutboundSince(userId: string, since: Date): Promise<number>;
+  /** Y5: a drop went out; one more without a reply (the back-off). */
+  bumpIgnored(userId: string): Promise<void>;
+  /** Y5: STOP confirmed (`optedOutAt` set), start or any message after it (cleared), pause N days (`pausedUntil`). */
+  updateConsent(userId: string, patch: ConsentPatch): Promise<void>;
+  /** Y5: account delete. The link, every message row and every link code of the user (WhatsAppMessage has no foreign key). */
+  forgetUser(userId: string): Promise<void>;
 
   /** Y4: a send that failed for good (TDD 4.10): an outbound row with status failed and the error code, never a text. */
   recordFailedSend(row: { userId: string; kind: string; applicationId: string | null; error: string }): Promise<void>;
 }
 
-const linkSelect = { userId: true, phone: true, linkedAt: true, optedOutAt: true, pausedUntil: true, timezone: true, morningAt: true, dropsPerDay: true, lastInboundAt: true, lastOutboundAt: true, state: true, plan: true } as const;
+const linkSelect = { userId: true, phone: true, linkedAt: true, optedOutAt: true, pausedUntil: true, timezone: true, morningAt: true, dropsPerDay: true, lastInboundAt: true, lastOutboundAt: true, ignored: true, state: true, plan: true } as const;
 
 export const prismaStore: Store = {
   async insertMessage(row) {
@@ -140,7 +156,35 @@ export const prismaStore: Store = {
     await db.whatsAppLink.updateMany({ where: { userId }, data: { plan: plan ?? Prisma.DbNull } });
   },
   async updateSettings(userId, patch) {
-    await db.whatsAppLink.updateMany({ where: { userId }, data: { ...(patch.morningAt ? { morningAt: patch.morningAt } : {}), ...(patch.timezone ? { timezone: patch.timezone } : {}) } });
+    await db.whatsAppLink.updateMany({
+      where: { userId },
+      data: {
+        ...(patch.morningAt ? { morningAt: patch.morningAt } : {}),
+        ...(patch.timezone ? { timezone: patch.timezone } : {}),
+        ...(patch.dropsPerDay !== undefined ? { dropsPerDay: patch.dropsPerDay } : {}),
+        ...(patch.pausedUntil !== undefined ? { pausedUntil: patch.pausedUntil } : {}),
+      },
+    });
+  },
+
+  async countOutboundSince(userId, since) {
+    return db.whatsAppMessage.count({ where: { userId, direction: "out", createdAt: { gte: since } } });
+  },
+  async bumpIgnored(userId) {
+    await db.whatsAppLink.updateMany({ where: { userId }, data: { ignored: { increment: 1 } } });
+  },
+  async updateConsent(userId, patch) {
+    await db.whatsAppLink.updateMany({
+      where: { userId },
+      data: { ...(patch.optedOutAt !== undefined ? { optedOutAt: patch.optedOutAt } : {}), ...(patch.pausedUntil !== undefined ? { pausedUntil: patch.pausedUntil } : {}) },
+    });
+  },
+  async forgetUser(userId) {
+    await db.$transaction([
+      db.whatsAppMessage.deleteMany({ where: { userId } }),
+      db.whatsAppLinkCode.deleteMany({ where: { userId } }),
+      db.whatsAppLink.deleteMany({ where: { userId } }),
+    ]);
   },
 
   async recordFailedSend(row) {

@@ -57,13 +57,15 @@ export function appBase() {
 const isoString = z.string().refine((value) => !Number.isNaN(Date.parse(value)), "not a date");
 
 /**
- * WhatsAppLink.state (§4.4). Y3 stores `idle` and `deck`, Y4 `ask`; confirm_stop arrives in Y5. In `ask` a `deck` kept beside
+ * WhatsAppLink.state (§4.4). Y3 stores `idle` and `deck`, Y4 `ask`, Y5 `confirm_stop` (with `before`, the mode to go back
+ * to when the user does not confirm; the deck or ask beside it is kept as it was). In `ask` a `deck` kept beside
  * it is the parked deck, resumed after the last answer. `ask.keys` are the question keys of the application in order,
  * `index` the one on screen, `answered` the keys answered in the chat so far (keys only: an answer's text is never kept
  * here), `misses` the replies that did not fit the question on screen (the second points to the app).
  */
 export const conversationStateSchema = z.object({
   mode: z.enum(["idle", "deck", "ask", "confirm_stop"]),
+  before: z.enum(["idle", "deck", "ask"]).optional(),
   deck: z.object({ jobIds: z.array(z.string()), at: z.number().int().min(0), shownAt: isoString }).optional(),
   ask: z
     .object({
@@ -79,13 +81,18 @@ export const conversationStateSchema = z.object({
 });
 export type ConversationState = z.infer<typeof conversationStateSchema>;
 
-/** WhatsAppLink.plan (§4.3): the day's times, drawn once a day (Y3, Y5). */
+/**
+ * WhatsAppLink.plan (§4.3): the day's times, drawn once a day (Y3, Y5). `drops` are the day's random drop times in order;
+ * `nextDrop` is the first one not yet handled (sent or given up), `sentDrops` the drops actually sent today.
+ */
 export const dayPlanSchema = z.object({
   day: z.string(),
   morning: isoString,
   drops: z.array(isoString),
   sentMorning: z.boolean(),
   sentDrops: z.number().int().min(0),
+  /** Y5: the index in `drops` of the next drop to consider. */
+  nextDrop: z.number().int().min(0).optional(),
   /** Y3: failed attempts at the morning digest today; three and the day's digest is given up. */
   morningTries: z.number().int().min(0).optional(),
 });

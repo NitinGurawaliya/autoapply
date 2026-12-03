@@ -4,8 +4,9 @@ import { getCurrentUser } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { linkStatus, updateSettings, whatsappEnabled } from "@/modules/whatsapp";
 
-// Phase Y, Y3 (docs/whatsapp/TDD.md 4.1 item 10, 6): the morning time and the user's zone. Scoped to the signed-in user; the
-// Account card shows the time, and a "Change" sheet may call this later (the drops a day and Pause are Y5).
+// Phase Y, Y3 and Y5 (docs/whatsapp/TDD.md 4.1 item 10, 6): the morning time, the user's zone, the drops a day (0 to the
+// whatsapp_drops_per_day rule) and the pause (an ISO instant up to 90 days ahead, or null to resume). Scoped to the signed-in
+// user; the Account card's Pause and Resume call it.
 export const dynamic = "force-dynamic";
 
 const bodySchema = z
@@ -14,9 +15,13 @@ const bodySchema = z
     morningAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
     /** An IANA zone, "Asia/Kolkata"; the module checks that the runtime knows it. */
     timezone: z.string().min(1).max(64).optional(),
+    /** 0 to the rule; the module checks the bound. */
+    dropsPerDay: z.number().int().min(0).max(10).optional(),
+    /** Until when nothing is sent on its own; null resumes. */
+    pausedUntil: z.iso.datetime({ offset: true }).nullable().optional(),
   })
   .strict()
-  .refine((body) => body.morningAt !== undefined || body.timezone !== undefined);
+  .refine((body) => body.morningAt !== undefined || body.timezone !== undefined || body.dropsPerDay !== undefined || body.pausedUntil !== undefined);
 
 export async function PATCH(req: Request) {
   const user = await getCurrentUser();

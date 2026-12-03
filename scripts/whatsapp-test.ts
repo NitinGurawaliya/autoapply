@@ -2,7 +2,9 @@
 // The webhook signature, the parsing of recorded payloads, the duplicate wamid, the link code (claimed once, expired,
 // another user's, a test profile), the stranger reply and the Graph client against a stubbed fetch.
 // Y3 adds the card, the deck, the plan and the morning; Y4 the questions (ask mode), the outbox (questions, results,
-// window_closed) and the digest's Yesterday line.
+// window_closed) and the digest's Yesterday line. Y5 adds the drops (a seeded week of plans and of 5-minute nudges), STOP,
+// start and pause, the settings, unlink and forget; and, when DATABASE_URL is set, unlink and account delete on a test user
+// the script creates and deletes (no other row is read or touched).
 // npx tsx scripts/whatsapp-test.ts
 process.env.WHATSAPP_ENABLED = "1";
 process.env.WHATSAPP_APP_SECRET = "test-app-secret-not-real";
@@ -13,21 +15,23 @@ process.env.WHATSAPP_ACCESS_TOKEN = "test-token-not-real";
 process.env.WHATSAPP_PHONE_NUMBER_ID = "100200300";
 process.env.APP_URL = "https://app.example.test";
 
-import { createClient, classifyError, WhatsAppSendError } from "../src/modules/whatsapp/client";
-import { copy, MORNING_TEMPLATE, NEEDS_YOU_TEMPLATE } from "../src/modules/whatsapp/copy";
+import { createClient, classifyError, WhatsAppSendError, type SendTarget } from "../src/modules/whatsapp/client";
+import { consentStep, readConsentWord } from "../src/modules/whatsapp/consent";
+import { whatsappRules } from "../src/modules/governance/rules";
+import { copy, DROP_TEMPLATE, MORNING_TEMPLATE, NEEDS_YOU_TEMPLATE } from "../src/modules/whatsapp/copy";
 import { explainOutcome } from "../src/lib/explain";
 import { FUNNEL_STEPS, WHATSAPP_STEPS } from "../src/lib/funnel";
 import { handleInbound } from "../src/modules/whatsapp/inbound";
 import { claimLink, createLinkCode, makeCode, parseJoin, unlink } from "../src/modules/whatsapp/link";
-import { askId, CODE_KEY, jobCard, matchOption, parseAskId, parseButtonId, pendingFrom, plain, question, readCode, type AskQuestion, type CardJob } from "../src/modules/whatsapp/cards";
+import { askId, CODE_KEY, dropParams, jobCard, matchOption, parseAskId, parseButtonId, pendingFrom, plain, question, readCode, type AskQuestion, type CardJob } from "../src/modules/whatsapp/cards";
 import { handleLinkedMessage } from "../src/modules/whatsapp/chat";
 import { converse, DECK_IDLE_MS, openAsk, type ApplyOutcome, type AskDeps, type AskInfo, type ConversationDeps, type Turn, type View } from "../src/modules/whatsapp/conversation";
 import { runNudge } from "../src/modules/whatsapp/nudge";
 import { deliver, resultText, type ResultFacts } from "../src/modules/whatsapp/outbox";
-import { changeSettings, drawPlan, due, localDay, planFor, zonedInstant } from "../src/modules/whatsapp/schedule";
+import { changeSettings, drawPlan, dropCheck, dropLimit, due, inQuietHours, localDay, planFor, zonedInstant } from "../src/modules/whatsapp/schedule";
 import { maskPhone, normalizePhone, phoneKey, readPlan, readState, whatsappEnabled, type ConversationState, type DayPlan } from "../src/modules/whatsapp/state";
 import type { CodeRow, LinkRow, MessageRow, Store } from "../src/modules/whatsapp/store";
-import { parseEvents, processWebhook, sign, verifyChallenge, verifySignature, type InboundJob } from "../src/modules/whatsapp/webhook";
+import { parseEvents, processWebhook, sign, verifyChallenge, verifySignature, type InboundJob, type InboundMessage } from "../src/modules/whatsapp/webhook";
 
 let failed = 0;
 let total = 0;
@@ -38,7 +42,7 @@ function check(name: string, ok: boolean, detail = "") {
 }
 
 /** The Store in memory, with the same one-step rules the SQL has (a unique wamid, a code spent once). */
-function memoryStore() {
+function memoryStore(clock: () => Date = () => new Date()) {
   const messages = new Map<string, MessageRow & { status?: string; error?: string | null; createdAt: Date }>();
   const codes = new Map<string, CodeRow>();
   const links = new Map<string, LinkRow>();
@@ -62,7 +66,7 @@ function memoryStore() {
     },
     async insertMessage(row) {
       if (messages.has(row.wamid)) return false;
-      messages.set(row.wamid, { ...row, createdAt: new Date() });
+      messages.set(row.wamid, { ...row, createdAt: clock() });
       return true;
     },
     async applyStatus(wamid, status, error) {
@@ -104,18 +108,34 @@ function memoryStore() {
       return users.has(userId) ? testUsers.has(userId) : null;
     },
     async upsertLink(userId, phone, now) {
-      links.set(userId, { userId, phone, linkedAt: now, optedOutAt: null, pausedUntil: null, timezone: "Asia/Kolkata", morningAt: "08:30", dropsPerDay: 2, lastInboundAt: now, lastOutboundAt: null, state: null, plan: null });
+      links.set(userId, { userId, phone, linkedAt: now, optedOutAt: null, pausedUntil: null, timezone: "Asia/Kolkata", morningAt: "08:30", dropsPerDay: 2, lastInboundAt: now, lastOutboundAt: null, ignored: 0, state: null, plan: null });
     },
     async deleteLink(userId) {
       links.delete(userId);
     },
     async touchInbound(userId, now) {
       const link = links.get(userId);
-      if (link) link.lastInboundAt = now;
+      if (link) Object.assign(link, { lastInboundAt: now, ignored: 0 });
     },
     async touchOutbound(userId, now) {
       const link = links.get(userId);
       if (link) link.lastOutboundAt = now;
+    },
+    async countOutboundSince(userId, since) {
+      return [...messages.values()].filter((row) => row.userId === userId && row.direction === "out" && row.createdAt.getTime() >= since.getTime()).length;
+    },
+    async bumpIgnored(userId) {
+      const link = links.get(userId);
+      if (link) link.ignored += 1;
+    },
+    async updateConsent(userId, patch) {
+      const link = links.get(userId);
+      if (link) Object.assign(link, patch);
+    },
+    async forgetUser(userId) {
+      for (const [id, row] of messages) if (row.userId === userId) messages.delete(id);
+      for (const [code, row] of codes) if (row.userId === userId) codes.delete(code);
+      links.delete(userId);
     },
     async recordFailedSend(row) {
       messages.set(`failed:${messages.size}`, { wamid: `failed:${messages.size}`, userId: row.userId, direction: "out", kind: row.kind, applicationId: row.applicationId, status: "failed", error: row.error, createdAt: new Date() });
@@ -127,6 +147,449 @@ function memoryStore() {
 /** A recorded text message as Meta sends it. */
 const metaBody = (value: Record<string, unknown>) => ({ object: "whatsapp_business_account", entry: [{ id: "WABA", changes: [{ field: "messages", value: { messaging_product: "whatsapp", metadata: { display_phone_number: "15550001111", phone_number_id: "100200300" }, ...value } }] }] });
 const textPayload = (id: string, from: string, body: string) => metaBody({ contacts: [{ profile: { name: "A" }, wa_id: from }], messages: [{ from, id, timestamp: "1764576000", type: "text", text: { body } }] });
+
+// ---- Y5: drops, pace and consent (docs/whatsapp/TASKS.md#y5)
+
+/** A seeded dice (mulberry32): the same week every run. */
+function seeded(seed: number) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const IST = "Asia/Kolkata";
+const y5Job = (id: string, over: Partial<CardJob> = {}): CardJob => ({ id, title: `Role ${id}`, company: `Co ${id}`, location: "Bengaluru", requiredYears: 2, tier: "good", reason: "You run Docker and Kubernetes at work; the role is mostly both.", ...over });
+const y5Link = (userId: string, over: Partial<LinkRow> = {}): LinkRow => ({ userId, phone: `+9198000${String(userId.length * 1000 + userId.charCodeAt(0)).padStart(5, "0")}`, linkedAt: new Date("2026-11-20T00:00:00Z"), optedOutAt: null, pausedUntil: null, timezone: IST, morningAt: "08:30", dropsPerDay: 2, lastInboundAt: null, lastOutboundAt: null, ignored: 0, state: null, plan: null, ...over });
+const hasBadSpace = (value: string) => /[\n\t]|\s{4,}/.test(value);
+
+type Sent = { userId: string; at: Date; how: "template" | "buttons" | "text" | "list"; name?: string; params?: string[]; ids: string[]; text?: string };
+
+/** A client that records what it sends at the simulated time, writing the outbound row and the outbound time as the real one does. */
+function recordingClient(memory: ReturnType<typeof memoryStore>, clock: () => Date) {
+  const sent: Sent[] = [];
+  let n = 0;
+  const record = async (target: SendTarget, entry: Omit<Sent, "userId" | "at">) => {
+    n += 1;
+    await memory.store.insertMessage({ wamid: `wamid.Y5.${n}`, userId: target.userId, direction: "out", kind: entry.name ? `template:${entry.name}` : entry.how });
+    if (target.userId) await memory.store.touchOutbound(target.userId, clock());
+    sent.push({ userId: target.userId ?? "", at: clock(), ...entry });
+    return `wamid.Y5.${n}`;
+  };
+  const client = {
+    sendTemplate: (target: SendTarget, name: string, params: string[], payloads: string[] = []) => record(target, { how: "template", name, params, ids: payloads }),
+    sendButtons: (target: SendTarget, text: string, buttons: Array<{ id: string }>) => record(target, { how: "buttons", text, ids: buttons.map((button) => button.id) }),
+    sendText: (target: SendTarget, text: string) => record(target, { how: "text", text, ids: [] }),
+    sendList: (target: SendTarget, text: string) => record(target, { how: "list", text, ids: [] }),
+    markRead: async () => undefined,
+  };
+  return { sent, client };
+}
+
+const isDrop = (entry: Sent) => (entry.how === "template" ? entry.name === DROP_TEMPLATE : entry.how === "buttons" && entry.ids[0]?.startsWith("apply:"));
+const isMorning = (entry: Sent) => (entry.how === "template" ? entry.name === MORNING_TEMPLATE : entry.how === "buttons" && entry.ids[0] === "show_me");
+
+/** The conversation's outside world, as stubs: one open job, Apply and Skip recorded. */
+function stubConversation(now: () => Date, record: { applied: string[]; skipped: string[]; asked: string[] }): ConversationDeps {
+  return {
+    now,
+    loadView: async () => ({ jobs: [y5Job("x2")], total: 3, released: 3, more: false }),
+    releaseMore: async () => null,
+    apply: async (_userId, jobId) => (record.applied.push(jobId), { ok: true, applicationId: `app_${jobId}` }),
+    skip: async (_userId, jobId) => (record.skipped.push(jobId), "ok"),
+    describeJob: async (id) => ({ id, title: `Role ${id}`, company: `Co ${id}` }),
+    jobUrl: () => "https://app.example.test/feed",
+    asks: {
+      load: async () => (record.asked.push("load"), null),
+      next: async () => null,
+      save: async () => (record.asked.push("save"), "ok"),
+      isSensitive: () => false,
+    },
+  };
+}
+
+async function y5Checks() {
+  const pace = whatsappRules();
+  const GAP = pace.minGapMinutes * 60_000;
+  check("rules: the five whatsapp_* rules come from config/rules.json through modules/governance (2 drops, 30 messages, 21:00-10:00, 180 minutes, 3 ignored)", pace.dropsPerDay === 2 && pace.messagesPerDay === 30 && pace.quietHours.join() === "21:00,10:00" && pace.minGapMinutes === 180 && pace.ignoredBeforeBackoff === 3);
+
+  // quiet hours, in the user's zone
+  check(
+    "quiet: 21:00 to 09:59 local is quiet, 10:00 to 20:59 is not, in the user's own zone",
+    inQuietHours(new Date("2026-12-03T15:30:00Z"), IST, pace.quietHours) &&
+      inQuietHours(new Date("2026-12-03T04:29:00Z"), IST, pace.quietHours) &&
+      !inQuietHours(new Date("2026-12-03T04:30:00Z"), IST, pace.quietHours) &&
+      !inQuietHours(new Date("2026-12-03T15:29:00Z"), IST, pace.quietHours) &&
+      inQuietHours(new Date("2026-12-03T22:00:00Z"), "Europe/London", pace.quietHours) &&
+      !inQuietHours(new Date("2026-12-03T12:00:00Z"), "Europe/London", pace.quietHours),
+  );
+
+  // a seeded week of plans: 3 zones, 20 seeds, 7 days
+  {
+    const problems: string[] = [];
+    let plans = 0;
+    let drops = 0;
+    let full = 0;
+    let differentDays = 0;
+    for (const zone of [IST, "Europe/London", "America/New_York"]) {
+      for (let seed = 1; seed <= 20; seed += 1) {
+        const random = seeded(seed);
+        let previous = "";
+        for (let d = 0; d < 7; d += 1) {
+          const day = `2026-12-${String(7 + d).padStart(2, "0")}`;
+          const plan = drawPlan({ optedOutAt: null, pausedUntil: null, timezone: zone, morningAt: "08:30", dropsPerDay: seed % 2 ? 2 : 3 }, zonedInstant(day, "00:05", zone), pace, random)!;
+          plans += 1;
+          const times = plan.drops.map((value) => Date.parse(value));
+          drops += times.length;
+          if (times.length === pace.dropsPerDay) full += 1;
+          if (times.length > pace.dropsPerDay) problems.push(`above the rule ${zone} ${day}`);
+          times.forEach((time, index) => {
+            if (inQuietHours(new Date(time), zone, pace.quietHours)) problems.push(`quiet ${zone} ${day}`);
+            if (localDay(new Date(time), zone) !== day) problems.push(`another day ${zone} ${day}`);
+            if (index > 0 && time - times[index - 1] < GAP) problems.push(`gap ${zone} ${day}`);
+            if (Math.abs(time - Date.parse(plan.morning)) < GAP) problems.push(`near the morning ${zone} ${day}`);
+            if (time % 60_000 !== 0) problems.push(`not a whole minute ${zone} ${day}`);
+          });
+          const clockTimes = plan.drops.map((value) => new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(value))).join();
+          if (d > 0 && clockTimes !== previous) differentDays += 1;
+          previous = clockTimes;
+        }
+      }
+    }
+    check(`plans: a seeded week (${plans} plans, ${drops} drops) never in quiet hours, never under 3 hours apart or from the morning, never above the rule, whole minutes`, problems.length === 0 && plans === 420, problems.slice(0, 3).join("; "));
+    check("plans: a plan drawn at midnight holds the day's 2 drops (a user's 3 is cut to the rule's 2)", full === plans);
+    check("plans: the drops fall at different times on different days", differentDays >= 350, `${differentDays} of 360`);
+    const lateAt = zonedInstant("2026-12-07", "19:30", IST);
+    const late = drawPlan({ optedOutAt: null, pausedUntil: null, timezone: IST, morningAt: "08:30", dropsPerDay: 2 }, lateAt, pace, seeded(7))!;
+    check("plans: a plan drawn at 19:30 has at most one drop, after 19:30 and before 21:00", late.drops.length === 1 && late.drops.every((value) => Date.parse(value) >= lateAt.getTime() && !inQuietHours(new Date(value), IST, pace.quietHours)));
+    const nightAt = zonedInstant("2026-12-07", "21:30", IST);
+    check("plans: a plan drawn in the quiet hours of the evening has no drop", drawPlan({ optedOutAt: null, pausedUntil: null, timezone: IST, morningAt: "08:30", dropsPerDay: 2 }, nightAt, pace, seeded(7))!.drops.length === 0);
+    const zero = drawPlan({ optedOutAt: null, pausedUntil: null, timezone: IST, morningAt: "08:30", dropsPerDay: 0 }, zonedInstant("2026-12-07", "00:05", IST), pace, seeded(7))!;
+    check("plans: 0 drops a day draws no drop and still plans the morning", zero.drops.length === 0 && zero.morning === "2026-12-07T03:00:00.000Z");
+    check("plans: a stopped or a paused user has no plan", drawPlan({ optedOutAt: new Date("2026-12-01T00:00:00Z"), pausedUntil: null, timezone: IST, morningAt: "08:30", dropsPerDay: 2 }, lateAt, pace) === null && drawPlan({ optedOutAt: null, pausedUntil: new Date("2026-12-09T00:00:00Z"), timezone: IST, morningAt: "08:30", dropsPerDay: 2 }, lateAt, pace) === null);
+  }
+
+  // a week of 5-minute nudges for seven users
+  {
+    let clock = zonedInstant("2026-12-07", "00:00", IST);
+    const memory = memoryStore(() => clock);
+    const { sent, client } = recordingClient(memory, () => clock);
+    memory.links.set("ana", y5Link("ana")); // never writes until day 4: templates, and the back-off after 3 drops
+    memory.links.set("raj", y5Link("raj")); // writes every morning at 09:00: the window is open, drops are plain cards
+    memory.links.set("uma", y5Link("uma", { dropsPerDay: 1 })); // her own setting, 1 a day; writes every morning
+    memory.links.set("kai", y5Link("kai")); // a question open all week
+    memory.links.set("pia", y5Link("pia", { pausedUntil: new Date("2026-12-20T00:00:00Z") }));
+    memory.links.set("sam", y5Link("sam", { optedOutAt: new Date("2026-12-01T00:00:00Z") }));
+    memory.links.set("zed", y5Link("zed")); // has swiped every job
+    const tracked: string[] = [];
+    const jobs = ["a", "b", "c", "d", "e"].map((id) => y5Job(id));
+    const deps = {
+      store: memory.store,
+      client,
+      loadView: async (userId: string): Promise<View> => ({ jobs: userId === "zed" ? [] : jobs, total: 5, released: 5, more: false }),
+      track: async (step: string, context: { userId: string; jobId: string; detail: string }) => void tracked.push(`${step}:${context.userId}:${context.jobId}:${context.detail}`),
+      pace,
+      random: seeded(42),
+      now: () => clock,
+      warn: () => undefined,
+    };
+    const clockOf = (at: Date) => new Intl.DateTimeFormat("en-GB", { timeZone: IST, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
+    const reset = zonedInstant("2026-12-10", "09:00", IST);
+    const end = zonedInstant("2026-12-14", "00:00", IST).getTime();
+    for (; clock.getTime() < end; clock = new Date(clock.getTime() + 5 * 60_000)) {
+      const time = clockOf(clock);
+      if (time === "09:00") {
+        await memory.store.touchInbound("raj", clock);
+        await memory.store.touchInbound("uma", clock);
+      }
+      if (clock.getTime() === reset.getTime()) await memory.store.touchInbound("ana", clock);
+      if (time === "00:00") memory.links.get("kai")!.state = { mode: "ask", ask: { applicationId: "app_k", kind: "answers", index: 0, keys: ["q"] }, updatedAt: clock.toISOString() };
+      await runNudge(deps);
+    }
+
+    const problems: string[] = [];
+    for (const userId of new Set(sent.map((entry) => entry.userId))) {
+      const mine = sent.filter((entry) => entry.userId === userId).sort((a, b) => a.at.getTime() - b.at.getTime());
+      mine.forEach((entry, index) => {
+        if (isDrop(entry) && inQuietHours(entry.at, IST, pace.quietHours)) problems.push(`${userId} drop in quiet hours`);
+        if (isDrop(entry) && index > 0 && entry.at.getTime() - mine[index - 1].at.getTime() < GAP) problems.push(`${userId} drop under the gap`);
+      });
+      const days = new Map<string, Sent[]>();
+      for (const entry of mine) days.set(localDay(entry.at, IST), [...(days.get(localDay(entry.at, IST)) ?? []), entry]);
+      for (const [day, list] of days) {
+        if (list.filter(isDrop).length > pace.dropsPerDay) problems.push(`${userId} above 2 drops on ${day}`);
+        if (list.length > pace.messagesPerDay) problems.push(`${userId} above the cap on ${day}`);
+      }
+    }
+    const drops = (userId: string) => sent.filter((entry) => entry.userId === userId && isDrop(entry));
+    const mornings = (userId: string) => sent.filter((entry) => entry.userId === userId && isMorning(entry));
+    check(`week: 7 days of 5-minute nudges for 7 users (${sent.length} messages): no drop in quiet hours, none under 3 hours after the last message, never above 2 drops or 30 messages a day`, problems.length === 0 && sent.length > 0, problems.slice(0, 3).join("; "));
+    check("week: the morning digest every day to each user with jobs who has not stopped or paused", ["ana", "raj", "uma", "kai"].every((userId) => mornings(userId).length === 7));
+    const anaDrops = drops("ana");
+    const before = anaDrops.filter((entry) => entry.at.getTime() < reset.getTime());
+    const after = anaDrops.filter((entry) => entry.at.getTime() > reset.getTime());
+    check("back-off: after 3 drops with no reply no drop is sent, only the morning", before.length === 3 && mornings("ana").filter((entry) => entry.at.getTime() < reset.getTime()).length === 4, `${before.length} drops before the reply`);
+    check("back-off: one reply resets it and the drops come back (3 more, then quiet again)", after.length === 3 && (memory.links.get("ana")?.ignored ?? 0) >= 3, `${after.length} after`);
+    const firstTemplate = before[0];
+    check(
+      "drop: with the window closed it is the swipeapply_drop template, company, role and the fit, with the job id in both buttons' payloads",
+      firstTemplate?.how === "template" && firstTemplate.name === "swipeapply_drop" && firstTemplate.params?.join("|") === "Co a|Role a|Good fit: You run Docker and Kubernetes at work; the role is mostly both." && firstTemplate.ids.join() === "apply:a,skip:a" && before.every((entry) => entry.params!.every((param) => param.length > 0 && !hasBadSpace(param))),
+    );
+    const rajDrops = drops("raj");
+    check("drop: with the window open it is the plain card, its three buttons carrying the job id; 2 a day all week", rajDrops.length === 14 && rajDrops.every((entry) => entry.how === "buttons" && entry.ids.join() === "apply:a,skip:a,more:a"), `${rajDrops.length} drops`);
+    check("drop: after a reply the window is open, so ana's first drops after it are plain cards", after[0]?.how === "buttons");
+    const umaDays = new Set(drops("uma").map((entry) => localDay(entry.at, IST)));
+    check("drop: a user who chose 1 a day gets 1 a day", drops("uma").length === 7 && umaDays.size === 7);
+    check("ask mode: a user with a question open gets the morning, never a drop", drops("kai").length === 0 && mornings("kai").length === 7);
+    check("pause and stop: a paused and a stopped user get nothing all week", sent.every((entry) => entry.userId !== "pia" && entry.userId !== "sam"));
+    check("drop: none when no unswiped job is left (and no morning either)", sent.every((entry) => entry.userId !== "zed"));
+    check("drop: recorded for the funnel as whatsapp_drop with the job and how it went", tracked.includes("whatsapp_drop:ana:a:template") && tracked.includes("whatsapp_drop:raj:a:free"));
+    check("drop: a plain card puts the deck on that job, so a typed apply means it", readState(memory.links.get("raj")?.state)?.mode === "deck" && readState(memory.links.get("raj")?.state)?.deck?.jobIds.join() === "a");
+  }
+
+  // the day's message cap and a drop that waits for the gap
+  {
+    let clock = zonedInstant("2026-12-03", "12:00", IST);
+    const plan: DayPlan = { day: "2026-12-03", morning: "2026-12-03T03:00:00.000Z", drops: [zonedInstant("2026-12-03", "11:55", IST).toISOString(), zonedInstant("2026-12-03", "16:00", IST).toISOString()], sentMorning: true, sentDrops: 0, nextDrop: 0 };
+    const capped = async (rows: number) => {
+      const memory = memoryStore(() => clock);
+      const { sent, client } = recordingClient(memory, () => clock);
+      memory.links.set("cap", y5Link("cap", { plan }));
+      for (let index = 0; index < rows; index += 1) await memory.store.insertMessage({ wamid: `today.${index}`, userId: "cap", direction: "out", kind: "text" });
+      const yesterday = clock;
+      clock = new Date(clock.getTime() - 24 * 3600_000);
+      for (let index = 0; index < 10; index += 1) await memory.store.insertMessage({ wamid: `yesterday.${index}`, userId: "cap", direction: "out", kind: "text" });
+      clock = yesterday;
+      const result = await runNudge({ store: memory.store, client, loadView: async () => ({ jobs: [y5Job("a")], total: 3, released: 3, more: false }), track: async () => undefined, pace, now: () => clock });
+      return { sent, result, plan: readPlan(memory.links.get("cap")?.plan) };
+    };
+    const full = await capped(30);
+    const room = await capped(29);
+    check("cap: with 30 messages out today no drop goes (given up for that slot); with 29 the drop goes; yesterday's are not counted", full.sent.length === 0 && full.result.dropsGivenUp === 1 && full.plan?.nextDrop === 1 && room.sent.filter(isDrop).length === 1 && room.plan?.sentDrops === 1);
+
+    const link = y5Link("gap", { plan, lastOutboundAt: zonedInstant("2026-12-03", "11:00", IST) });
+    const waits = dropCheck({ plan, link, now: clock, pace, outboundToday: 3 });
+    const goes = dropCheck({ plan, link, now: zonedInstant("2026-12-03", "14:00", IST), pace, outboundToday: 3 });
+    const passed = dropCheck({ plan, link, now: zonedInstant("2026-12-03", "16:05", IST), pace, outboundToday: 3 });
+    const quiet = dropCheck({ plan: { ...plan, nextDrop: 1 }, link, now: zonedInstant("2026-12-03", "21:05", IST), pace, outboundToday: 3 });
+    check("gap: a drop due 1 hour after the last message waits (not given up) and goes once 3 hours have passed", !waits.send && waits.reason === "gap" && !waits.final && goes.send);
+    check("gap: a waiting drop is given up when the next drop's time comes, and at the quiet hours", !passed.send && passed.reason === "passed" && passed.final && !quiet.send && quiet.reason === "quiet_hours" && quiet.final);
+    const limit = dropCheck({ plan: { ...plan, sentDrops: 1 }, link: { ...link, dropsPerDay: 1, lastOutboundAt: null }, now: zonedInstant("2026-12-03", "14:00", IST), pace, outboundToday: 3 });
+    check("limit: a user who lowered the drops a day gets no more that day", !limit.send && limit.reason === "drop_limit" && limit.final);
+    check("limit: dropLimit is the user's setting, never above the rule", dropLimit({ dropsPerDay: 3 }, pace) === 2 && dropLimit({ dropsPerDay: 1 }, pace) === 1 && dropLimit({ dropsPerDay: 0 }, pace) === 0);
+  }
+
+  // the drop template's words and the Graph body
+  {
+    check("template: the drop template is swipeapply_drop", DROP_TEMPLATE === "swipeapply_drop");
+    const messy = dropParams(y5Job("m", { company: "Acme\t*Labs*", title: "Platform\nEngineer", reason: "You  run\n\nDocker     and K8s.", tier: "strong" }));
+    check("template: {{3}} is the fit in words and one line why; no variable has a line break, a tab or 4 spaces", messy.join("|") === "Acme Labs|Platform Engineer|Strong fit: You run Docker and K8s." && messy.every((param) => !hasBadSpace(param)));
+    const bare = dropParams(y5Job("b", { tier: null, reason: "" }));
+    const tierOnly = dropParams(y5Job("t", { tier: "stretch", reason: "" }));
+    check("template: no variable is ever empty (no tier and no why still says it fits)", bare[2] === "It fits your profile." && tierOnly[2] === "Stretch." && bare.every((param) => param.length > 0));
+    const memory = memoryStore();
+    const bodies: Array<Record<string, unknown>> = [];
+    const stub = (async (_url: string | URL | Request, init?: RequestInit) => (bodies.push(JSON.parse(String(init?.body))), new Response(JSON.stringify({ messages: [{ id: `wamid.D${bodies.length}` }] }), { status: 200 }))) as typeof fetch;
+    const graph = createClient({ store: memory.store, fetchImpl: stub });
+    const card = jobCard(y5Job("j9"));
+    await graph.sendTemplate({ to: "+919876543210", userId: "ana" }, DROP_TEMPLATE, [...dropParams(y5Job("j9"))], [card.buttons[0].id, card.buttons[1].id]);
+    const template = bodies[0].template as { name: string; components: Array<{ type: string; sub_type?: string; index?: string; parameters: Array<{ type: string; text?: string; payload?: string }> }> };
+    check(
+      "template: the Graph body names swipeapply_drop with three body variables and the job id in quick replies 0 (Apply) and 1 (Skip)",
+      template.name === "swipeapply_drop" && template.components[0].parameters.length === 3 && template.components[1].sub_type === "quick_reply" && template.components[1].index === "0" && template.components[1].parameters[0].payload === "apply:j9" && template.components[2].index === "1" && template.components[2].parameters[0].payload === "skip:j9" && memory.messages.get("wamid.D1")?.kind === "template:swipeapply_drop",
+    );
+  }
+
+  // a tap on a drop's button, hours later, goes through the same Apply and Skip
+  {
+    const record = { applied: [] as string[], skipped: [] as string[], asked: [] as string[] };
+    const deps = stubConversation(() => new Date("2026-12-04T10:00:00Z"), record);
+    const tapApply = await converse({ userId: "ana", morningAt: "08:30", state: null, message: { kind: "button", payload: "apply:x1", text: "Apply" } }, deps);
+    await converse({ userId: "ana", morningAt: "08:30", state: null, message: { kind: "button", payload: "skip:x1", text: "Skip" } }, deps);
+    check("drop tap: Apply on a drop hours later applies to that job (the swipeRight path), Skip skips it, and the next card follows", record.applied.join() === "x1" && record.skipped.join() === "x1" && tapApply.replies[0].text === copy.applying("Co x1") && tapApply.replies[1]?.buttons?.[0].id === "apply:x2");
+  }
+
+  // STOP, yes, start, pause: code, never a model (consent.ts)
+  {
+    const now = new Date("2026-12-03T13:00:00Z");
+    const record = { applied: [] as string[], skipped: [] as string[], asked: [] as string[] };
+    const deps = stubConversation(() => now, record);
+    const talk = (state: ConversationState | null, message: { kind: string; text?: string; payload?: string }, over: { optedOutAt?: Date | null; pausedUntil?: Date | null } = {}) => converse({ userId: "ana", morningAt: "08:30", state, message, timezone: IST, ...over }, deps);
+    const deck: ConversationState = { mode: "deck", deck: { jobIds: ["x1", "x2"], at: 1, shownAt: now.toISOString() }, updatedAt: now.toISOString() };
+
+    const stop = await talk(deck, { kind: "text", text: "STOP" });
+    check("stop: STOP asks first, with Yes, stop and No, keep them, and keeps the deck beside it", stop.replies.length === 1 && stop.replies[0].text === copy.confirmStop() && stop.replies[0].buttons?.map((button) => button.id).join() === "stop_yes,stop_no" && stop.state.mode === "confirm_stop" && stop.state.before === "deck" && stop.state.deck?.at === 1 && !stop.link);
+    const yes = await talk(stop.state, { kind: "button", payload: "stop_yes", text: "Yes, stop" });
+    const typedYes = await talk(stop.state, { kind: "text", text: "yes" });
+    check("stop: yes (tapped or typed) sets optedOutAt and says Stopped; the chat is idle", yes.link?.optedOutAt?.getTime() === now.getTime() && typedYes.link?.optedOutAt?.getTime() === now.getTime() && yes.replies[0].text === "Stopped. Write *start* any time." && yes.state.mode === "idle");
+    const no = await talk(stop.state, { kind: "button", payload: "stop_no", text: "No, keep them" });
+    const other = await talk(stop.state, { kind: "text", text: "what jobs do you have" });
+    check("stop: anything but yes is Kept. and the deck comes back as it was", no.replies[0].text === "Kept." && no.state.mode === "deck" && no.state.deck?.at === 1 && no.state.before === undefined && !no.link && other.replies[0].text === "Kept." && !other.link);
+
+    const askState: ConversationState = { mode: "ask", ask: { applicationId: "app_a", kind: "answers", index: 0, keys: ["q"] }, updatedAt: now.toISOString() };
+    const stopInAsk = await talk(askState, { kind: "text", text: "stop" });
+    const keptAsk = await talk(stopInAsk.state, { kind: "text", text: "no" });
+    check("stop: STOP goes through while a question is open (it is not taken as the answer), and No returns to the question", stopInAsk.state.mode === "confirm_stop" && stopInAsk.state.before === "ask" && record.asked.length === 0 && keptAsk.state.mode === "ask" && keptAsk.state.ask?.applicationId === "app_a");
+
+    const stoppedAt = new Date("2026-12-02T10:00:00Z");
+    const start = await talk({ mode: "idle", updatedAt: now.toISOString() }, { kind: "text", text: "start" }, { optedOutAt: stoppedAt });
+    check("start: after STOP, start clears optedOutAt and says Back on", start.link?.optedOutAt === null && start.replies[0].text === copy.started("08:30"));
+    const anyMessage = await talk(null, { kind: "text", text: "jobs" }, { optedOutAt: stoppedAt });
+    check("start: any other message after STOP clears it too, and is answered (the deck)", anyMessage.link?.optedOutAt === null && anyMessage.replies[0].buttons?.[0].id === "apply:x2");
+    const stopAgain = await talk(null, { kind: "text", text: "stop" }, { optedOutAt: stoppedAt });
+    check("start: STOP again while stopped only says Stopped and changes nothing", stopAgain.replies[0].text === copy.stopped() && !stopAgain.link);
+
+    const pause = await talk(null, { kind: "text", text: "pause 3 days" });
+    const week = await talk(null, { kind: "text", text: "Pause for a week" });
+    const huge = await talk(null, { kind: "text", text: "pause 500 days" });
+    const bare = await talk(null, { kind: "text", text: "pause" });
+    check("pause: pause N days sets pausedUntil N days on and says until when", pause.link?.pausedUntil?.getTime() === now.getTime() + 3 * 24 * 3600_000 && pause.replies[0].text === "Paused for 3 days. I'll message you again on 6 Dec.");
+    check("pause: a week is 7 days, the most is 90, a bare pause asks how long and changes nothing", week.link?.pausedUntil?.getTime() === now.getTime() + 7 * 24 * 3600_000 && huge.link?.pausedUntil?.getTime() === now.getTime() + 90 * 24 * 3600_000 && bare.replies[0].text === copy.pauseHow() && !bare.link);
+    const resume = await talk(null, { kind: "text", text: "resume" }, { pausedUntil: new Date("2026-12-06T00:00:00Z") });
+    check("pause: start or resume ends a pause", resume.link?.pausedUntil === null);
+    const idleYes = await talk({ mode: "idle", updatedAt: now.toISOString() }, { kind: "text", text: "yes" });
+    check("consent: yes with no STOP waiting is not a stop", !idleYes.link && idleYes.replies.every((reply) => reply.text !== copy.stopped()));
+    check(
+      "consent: the plain words (stop asking is the ask's own later, not a stop)",
+      readConsentWord({ kind: "text", text: "Stop." })?.type === "stop" && readConsentWord({ kind: "text", text: "UNSUBSCRIBE" })?.type === "stop" && readConsentWord({ kind: "text", text: "stop asking" }) === null && readConsentWord({ kind: "text", text: "pause 2 weeks" })?.type === "pause",
+    );
+    check("consent: consentStep alone (Y6's fast path) returns nothing for other words", Object.keys(consentStep({ state: null, message: { kind: "text", text: "why does this fit" }, optedOutAt: null, pausedUntil: null, morningAt: "08:30", timezone: IST, now })).length === 0);
+  }
+
+  // end to end on the memory store: STOP and yes stop the next drop; start brings the morning and the drops back; pause N days
+  {
+    let clock = zonedInstant("2026-12-08", "11:00", IST);
+    const memory = memoryStore(() => clock);
+    const { sent, client } = recordingClient(memory, () => clock);
+    const phone = "+919876500001";
+    const plan: DayPlan = { day: "2026-12-08", morning: "2026-12-08T03:00:00.000Z", drops: [zonedInstant("2026-12-08", "14:30", IST).toISOString(), zonedInstant("2026-12-08", "18:00", IST).toISOString()], sentMorning: true, sentDrops: 0, nextDrop: 0 };
+    memory.links.set("ana", y5Link("ana", { phone, plan }));
+    const record = { applied: [] as string[], skipped: [] as string[], asked: [] as string[] };
+    const conversation = stubConversation(() => clock, record);
+    const inbound = {
+      store: memory.store,
+      client,
+      allow: async () => true,
+      onLinked: (link: LinkRow, message: InboundMessage) => handleLinkedMessage(link, message, { store: memory.store, client, conversation, track: async () => undefined }),
+      now: () => clock,
+    };
+    const nudge = { store: memory.store, client, loadView: async () => ({ jobs: [y5Job("a"), y5Job("b")], total: 5, released: 5, more: false }), track: async () => undefined, pace, random: seeded(9), now: () => clock };
+    const say = (text: string, n: number) => handleInbound({ wamid: `wamid.IN.${n}`, from: phone, kind: "text", text, timestamp: n }, inbound);
+    const runUntil = async (until: Date) => {
+      for (; clock.getTime() < until.getTime(); clock = new Date(clock.getTime() + 5 * 60_000)) await runNudge(nudge);
+    };
+
+    await say("STOP", 1);
+    await say("yes", 2);
+    check("e2e: STOP then yes in the chat stores optedOutAt", memory.links.get("ana")?.optedOutAt?.getTime() === clock.getTime());
+    const afterStop = sent.length;
+    await runUntil(zonedInstant("2026-12-09", "08:00", IST));
+    check("e2e: a stopped user gets neither the next drop nor the next morning", sent.length === afterStop);
+    await say("start", 3);
+    check("e2e: start opts back in", memory.links.get("ana")?.optedOutAt === null && sent.at(-1)?.text === copy.started("08:30"));
+    const afterStart = sent.length;
+    await runUntil(zonedInstant("2026-12-10", "00:00", IST));
+    const back = sent.slice(afterStart);
+    check("e2e: start brings the morning and the drops back", back.filter(isMorning).length === 1 && back.filter(isDrop).length >= 1);
+
+    await say("pause 2 days", 4);
+    const pausedUntil = memory.links.get("ana")?.pausedUntil;
+    check("e2e: pause 2 days stores pausedUntil", pausedUntil?.getTime() === clock.getTime() + 2 * 24 * 3600_000);
+    const afterPause = sent.length;
+    await runUntil(zonedInstant("2026-12-13", "00:00", IST));
+    const later = sent.slice(afterPause);
+    check("e2e: nothing proactive while paused; the drops come back after it ends", later.every((entry) => entry.at.getTime() >= pausedUntil!.getTime()) && later.filter(isDrop).length >= 1);
+  }
+
+  // PATCH /api/whatsapp/settings: drops a day and the pause
+  {
+    const now = zonedInstant("2026-12-03", "11:30", IST);
+    const memory = memoryStore(() => now);
+    const plan: DayPlan = { day: "2026-12-03", morning: "2026-12-03T03:00:00.000Z", drops: [zonedInstant("2026-12-03", "11:00", IST).toISOString(), zonedInstant("2026-12-03", "17:00", IST).toISOString()], sentMorning: true, sentDrops: 1, nextDrop: 1 };
+    memory.links.set("alice", y5Link("alice", { plan }));
+    const change = (patch: Parameters<typeof changeSettings>[1]) => changeSettings("alice", patch, memory.store, pace, now, seeded(5));
+    check("settings: drops a day above the rule, below 0 or not whole are refused", (await change({ dropsPerDay: 3 })) === "invalid" && (await change({ dropsPerDay: -1 })) === "invalid" && (await change({ dropsPerDay: 1.5 })) === "invalid" && memory.links.get("alice")?.dropsPerDay === 2);
+    check("settings: 1 a day, with one sent already, leaves no drop for the rest of today", (await change({ dropsPerDay: 1 })) === "ok" && memory.links.get("alice")?.dropsPerDay === 1 && readPlan(memory.links.get("alice")?.plan)?.drops.length === 0);
+    await change({ dropsPerDay: 2 });
+    const redrawn = readPlan(memory.links.get("alice")?.plan)!;
+    check("settings: back to 2 redraws the rest of today from now (one more, at most)", redrawn.drops.length === 1 && Date.parse(redrawn.drops[0]) >= now.getTime() && !inQuietHours(new Date(redrawn.drops[0]), IST, pace.quietHours) && redrawn.sentDrops === 1);
+    await change({ dropsPerDay: 0 });
+    check("settings: 0 drops a day takes today's drops away", readPlan(memory.links.get("alice")?.plan)?.drops.length === 0 && memory.links.get("alice")?.dropsPerDay === 0);
+    const inThree = new Date(now.getTime() + 3 * 24 * 3600_000).toISOString();
+    check(
+      "settings: a pause in the past or more than 90 days ahead is refused; one in 3 days is stored; null resumes",
+      (await change({ pausedUntil: "2026-12-01T00:00:00Z" })) === "invalid" &&
+        (await change({ pausedUntil: new Date(now.getTime() + 91 * 24 * 3600_000).toISOString() })) === "invalid" &&
+        (await change({ pausedUntil: inThree })) === "ok" &&
+        memory.links.get("alice")?.pausedUntil?.toISOString() === inThree &&
+        (await change({ pausedUntil: null })) === "ok" &&
+        memory.links.get("alice")?.pausedUntil === null,
+    );
+  }
+
+  // unlink and forget (the account delete's WhatsApp part), on the memory store
+  {
+    const memory = memoryStore();
+    memory.links.set("alice", y5Link("alice"));
+    memory.links.set("bob", y5Link("bob"));
+    for (const [n, userId] of ["alice", "alice", "bob", "bob"].entries()) await memory.store.insertMessage({ wamid: `wamid.F${n}`, userId, direction: n % 2 ? "out" : "in", kind: "text" });
+    await memory.store.saveCode({ code: "BOBCODE1", userId: "bob", expiresAt: new Date(Date.now() + 600_000) });
+    await unlink("alice", memory.store);
+    check("unlink: the link row is gone at once, the other user's untouched", !memory.links.has("alice") && memory.links.has("bob"));
+    await memory.store.forgetUser("bob");
+    check("forget: the user's link, messages and codes are gone; nobody else's messages are touched", !memory.links.has("bob") && [...memory.messages.values()].every((row) => row.userId !== "bob") && memory.codes.size === 0 && [...memory.messages.values()].filter((row) => row.userId === "alice").length === 2);
+  }
+}
+
+/**
+ * Y5: unlink and account delete against Postgres, on a user this script creates and deletes (an example.test address and a
+ * +999 number nobody has). Only that user's rows are read or written. Skipped, with a line saying so, without DATABASE_URL.
+ */
+async function y5DatabaseChecks() {
+  if (!process.env.DATABASE_URL) {
+    console.log("skip db: DATABASE_URL is not set, so unlink and account delete were not run on a real test user");
+    return;
+  }
+  const { db } = await import("../src/lib/db");
+  const { prismaStore } = await import("../src/modules/whatsapp/store");
+  const { deleteAccount } = await import("../src/modules/account");
+  const id = `wa-y5-test-${Date.now().toString(36)}`;
+  const phone = `+999${String(Date.now()).slice(-9)}`;
+  const counts = () => Promise.all([db.whatsAppLink.count({ where: { userId: id } }), db.whatsAppMessage.count({ where: { userId: id } }), db.whatsAppLinkCode.count({ where: { userId: id } })]);
+  try {
+    await db.user.create({ data: { id, email: `${id}@example.test` } });
+    await prismaStore.upsertLink(id, phone, new Date());
+    await unlink(id, prismaStore);
+    check("db: unlink deletes the link row at once", (await prismaStore.findLinkByUser(id)) === null);
+
+    await prismaStore.upsertLink(id, phone, new Date());
+    await prismaStore.insertMessage({ wamid: `test.${id}.in`, userId: id, direction: "in", kind: "text" });
+    await prismaStore.insertMessage({ wamid: `test.${id}.out`, userId: id, direction: "out", kind: "template:swipeapply_drop" });
+    await prismaStore.saveCode({ code: makeCode(), userId: id, expiresAt: new Date(Date.now() + 600_000) });
+    await prismaStore.bumpIgnored(id);
+    await prismaStore.bumpIgnored(id);
+    const ignored = (await prismaStore.findLinkByUser(id))?.ignored;
+    await prismaStore.touchInbound(id, new Date());
+    const reset = (await prismaStore.findLinkByUser(id))?.ignored;
+    await prismaStore.updateConsent(id, { optedOutAt: new Date(), pausedUntil: null });
+    const stopped = (await prismaStore.findLinkByUser(id))?.optedOutAt !== null;
+    check("db: the store counts outbound rows, bumps and resets ignored, and writes optedOutAt", (await prismaStore.countOutboundSince(id, new Date(Date.now() - 3600_000))) === 1 && ignored === 2 && reset === 0 && stopped);
+    const before = await counts();
+    await deleteAccount(id);
+    const after = await counts();
+    const user = await db.user.findUnique({ where: { id }, select: { id: true } });
+    check("db: account delete leaves no WhatsAppLink, WhatsAppMessage or WhatsAppLinkCode row (there were 1, 2, 1)", before.join() === "1,2,1" && after.join() === "0,0,0" && user === null, `before ${before.join()}, after ${after.join()}`);
+  } finally {
+    await db.whatsAppMessage.deleteMany({ where: { userId: id } });
+    await db.whatsAppLinkCode.deleteMany({ where: { userId: id } });
+    await db.user.deleteMany({ where: { id } });
+    await db.$disconnect();
+  }
+}
 
 async function main() {
   // ---- the switch and the number helpers
@@ -568,7 +1031,7 @@ async function main() {
       await handleInbound({ wamid: "wamid.C4", from: "+919876543210", kind: "text", text: "jobs", timestamp: 4 }, inbound);
       memory.links.get("alice")!.optedOutAt = new Date("2026-12-03T05:00:00Z");
       await handleInbound({ wamid: "wamid.C5", from: "+919876543210", kind: "text", text: "jobs", timestamp: 5 }, inbound);
-      check("inbound: a linked user's message goes to the conversation; one who stopped gets nothing", handed.join() === "alice");
+      check("inbound: a linked user's message goes to the conversation; one who stopped does too (Y5: their message opts them back in)", handed.join() === "alice,alice");
     }
 
     // schedule.ts: the morning in the user's zone, drawn once a day
@@ -601,7 +1064,7 @@ async function main() {
           { id: "bob", phone: "+919811112222" },
           { id: "carol", phone: "+919833334444" },
         ];
-        for (const row of rows) memory.links.set(row.id, { userId: row.id, phone: row.phone, linkedAt: new Date("2026-11-20T00:00:00Z"), optedOutAt: row.id === "bob" ? new Date("2026-11-25T00:00:00Z") : null, pausedUntil: row.id === "carol" ? new Date("2026-12-10T00:00:00Z") : null, timezone: "Asia/Kolkata", morningAt: "08:30", dropsPerDay: 2, lastInboundAt: over.lastInboundAt === undefined ? new Date("2026-12-01T00:00:00Z") : over.lastInboundAt, lastOutboundAt: null, state: null, plan: null });
+        for (const row of rows) memory.links.set(row.id, { userId: row.id, phone: row.phone, linkedAt: new Date("2026-11-20T00:00:00Z"), optedOutAt: row.id === "bob" ? new Date("2026-11-25T00:00:00Z") : null, pausedUntil: row.id === "carol" ? new Date("2026-12-10T00:00:00Z") : null, timezone: "Asia/Kolkata", morningAt: "08:30", dropsPerDay: 2, lastInboundAt: over.lastInboundAt === undefined ? new Date("2026-12-01T00:00:00Z") : over.lastInboundAt, lastOutboundAt: null, ignored: 0, state: null, plan: null });
         const log = { templates: [] as Array<{ to: string; name: string; params: string[]; payloads: string[] }>, buttons: [] as Array<{ to: string; text: string; ids: string[] }>, tracked: [] as string[], warns: [] as string[], viewCalls: [] as string[] };
         let clock = new Date("2026-12-03T03:05:00Z");
         let failWith: "window_closed" | "other" | null = null;
@@ -690,7 +1153,7 @@ async function main() {
     // PATCH /api/whatsapp/settings, the module side
     {
       const memory = memoryStore();
-      memory.links.set("alice", { userId: "alice", phone: "+919876543210", linkedAt: new Date(), optedOutAt: null, pausedUntil: null, timezone: "Asia/Kolkata", morningAt: "08:30", dropsPerDay: 2, lastInboundAt: null, lastOutboundAt: null, state: null, plan: { day: "2026-12-03", morning: "2026-12-03T03:00:00.000Z", drops: [], sentMorning: false, sentDrops: 0 } satisfies DayPlan });
+      memory.links.set("alice", { userId: "alice", phone: "+919876543210", linkedAt: new Date(), optedOutAt: null, pausedUntil: null, timezone: "Asia/Kolkata", morningAt: "08:30", dropsPerDay: 2, lastInboundAt: null, lastOutboundAt: null, ignored: 0, state: null, plan: { day: "2026-12-03", morning: "2026-12-03T03:00:00.000Z", drops: [], sentMorning: false, sentDrops: 0 } satisfies DayPlan });
       check("settings: a time that is not HH:mm, a zone that does not exist and an empty change are refused", (await changeSettings("alice", { morningAt: "25:00" }, memory.store)) === "invalid" && (await changeSettings("alice", { morningAt: "8:30" }, memory.store)) === "invalid" && (await changeSettings("alice", { timezone: "Mars/Base" }, memory.store)) === "invalid" && (await changeSettings("alice", {}, memory.store)) === "invalid" && memory.links.get("alice")?.morningAt === "08:30");
       check("settings: a user with no link gets no_link", (await changeSettings("ghost", { morningAt: "07:00" }, memory.store)) === "no_link");
       check("settings: a new time and zone are stored and today's unsent plan is dropped to be drawn again", (await changeSettings("alice", { morningAt: "07:00", timezone: "Europe/London" }, memory.store)) === "ok" && memory.links.get("alice")?.morningAt === "07:00" && memory.links.get("alice")?.timezone === "Europe/London" && memory.links.get("alice")?.plan === null);
@@ -717,7 +1180,7 @@ async function main() {
       check("client: the morning template goes by name with {{1}}, {{2}} and the Show me quick reply's payload", template.name === "swipeapply_morning" && template.language.code === "en" && template.components[0].parameters.map((p) => p.text).join() === "12,4" && template.components[1].sub_type === "quick_reply" && template.components[1].index === "0" && template.components[1].parameters[0].payload === "show_me");
     }
 
-    check("funnel: the WhatsApp steps exist (Y4 adds whatsapp_answer) and are not in the share funnel's report", WHATSAPP_STEPS.join() === "whatsapp_digest,whatsapp_apply,whatsapp_answer" && !(FUNNEL_STEPS as readonly string[]).some((step) => step.startsWith("whatsapp")));
+    check("funnel: the WhatsApp steps exist (Y4 adds whatsapp_answer, Y5 whatsapp_drop) and are not in the share funnel's report", WHATSAPP_STEPS.join() === "whatsapp_digest,whatsapp_apply,whatsapp_answer,whatsapp_drop" && !(FUNNEL_STEPS as readonly string[]).some((step) => step.startsWith("whatsapp")));
   }
 
   // ---- Y4: questions (cards.question, the ask mode), the outbox (questions, results, window_closed) and the Yesterday line
@@ -946,7 +1409,7 @@ async function main() {
       function outboxWorld(over: { lastInboundAt?: Date | null; optedOut?: boolean; state?: ConversationState | null } = {}) {
         const memory = memoryStore();
         const now = new Date("2026-12-03T10:00:00Z");
-        memory.links.set("alice", { userId: "alice", phone: "+919876543210", linkedAt: new Date("2026-11-20T00:00:00Z"), optedOutAt: over.optedOut ? new Date("2026-12-01T00:00:00Z") : null, pausedUntil: null, timezone: "Asia/Kolkata", morningAt: "08:30", dropsPerDay: 2, lastInboundAt: over.lastInboundAt === undefined ? new Date("2026-12-03T09:00:00Z") : over.lastInboundAt, lastOutboundAt: null, state: over.state ?? null, plan: null });
+        memory.links.set("alice", { userId: "alice", phone: "+919876543210", linkedAt: new Date("2026-11-20T00:00:00Z"), optedOutAt: over.optedOut ? new Date("2026-12-01T00:00:00Z") : null, pausedUntil: null, timezone: "Asia/Kolkata", morningAt: "08:30", dropsPerDay: 2, lastInboundAt: over.lastInboundAt === undefined ? new Date("2026-12-03T09:00:00Z") : over.lastInboundAt, lastOutboundAt: null, ignored: 0, state: over.state ?? null, plan: null });
         const sent: Sent[] = [];
         const fail = { free: null as null | "window_closed" | "other", template: null as null | "other" };
         const freeForm = (kind: string) => async (target: { applicationId?: string | null }, text: string) => {
@@ -1033,7 +1496,7 @@ async function main() {
     // the morning digest's Yesterday line: free-form only (the template keeps its two approved variables)
     {
       const memory = memoryStore();
-      const base = { userId: "alice", phone: "+919876543210", linkedAt: new Date("2026-11-20T00:00:00Z"), optedOutAt: null, pausedUntil: null, timezone: "Asia/Kolkata", morningAt: "08:30", dropsPerDay: 2, lastOutboundAt: null, state: null, plan: null };
+      const base = { userId: "alice", phone: "+919876543210", linkedAt: new Date("2026-11-20T00:00:00Z"), optedOutAt: null, pausedUntil: null, timezone: "Asia/Kolkata", morningAt: "08:30", dropsPerDay: 2, lastOutboundAt: null, ignored: 0, state: null, plan: null };
       memory.links.set("alice", { ...base, lastInboundAt: new Date("2026-12-03T02:00:00Z") });
       const free: string[] = [];
       const templates: string[][] = [];
@@ -1070,6 +1533,9 @@ async function main() {
       check("client: a list question goes out as an interactive list with its footer, and its row is tied to the application", interactive?.type === "list" && interactive.footer?.text === "Question 2 of 2" && interactive.action.button === "Choose" && interactive.action.sections[0].rows.length === 7 && memory.messages.get("wamid.L1")?.applicationId === "app_q" && memory.messages.get("wamid.L1")?.kind === "list");
     }
   }
+
+  await y5Checks();
+  await y5DatabaseChecks();
 
   console.log(failed === 0 ? `whatsapp-test PASS (${total} checks)` : `whatsapp-test FAIL (${failed} of ${total} checks)`);
   process.exit(failed === 0 ? 0 : 1);

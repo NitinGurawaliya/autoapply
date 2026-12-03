@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { APPLY_QUEUES, SOURCE_CONNECT_QUEUE } from "@/lib/queue";
 import { storage } from "@/lib/storage";
 import { CANCELLABLE, cancelApplication } from "@/modules/apply/lifecycle";
+import { forgetWhatsApp } from "@/modules/whatsapp";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -66,6 +67,8 @@ export async function deleteAccount(userId: string) {
   await db.sourceRun.deleteMany({ where: { userId } });
   await db.$executeRaw`UPDATE pgboss.job SET state = 'cancelled', completed_on = now() WHERE name = ${SOURCE_CONNECT_QUEUE} AND state IN ('created', 'retry') AND data->>'userId' = ${userId}`;
   await db.feedScan.deleteMany({ where: { userId } });
+  // WhatsApp (Phase Y, Y5): the link cascades, its messages and link codes carry the user id with no foreign key.
+  await forgetWhatsApp(userId);
   const profile = await db.profile.findUnique({ where: { userId }, select: { id: true } });
   if (profile) await db.jobJudgement.deleteMany({ where: { profileId: profile.id } });
   const files = await storage.deleteForUser(userId);

@@ -84,7 +84,32 @@ export const copy = {
   sent: (role: string, company: string, link: string) => `Sent: ${role} at ${company}.\n${link}`,
   notSent: (role: string, company: string, reason: string, link: string) => `Didn't go through: ${role} at ${company}. ${reason}\n${link}`,
   handoff: (link: string) => `Ready for you to press Submit on your laptop: ${link}`,
+
+  // Y5: consent (TDD 4.4 confirm_stop, 4.8; Y1 page, the evening STOP and "Pause").
+  /** STOP, asked once before it takes (Y1 page, 19:05). */
+  confirmStop: () => "Stop all messages from SwipeApply? Applications in progress still finish; you'll see how they went in the app.",
+  stopYes: { id: "stop_yes", title: "Yes, stop" },
+  stopNo: { id: "stop_no", title: "No, keep them" },
+  stopped: () => "Stopped. Write *start* any time.",
+  /** Anything but yes after STOP (Y1 page, "Stop, not confirmed"). */
+  kept: () => "Kept.",
+  /** "start" after STOP or a pause. New in Y5, not on the Y1 page. */
+  started: (morningAt: string) => `Back on. I'll message you at ${morningAt} with the day's jobs; write *jobs* any time.`,
+  /** "pause N days" (Y1 page, "Pause"); `until` is the day in words, "30 Nov". */
+  paused: (days: number, until: string) => `Paused for ${days} ${days === 1 ? "day" : "days"}. I'll message you again on ${until}.`,
+  /** A bare "pause". New in Y5. */
+  pauseHow: () => "For how long? Write *pause 3 days*, for example.",
+
+  /** The drop template's {{3}} when the job has neither a tier nor a why line (a variable is never empty). */
+  dropFitFallback: () => "It fits your profile.",
 };
+
+/**
+ * Y5 (TDD 4.6 item 1; Y1 page, template 2), submitted to Meta: body "A new job at *{{1}}*: *{{2}}*. {{3}} Apply or skip it
+ * below." (company, role, the fit in words and one line why) and two quick replies, "Apply" and "Skip", whose payloads are
+ * the card's own button ids (`apply:<jobId>`, `skip:<jobId>`), so a tap hours later goes through the same Apply and Skip.
+ */
+export const DROP_TEMPLATE = "swipeapply_drop";
 
 /**
  * The template for a question while the 24-hour window is closed (TDD 4.7 item 1), submitted to Meta and pending review on 3 Dec: body
