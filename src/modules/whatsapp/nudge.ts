@@ -52,6 +52,8 @@ const WINDOW_MS = 24 * 3600_000;
 const MAX_TRIES = 3;
 /** A job is new for this long after ingest first saw it: held back longer (the night, the day's cap), it is not dropped. */
 export const FRESH_MS = 24 * 3600_000;
+/** After Meta refuses a drop, drops to that user wait this long (3 Dec: 131037, the number's name not yet approved). */
+export const DROP_RETRY_MS = 3600_000;
 
 export async function runNudge(deps: NudgeDeps): Promise<NudgeResult> {
   const { store, client } = deps;
@@ -81,6 +83,10 @@ export async function runNudge(deps: NudgeDeps): Promise<NudgeResult> {
   /** Y9: the best new job not dropped before, when there is one and the pace allows it; else held for a later tick. */
   async function drop(link: LinkRow, plan: DayPlan, pace: WhatsAppPace, newest: Date) {
     if (plan.scannedAt && Date.parse(plan.scannedAt) >= newest.getTime()) return;
+    if (plan.dropFailedAt && now.getTime() - Date.parse(plan.dropFailedAt) < DROP_RETRY_MS) {
+      result.held += 1;
+      return;
+    }
     const outboundToday = await store.countOutboundSince(link.userId, dayStart(now, link.timezone));
     const open = Boolean(link.lastInboundAt && now.getTime() - link.lastInboundAt.getTime() < WINDOW_MS);
     // Held for a later tick: the pace, or the window closed with the day's paid templates used (then the job waits for the
@@ -124,14 +130,19 @@ export async function runNudge(deps: NudgeDeps): Promise<NudgeResult> {
         how = "template";
       }
     } catch (error) {
-      // A drop is a nudge, not a promise: one that fails is not tried again (the job counts as dropped), the next one comes.
-      await store.savePlan(link.userId, { ...plan, sentJobs: remember(plan.sentJobs ?? []) });
+      // Meta refused it (3 Dec: 131037 for every message, the number's name not yet approved): a failed outbound row says why,
+      // the job stays unsent, and drops to this user wait an hour, so a refusal that lasts is not retried every tick.
+      const why = error instanceof WhatsAppSendError ? `${error.kind}${error.code ? `:${error.code}` : ""}` : "error";
+      await store.recordFailedSend({ userId: link.userId, kind: "drop", applicationId: null, error: why }).catch(() => undefined);
+      await store.savePlan(link.userId, { ...plan, dropFailedAt: now.toISOString() });
       result.failed += 1;
-      deps.warn?.(error instanceof WhatsAppSendError ? `drop_not_sent:${error.kind}${error.code ? `:${error.code}` : ""}` : "drop_not_sent");
+      deps.warn?.(`drop_not_sent:${why}`);
       return;
     }
+    const { dropFailedAt: _cleared, ...kept } = plan;
+    void _cleared;
     await store.savePlan(link.userId, {
-      ...plan,
+      ...kept,
       sentDrops: plan.sentDrops + 1,
       sentTemplates: (plan.sentTemplates ?? 0) + (how === "template" ? 1 : 0),
       sentJobs: remember(plan.sentJobs ?? []),

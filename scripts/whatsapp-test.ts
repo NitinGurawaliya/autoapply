@@ -434,10 +434,23 @@ async function y5Checks() {
     check("limit: dropLimit is the user's setting, never above the rule", dropLimit({ dropsPerDay: 9 }, pace) === 6 && dropLimit({ dropsPerDay: 1 }, pace) === 1 && dropLimit({ dropsPerDay: 0 }, pace) === 0);
 
     const broken = setup(room({ lastOutboundAt: null }), zonedInstant("2026-12-03", "15:00", IST));
-    const failing = { ...recordingClient(broken.memory, () => zonedInstant("2026-12-03", "15:00", IST)).client, sendButtons: async () => Promise.reject(new WhatsAppSendError("other", "131000")) };
-    const feed = hourlyJobs(() => zonedInstant("2026-12-03", "15:00", IST), { from: zonedInstant("2026-12-03", "14:00", IST) });
-    const failed = await runNudge({ store: broken.memory.store, client: failing, loadView: async () => null, track: async () => undefined, pace, newestJobAt: feed.newestJobAt, loadFresh: feed.loadFresh, now: () => zonedInstant("2026-12-03", "15:00", IST), warn: () => undefined });
-    check("failure: a drop the API refuses counts as failed, is not counted against the day, and that job is not tried again", failed.failed === 1 && failed.drops === 0 && readPlan(broken.memory.links.get("raj")?.plan)?.sentDrops === 0 && readPlan(broken.memory.links.get("raj")?.plan)?.sentJobs?.length === 1);
+    let refuse = true;
+    let at = zonedInstant("2026-12-03", "15:00", IST);
+    const real = recordingClient(broken.memory, () => at);
+    const failing = { ...real.client, sendButtons: async (...args: Parameters<typeof real.client.sendButtons>) => (refuse ? Promise.reject(new WhatsAppSendError("other", "131037")) : real.client.sendButtons(...args)) };
+    const feed = hourlyJobs(() => at, { from: zonedInstant("2026-12-03", "14:00", IST) });
+    const nudgeAt = (when: Date) => ((at = when), runNudge({ store: broken.memory.store, client: failing, loadView: async () => null, track: async () => undefined, pace, newestJobAt: feed.newestJobAt, loadFresh: feed.loadFresh, now: () => when, warn: () => undefined }));
+    const failed = await nudgeAt(at);
+    const failedPlan = readPlan(broken.memory.links.get("raj")?.plan);
+    const failedRow = [...broken.memory.messages.values()].find((row) => row.status === "failed");
+    check(
+      "failure: a drop Meta refuses (131037) is a failed outbound row with the code, not counted against the day, and the job stays unsent",
+      failed.failed === 1 && failed.drops === 0 && failedPlan?.sentDrops === 0 && (failedPlan?.sentJobs ?? []).length === 0 && failedRow?.kind === "drop" && failedRow.error === "other:131037",
+    );
+    refuse = false;
+    const soon = await nudgeAt(zonedInstant("2026-12-03", "15:30", IST));
+    const later = await nudgeAt(zonedInstant("2026-12-03", "16:05", IST));
+    check("failure: drops to that user wait an hour, then the same job goes", soon.held === 1 && soon.drops === 0 && later.drops === 1 && real.sent.filter(isDrop).length === 1 && readPlan(broken.memory.links.get("raj")?.plan)?.dropFailedAt === undefined);
   }
 
   // the drop template's words and the Graph body

@@ -136,6 +136,8 @@ export const dayPlanSchema = z.object({
   sentJobs: z.array(z.string()).optional(),
   /** Y9: the newest `Job.firstSeenAt` already looked at with nothing left to send: no new job since, no feed is read. */
   scannedAt: isoString.optional(),
+  /** Y9: the last drop Meta refused; drops wait DROP_RETRY_MS after it (the job stays unsent). */
+  dropFailedAt: isoString.optional(),
   /** Y3: failed attempts at the morning digest today; three and the day's digest is given up. */
   morningTries: z.number().int().min(0).optional(),
 });
