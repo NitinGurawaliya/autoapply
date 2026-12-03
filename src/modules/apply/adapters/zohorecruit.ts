@@ -61,6 +61,38 @@ export type ZohoForm = { fields: FormField[]; captcha: boolean; assessment: bool
 const row = (id: string) => `.crc-rec-form_${id}`;
 const idOf = (selector: string) => selector.match(/crc-rec-form_(\d+)|rec-form_(\d+)_file/)?.slice(1).find(Boolean) ?? "";
 
+type ZohoField = z.infer<typeof fieldSchema>;
+
+/**
+ * The experience table's row as entry fields, by the ids history.ts answers from the resume (as SmartRecruiters'), each
+ * naming its table and column: `[data-sa-entry="experience"][id="sr-exp-title"][data-zr-table=<id>][data-zr-col=<id>]`.
+ * None is required: the table is optional, and fillExperienceRow adds the row only when the resume gives the title,
+ * company and start. Not an experience table, or one without those columns: nothing.
+ */
+function experienceEntries(section: { display_label?: string | null }, tableId: string, items: ZohoField[]): FormField[] {
+  const table = items.find((field) => field.id === tableId);
+  if (!/experience|employment|work history/i.test(`${section.display_label ?? ""} ${table?.api_name ?? ""}`)) return [];
+  const column = (test: (field: ZohoField) => boolean) => items.find((field) => field.id !== tableId && test(field));
+  const title = column((field) => field.data_type === "text" && /title|occupation|designation|role|position/i.test(field.field_label));
+  const company = column((field) => field.data_type === "text" && /company|employer|organi[sz]ation/i.test(field.field_label));
+  const duration = column((field) => field.data_type === "monthrange");
+  if (!title || !company || !duration) return [];
+  const entry = (id: string, col: string, label: string): FormField => ({
+    selector: `[data-sa-entry="experience"][id="${id}"][data-zr-table="${tableId}"][data-zr-col="${col}"]`,
+    label,
+    type: "text",
+    required: false,
+  });
+  return [
+    entry("sr-exp-title", title.id, "Experience entry: job title (most recent role)"),
+    entry("sr-exp-company", company.id, "Experience entry: company"),
+    entry("sr-exp-from", duration.id, "Experience entry: start date (YYYY-MM-DD)"),
+    entry("sr-exp-to", duration.id, "Experience entry: end date (YYYY-MM-DD, or present)"),
+  ];
+}
+
+const ENTRY = /^\[data-sa-entry="experience"\]\[id="([^"]+)"\]\[data-zr-table="(\d+)"\]\[data-zr-col="(\d+)"\]$/;
+
 /** Zoho's form JSON → the FormField shape the runner resolves (selectors on the rendered form). */
 export function fromZoho(body: unknown): ZohoForm {
   const parsed = formSchema.parse(body);
@@ -68,11 +100,13 @@ export function fromZoho(body: unknown): ZohoForm {
   let captcha = false;
   for (const section of parsed.webforms[0].sections) {
     const items = (section.fields ?? []).map((item) => fieldSchema.safeParse(item)).flatMap((result) => (result.success ? [result.data] : []));
-    // The education and experience tables (a `tabular` field and the columns after it): rows are added by hand on the
-    // page. Never required on the 30 forms read; a required one stops the run rather than leaving it for Zoho to refuse.
-    if (items.some((field) => field.data_type === "tabular")) {
-      const required = items.find((field) => field.required);
-      if (required) throw new NoRetryError(`This Zoho Recruit form requires "${section.display_label ?? required.field_label}" entries, which the agent cannot fill yet. Apply on the company's site.`);
+    // The education and experience tables (a `tabular` field and the columns after it): rows are added with "Add". The
+    // table itself is never required (3 Dec, Radcube: no `required` on the table, only on its columns, which bind a row
+    // once added; until then the run stopped on them, 10 times). The experience table gets one row, the most recent
+    // role, from the resume (entry fields answered by history.ts, added by fillExperienceRow); any other table is left.
+    const table = items.find((field) => field.data_type === "tabular");
+    if (table) {
+      fields.push(...experienceEntries(section, table.id, items));
       continue;
     }
     for (const field of items) {
@@ -150,6 +184,12 @@ async function readFields(page: Page): Promise<FormField[]> {
   const shown: FormField[] = [];
   const missing: string[] = [];
   for (const field of form.fields) {
+    const entry = field.selector.match(ENTRY);
+    // An entry has no element until its row is added: it counts while its table's "Add" is on the page.
+    if (entry) {
+      if ((await addButton(page, entry[2]).count()) > 0) shown.push(field);
+      continue;
+    }
     if ((await page.locator(field.selector).count()) > 0) shown.push(field);
     else if (field.required) missing.push(field.label);
   }
@@ -191,8 +231,12 @@ const centre = (locator: ReturnType<Page["locator"]>) => locator.evaluate((eleme
  * misses falls back to a DOM click on the item, as on Workable.
  */
 async function fillPicklist(page: Page, value: ResolvedValue) {
-  const id = idOf(value.selector);
-  const dropdown = page.locator(`lyte-dropdown[id="${id}"]`).first();
+  const dropdown = page.locator(`lyte-dropdown[id="${idOf(value.selector)}"]`).first();
+  return chooseOption(page, dropdown, value.label, value.value, (texts) => pickIndex(texts, value.value));
+}
+
+/** One `lyte-dropdown` (a picklist, or a month or year of a work duration): the option `pick` chooses, read back. */
+async function chooseOption(page: Page, dropdown: ReturnType<Page["locator"]>, label: string, wanted: string, pick: (texts: string[]) => number) {
   const trigger = dropdown.locator('[role="combobox"]').first();
   const shown = async () => ((await dropdown.locator("lyte-drop-button").first().innerText().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -202,10 +246,10 @@ async function fillPicklist(page: Page, value: ResolvedValue) {
     const items = page.locator(controls ? `lyte-drop-body[id="${controls}"] lyte-drop-item` : "lyte-drop-box lyte-drop-item");
     await items.first().waitFor({ state: "attached", timeout: 5000 });
     const texts = (await items.allInnerTexts()).map((text) => text.replace(/\s+/g, " ").trim());
-    const index = pickIndex(texts, value.value);
+    const index = pick(texts);
     if (index < 0 || texts[index] === "-None-") {
       await page.keyboard.press("Escape").catch(() => undefined);
-      throw new Error(`No option "${value.value}" for "${value.label}" (the list shows: ${texts.filter((text) => text !== "-None-").slice(0, 6).join(" | ")})`);
+      throw new Error(`No option "${wanted}" for "${label}" (the list shows: ${texts.filter((text) => text !== "-None-").slice(0, 6).join(" | ")})`);
     }
     if (attempt < 2) await items.nth(index).click({ timeout: 5000 }).catch(() => undefined);
     else await items.nth(index).evaluate((element) => (element as HTMLElement).click()).catch(() => undefined);
@@ -214,6 +258,88 @@ async function fillPicklist(page: Page, value: ResolvedValue) {
     if (norm(await shown()) === norm(texts[index])) return texts[index];
   }
   throw new Error(`the box kept "${(await shown()).slice(0, 30)}" instead of the answer`);
+}
+
+const addButton = (page: Page, tableId: string) => page.locator(`button[id^="crc-tabular-add-btn-"][id$="_${tableId}"]`).first();
+
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
+/** "2026-05-01" (history.ts's dates) → its year and month. */
+function isoParts(value: string | undefined) {
+  const match = value?.trim().match(/^(\d{4})-(\d{2})/);
+  return match ? { year: match[1], month: Number(match[2]) } : null;
+}
+
+/**
+ * The experience table's one row (3 Dec, Radcube): "Add" opens row n, whose title and company are
+ * `input[name=<column>_<n>]`, whose work duration is four dropdowns (`lyte-dropdown#cxd-<column>_<n>_{from,to}_{month,year}`)
+ * and whose "I currently work here" is the row's checkbox. Added only when the resume gives the title, company, start and
+ * an end or "present"; the table is optional, so a row that cannot be completed is deleted again and the form goes
+ * without it (Zoho's answer to the Submit still decides the outcome).
+ */
+async function fillExperienceRow(page: Page, entries: ResolvedValue[]): Promise<FilledField[]> {
+  const part = (id: string) => entries.find((value) => value.selector.match(ENTRY)?.[1] === id);
+  const title = part("sr-exp-title");
+  const company = part("sr-exp-company");
+  const from = part("sr-exp-from");
+  const to = part("sr-exp-to");
+  const start = isoParts(from?.value);
+  const current = /^present$/i.test(to?.value.trim() ?? "");
+  const end = current ? null : isoParts(to?.value);
+  if (!title?.value.trim() || !company?.value.trim() || !from || !start || !to || (!current && !end)) return [];
+  const [, , tableId] = title.selector.match(ENTRY)!;
+  const column = (value: ResolvedValue) => value.selector.match(ENTRY)![3];
+  const section = page.locator(`[class*="crc-section-"][class*="_${tableId}"]`).first();
+  const rowsBefore = await section.locator(`input[name^="${column(title)}_"]`).count();
+  const add = addButton(page, tableId);
+  await centre(add);
+  await add.click({ timeout: 5000 });
+  const titleBox = section.locator(`input[name^="${column(title)}_"]`).nth(rowsBefore);
+  await titleBox.waitFor({ timeout: 5000 });
+  const n = (await titleBox.getAttribute("name"))?.split("_").pop() ?? "1";
+  try {
+    for (const value of [title, company]) {
+      await inField(value.label, async () => {
+        const box = section.locator(`input[name="${column(value)}_${n}"]`).first();
+        await centre(box);
+        await box.fill(value.value.trim());
+        await readBack(box, value.value.trim());
+      });
+    }
+    const duration = column(from);
+    const dropdown = (side: "from" | "to", unit: "month" | "year") => section.locator(`lyte-dropdown[id="cxd-${duration}_${n}_${side}_${unit}"]`).first();
+    // Months may show as "May", "Jan" or a number: matched on the first three letters, or the number.
+    const month = (value: number) => (texts: string[]) => texts.findIndex((text) => norm(text).slice(0, 3) === MONTHS[value - 1].slice(0, 3) || Number(norm(text)) === value);
+    const year = (value: string) => (texts: string[]) => texts.findIndex((text) => norm(text) === value);
+    const setDate = (side: "from" | "to", date: { year: string; month: number }, label: string) =>
+      inField(label, async () => {
+        await chooseOption(page, dropdown(side, "month"), label, MONTHS[date.month - 1], month(date.month));
+        await chooseOption(page, dropdown(side, "year"), label, date.year, year(date.year));
+      });
+    await setDate("from", start, from.label);
+    // A current role: the row's "I currently work here" box; a form without one gets this month as the end.
+    const now = new Date();
+    const currentBox = section.locator(`.crc-tabular-boolean input[type=checkbox][name$="_${n}"]`).first();
+    if (current && (await currentBox.count()) > 0) {
+      await inField(to.label, async () => {
+        const label = section.locator(`.crc-tabular-boolean lyte-checkbox[id$="_${n}_tab"] label`).first();
+        for (let attempt = 0; attempt < 2 && !(await currentBox.isChecked()); attempt += 1) {
+          await centre(label);
+          await label.click({ timeout: 5000 }).catch(() => currentBox.evaluate((element) => (element as HTMLInputElement).click()));
+          await page.waitForTimeout(200);
+        }
+        if (!(await currentBox.isChecked())) throw new Error("the box stayed unticked");
+      });
+    } else {
+      await setDate("to", end ?? { year: String(now.getFullYear()), month: now.getMonth() + 1 }, to.label);
+    }
+  } catch (error) {
+    // The optional row is taken out again rather than sent half filled.
+    await section.locator("button.tabular-delect-btn").nth(rowsBefore).click({ timeout: 5000 }).catch(() => undefined);
+    console.warn(`zoho: experience row left out (${error instanceof Error ? error.message.split("\n")[0].slice(0, 120) : "failed"})`);
+    return [];
+  }
+  return [title, company, from, to].map((value) => ({ key: value.key, label: value.label, value: value.value, source: value.source, selector: value.selector, basis: value.basis }));
 }
 
 const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -536,8 +662,9 @@ export const zohoAdapter: AtsAdapter = {
   async fill(page, values) {
     const filled: FilledField[] = [];
     await declineCookies(page);
+    const entries = values.filter((value) => ENTRY.test(value.selector));
     for (const value of values) {
-      if (value.type === "file") continue;
+      if (value.type === "file" || ENTRY.test(value.selector)) continue;
       const written = await inField(value.label, async () => {
         if (value.type === "select") return fillPicklist(page, value);
         if (value.type === "checkbox") return fillCheckbox(page, value);
@@ -546,6 +673,7 @@ export const zohoAdapter: AtsAdapter = {
       });
       filled.push({ key: value.key, label: value.label, value: written, source: value.source, selector: value.selector, basis: value.basis });
     }
+    if (entries.length > 0) filled.push(...(await fillExperienceRow(page, entries)));
     return filled;
   },
   watchSubmit(page: Page, onSubmit: () => void) {
