@@ -63,6 +63,8 @@ const rulesSchema = z.object({
   whatsapp_quiet_hours: z.tuple([hhmm, hhmm]).default(["21:00", "10:00"]),
   whatsapp_min_gap_minutes: z.number().int().min(0).default(180),
   whatsapp_ignored_before_backoff: z.number().int().min(1).default(3),
+  // Y6 (docs/whatsapp/TDD.md 4.14): the conversational agent's model calls per user a day; past it, rules only.
+  whatsapp_model_calls_per_user_per_day: z.number().int().min(0).default(60),
 });
 
 export type Rules = z.infer<typeof rulesSchema>;
@@ -105,7 +107,7 @@ export function readerRules(site: string): ReaderRules | null {
  * user's own setting may only lower it), every outbound a day, the quiet hours in the user's zone ([start, end), local), the
  * gap between two proactive messages, and the drops in a row without a reply before drops stop.
  */
-export type WhatsAppPace = { dropsPerDay: number; messagesPerDay: number; quietHours: [string, string]; minGapMinutes: number; ignoredBeforeBackoff: number };
+export type WhatsAppPace = { dropsPerDay: number; messagesPerDay: number; quietHours: [string, string]; minGapMinutes: number; ignoredBeforeBackoff: number; modelCallsPerDay: number };
 
 export function whatsappRules(): WhatsAppPace {
   const rules = loadRules();
@@ -115,6 +117,7 @@ export function whatsappRules(): WhatsAppPace {
     quietHours: rules.whatsapp_quiet_hours,
     minGapMinutes: rules.whatsapp_min_gap_minutes,
     ignoredBeforeBackoff: rules.whatsapp_ignored_before_backoff,
+    modelCallsPerDay: rules.whatsapp_model_calls_per_user_per_day,
   };
 }
 

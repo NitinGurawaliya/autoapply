@@ -15,7 +15,8 @@ export type FunnelStep = (typeof FUNNEL_STEPS)[number];
  * `whatsapp_apply`: an Apply tapped in the chat that started an application (detail: the application id);
  * `whatsapp_answer` (Y4): a paused application answered in the chat and resumed (jobId `ask:<application id>`, detail answers or code).
  */
-export const WHATSAPP_STEPS = ["whatsapp_digest", "whatsapp_apply", "whatsapp_answer", "whatsapp_drop"] as const;
+// whatsapp_agent (Y6): one message the model answered (detail: the action, or why it fell back or was refused; never the text).
+export const WHATSAPP_STEPS = ["whatsapp_digest", "whatsapp_apply", "whatsapp_answer", "whatsapp_drop", "whatsapp_agent"] as const;
 export type WhatsAppStep = (typeof WHATSAPP_STEPS)[number];
 // li, x, wa: the owner's posts (scripts/share-link.ts --s); app: shared from a job page in the app (U9); co: opened from a company page (Phase W6).
 export const SOURCES = ["li", "x", "wa", "copy", "app", "co"] as const;

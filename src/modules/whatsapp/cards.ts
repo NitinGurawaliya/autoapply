@@ -30,6 +30,8 @@ export type CardJob = {
   tier: "strong" | "good" | "stretch" | null;
   /** The feed's "Why it fits" line. */
   reason: string;
+  /** The job's track (FeedJob.track), for the agent's session filter (Y6); absent in older stubs. */
+  track?: string | null;
 };
 
 export type Card = { text: string; footer?: string; buttons: ReplyButton[] };

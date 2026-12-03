@@ -56,7 +56,7 @@ export function readConsentWord(message: Incoming): ConsentWord | null {
 }
 
 /** "30 Nov", in the user's zone. */
-const dayWords = (at: Date, timezone: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: isTimeZone(timezone) ? timezone : "Asia/Kolkata" }).format(at);
+export const dayWords = (at: Date, timezone: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: isTimeZone(timezone) ? timezone : "Asia/Kolkata" }).format(at);
 
 export function consentStep(input: {
   state: ConversationState | null;

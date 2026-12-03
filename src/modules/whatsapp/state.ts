@@ -77,9 +77,48 @@ export const conversationStateSchema = z.object({
       misses: z.number().int().min(0).optional(),
     })
     .optional(),
+  /**
+   * Y6 (TDD 4.14 Memory): the last HISTORY_TURNS messages of the conversation with the agent (the user's and the agent's),
+   * each cut to 500 characters with runs of 6 or more digits masked. Only messages the model saw are kept: an answer to a
+   * form question or a code (ask mode) never reaches the model and is never written here. Cleared after 24 hours of
+   * silence (`liveHistory`) and on unlink (the row goes).
+   */
+  history: z.array(z.object({ role: z.enum(["user", "agent"]), text: z.string().max(500), at: isoString })).optional(),
+  /** Y6: the deck narrowed for this session only ("only remote ones"); dropped when the deck ends or times out. */
+  filter: z.object({ remote: z.boolean().optional(), place: z.string().max(60).optional(), track: z.string().max(60).optional() }).optional(),
   updatedAt: isoString,
 });
 export type ConversationState = z.infer<typeof conversationStateSchema>;
+export type HistoryEntry = NonNullable<ConversationState["history"]>[number];
+export type DeckFilter = NonNullable<ConversationState["filter"]>;
+
+/** Y6: how many messages the agent remembers, how long each may be, and the silence after which it forgets. */
+export const HISTORY_TURNS = 6;
+export const HISTORY_CHARS = 500;
+export const HISTORY_TTL_MS = 24 * 3600_000;
+
+/** Runs of 6 or more digits (a phone number, a code, an account number) masked before anything is remembered. */
+export function maskDigits(text: string) {
+  // ASCII and Devanagari digits (U+0966 to U+096F).
+  return text.replace(/[0-9०-९]{6,}/g, (run) => "•".repeat(run.length));
+}
+
+/** The history still worth remembering: empty after 24 hours with nothing said. */
+export function liveHistory(state: ConversationState | null, now: Date): HistoryEntry[] {
+  const history = state?.history ?? [];
+  const last = history[history.length - 1];
+  if (!last || now.getTime() - Date.parse(last.at) > HISTORY_TTL_MS) return [];
+  return history;
+}
+
+/** The history with these messages added: cut, masked, the last HISTORY_TURNS kept. */
+export function remember(history: HistoryEntry[], entries: Array<{ role: HistoryEntry["role"]; text: string }>, now: Date): HistoryEntry[] {
+  const at = now.toISOString();
+  const added = entries
+    .map((entry) => ({ role: entry.role, text: maskDigits(entry.text.replace(/\s+/g, " ").trim()).slice(0, HISTORY_CHARS), at }))
+    .filter((entry) => entry.text.length > 0);
+  return [...history, ...added].slice(-HISTORY_TURNS);
+}
 
 /**
  * WhatsAppLink.plan (§4.3): the day's times, drawn once a day (Y3, Y5). `drops` are the day's random drop times in order;

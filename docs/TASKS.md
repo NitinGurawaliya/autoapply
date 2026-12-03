@@ -381,6 +381,6 @@ Design: [docs/whatsapp/TDD.md](whatsapp/TDD.md) (v1, 26 Nov; the seven decisions
 - [~] [Y3 — The morning digest and the deck](whatsapp/TASKS.md#y3)
 - [~] [Y4 — Questions and results on WhatsApp](whatsapp/TASKS.md#y4)
 - [~] [Y5 — Drops, pace and consent](whatsapp/TASKS.md#y5)
-- [ ] [Y6 — The conversational agent](whatsapp/TASKS.md#y6)
+- [x] [Y6 — The conversational agent](whatsapp/TASKS.md#y6)
 - [ ] [Y7 — The real number, end to end, switch-on](whatsapp/TASKS.md#y7)
 - [ ] [Y8 — A resume sent as a document (only on numbers)](whatsapp/TASKS.md#y8)

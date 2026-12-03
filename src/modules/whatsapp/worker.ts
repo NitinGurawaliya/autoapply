@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { callJson } from "@/lib/llm";
 import { dropFromFeed, forgetFeed } from "@/lib/feed-cache";
 import { jobPath } from "@/lib/job-slug";
 import { withPerson } from "@/lib/queue";
@@ -7,20 +8,24 @@ import { shareLinksEnabled } from "@/lib/share-gate";
 import { track } from "@/lib/funnel";
 import { submitAnswers } from "@/modules/answers";
 import { swipeRight } from "@/modules/apply/lifecycle";
-import { loadRules, whatsappRules } from "@/modules/governance";
+import { dailyUsage, loadRules, whatsappRules } from "@/modules/governance";
 import { dailyView, releaseMore } from "@/modules/jobs";
 import { trackOf } from "@/modules/jobs/gate";
 import { learnFromSwipes } from "@/modules/profile";
-import { pendingFrom } from "./cards";
+import type { AgentDeps } from "./agent";
+import type { ApplicationRow, FactsDeps } from "./agent-context";
+import { agentOutputSchema } from "./agent-prompt";
+import { CODE_KEY, pendingFrom } from "./cards";
 import { handleLinkedMessage } from "./chat";
 import type { AskDeps, AskInfo, ConversationDeps } from "./conversation";
 import { handleInbound } from "./inbound";
 import { runNudge } from "./nudge";
 import { deliver, type OutboxMessage } from "./outbox";
+import { localDay, zonedInstant } from "./schedule";
 import { appBase } from "./state";
 import { prismaStore } from "./store";
 import type { InboundMessage } from "./webhook";
-import { whatsappClient } from "./index";
+import { updateSettings, whatsappClient } from "./index";
 
 /**
  * Phase Y, Y3: the worker's side of the module, bound to Postgres, the apply lifecycle and the feed. Only the worker's
@@ -116,6 +121,70 @@ const conversation: ConversationDeps = {
   asks,
 };
 
+/** In flight against max_in_flight_per_user (modules/governance history.ts IN_FLIGHT). */
+const IN_FLIGHT = ["queued", "inspecting", "filling"];
+
+/** Y6 (TDD 4.14 Facts): what the agent may speak from, read fresh per message. First name only, no contact data. */
+const facts: FactsDeps = {
+  async firstName(userId) {
+    const user = await db.user.findUnique({ where: { id: userId }, select: { name: true } });
+    return user?.name?.trim().split(/\s+/)[0] ?? null;
+  },
+  async applications(userId, limit) {
+    const rows = await db.application.findMany({
+      where: { userId },
+      orderBy: { updatedAt: "desc" },
+      take: limit,
+      select: { id: true, jobId: true, status: true, error: true, updatedAt: true, pendingQuestions: true },
+    });
+    const jobs = await db.job.findMany({ where: { id: { in: rows.map((row) => row.jobId) } }, select: { id: true, title: true, company: { select: { name: true } } } });
+    const byId = new Map(jobs.map((job) => [job.id, job]));
+    return rows.map((row): ApplicationRow => ({
+      id: row.id,
+      company: byId.get(row.jobId)?.company.name ?? "the company",
+      title: byId.get(row.jobId)?.title ?? "this role",
+      status: row.status,
+      error: row.error,
+      waitingFor: row.status === "needs_input" ? (pendingFrom(row.pendingQuestions).some((q) => q.key === CODE_KEY) ? "code" : "answers") : null,
+      updatedAt: row.updatedAt,
+    }));
+  },
+  async counts(userId, now, timezone) {
+    const today = zonedInstant(localDay(now, timezone), "00:00", timezone);
+    const yesterday = new Date(today.getTime() - 24 * 3600_000);
+    const day = async (from: Date, to: Date) => {
+      const [started, sent] = await Promise.all([
+        db.application.count({ where: { userId, createdAt: { gte: from, lt: to }, status: { not: "blocked" } } }),
+        db.application.count({ where: { userId, status: "submitted", submittedAt: { gte: from, lt: to } } }),
+      ]);
+      return { started, sent };
+    };
+    const [todayCounts, yesterdayCounts, needYou] = await Promise.all([day(today, now), day(yesterday, today), db.application.count({ where: { userId, status: "needs_input" } })]);
+    return { today: todayCounts, yesterday: yesterdayCounts, needYou };
+  },
+  async limits(userId) {
+    const rules = loadRules();
+    const [usedToday, inFlight] = await Promise.all([dailyUsage(userId), db.application.count({ where: { userId, status: { in: IN_FLIGHT } } })]);
+    return { appliesLeftToday: Math.max(0, rules.max_applications_per_day - usedToday), inFlight, maxInFlight: rules.max_in_flight_per_user };
+  },
+};
+
+/** Y6: the conversational agent bound to Vertex (lib/llm.ts callJson; never cached: every reply is for this moment). */
+const agent: AgentDeps = {
+  model: (system, user, { timeoutMs }) => callJson(agentOutputSchema, system, user, { timeoutMs, tries: 1, reasoning: "low" }),
+  facts,
+  async allowModelCall(userId) {
+    const max = whatsappRules().modelCallsPerDay;
+    if (max <= 0) return false;
+    return (await rateLimit(`whatsapp-agent:${userId}`, max, 24 * 3600)).ok;
+  },
+  updateSettings: (userId, patch) => updateSettings(userId, patch),
+  get maxDropsPerDay() {
+    return whatsappRules().dropsPerDay;
+  },
+  warn: (what) => console.warn(`whatsapp agent: ${what}`),
+};
+
 /** Y4: one `whatsapp-send` job (outbox.ts): a question or a result for a linked user. */
 export function deliverNow(userId: string, message: OutboxMessage) {
   return deliver(userId, message, {
@@ -152,6 +221,7 @@ export function handleInboundMessage(message: InboundMessage) {
         store: prismaStore,
         client: whatsappClient,
         conversation,
+        agent,
         track: (note, userId) => track(note.step, { jobId: note.jobId, visitorId: null, userId, detail: note.detail }).then(() => undefined),
         warn: (what) => console.warn(`whatsapp chat: ${what}`),
       }),

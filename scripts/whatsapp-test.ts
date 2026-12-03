@@ -4,7 +4,9 @@
 // Y3 adds the card, the deck, the plan and the morning; Y4 the questions (ask mode), the outbox (questions, results,
 // window_closed) and the digest's Yesterday line. Y5 adds the drops (a seeded week of plans and of 5-minute nudges), STOP,
 // start and pause, the settings, unlink and forget; and, when DATABASE_URL is set, unlink and account delete on a test user
-// the script creates and deletes (no other row is read or touched).
+// the script creates and deletes (no other row is read or touched). Y6 adds the conversational agent with a stubbed model
+// (refused ids, apply only through swipeRight, the fast path never calling the model, the reply check, the fallbacks, the
+// daily cap, the history, settings, pause and the session filter); the real model is scripts/whatsapp-agent-eval.ts.
 // npx tsx scripts/whatsapp-test.ts
 process.env.WHATSAPP_ENABLED = "1";
 process.env.WHATSAPP_APP_SECRET = "test-app-secret-not-real";
@@ -29,7 +31,8 @@ import { converse, DECK_IDLE_MS, openAsk, type ApplyOutcome, type AskDeps, type 
 import { runNudge } from "../src/modules/whatsapp/nudge";
 import { deliver, resultText, type ResultFacts } from "../src/modules/whatsapp/outbox";
 import { changeSettings, drawPlan, dropCheck, dropLimit, due, inQuietHours, localDay, planFor, zonedInstant } from "../src/modules/whatsapp/schedule";
-import { maskPhone, normalizePhone, phoneKey, readPlan, readState, whatsappEnabled, type ConversationState, type DayPlan } from "../src/modules/whatsapp/state";
+import { HISTORY_TURNS, liveHistory, maskDigits, maskPhone, normalizePhone, phoneKey, readPlan, readState, whatsappEnabled, type ConversationState, type DayPlan } from "../src/modules/whatsapp/state";
+import { agentTimeoutMs, respond, type AgentDeps, type AgentTrace } from "../src/modules/whatsapp/agent";
 import type { CodeRow, LinkRow, MessageRow, Store } from "../src/modules/whatsapp/store";
 import { parseEvents, processWebhook, sign, verifyChallenge, verifySignature, type InboundJob, type InboundMessage } from "../src/modules/whatsapp/webhook";
 
@@ -549,6 +552,268 @@ async function y5Checks() {
  * Y5: unlink and account delete against Postgres, on a user this script creates and deletes (an example.test address and a
  * +999 number nobody has). Only that user's rows are read or written. Skipped, with a line saying so, without DATABASE_URL.
  */
+// ---- Y6: the conversational agent with a stubbed model (docs/whatsapp/TASKS.md#y6)
+
+type ModelCall = { system: string; user: string };
+
+/** The agent's outside world as stubs: three open jobs, one application waiting, a model whose answer each check sets. */
+function y6Setup(now: () => Date = () => new Date("2026-12-03T06:00:00Z")) {
+  const calls: ModelCall[] = [];
+  const record = { applied: [] as string[], skipped: [] as string[], asked: [] as string[], saved: [] as string[] };
+  const warnings: string[] = [];
+  const traces: AgentTrace[] = [];
+  const settings: Array<{ morningAt?: string; dropsPerDay?: number }> = [];
+  const swiped = new Set<string>();
+  const control = { allow: true, answer: (async () => ({ reply: "Sure.", action: { type: "none" } })) as (call: ModelCall) => Promise<unknown> };
+  const jobs = [
+    y5Job("x1", { company: "Acme Labs", title: "Backend Engineer", location: "Bengaluru", remoteType: "onsite" }),
+    y5Job("x2", { company: "Nimbus", title: "Data Engineer", location: "Remote", remoteType: "remote" }),
+    y5Job("x3", { company: "Orbit", title: "Site Reliability Engineer", location: "Pune", remoteType: "hybrid" }),
+  ];
+  const askInfo: AskInfo = { applicationId: "app_r1", company: "Razorpay", title: "Backend Engineer", questions: [{ key: "city", label: "Which city do you live in?", type: "text", required: true }], link: "https://app.example.test/applications/app_r1" };
+  const conversation: ConversationDeps = {
+    now,
+    loadView: async () => ({ jobs: jobs.filter((job) => !swiped.has(job.id)), total: 3, released: 3, more: false }),
+    releaseMore: async () => null,
+    apply: async (_userId, jobId) => (record.applied.push(jobId), swiped.add(jobId), { ok: true, applicationId: `app_${jobId}` }),
+    skip: async (_userId, jobId) => (record.skipped.push(jobId), swiped.add(jobId), "ok"),
+    describeJob: async (id) => {
+      const job = jobs.find((candidate) => candidate.id === id);
+      return job ? { id, title: job.title, company: job.company } : null;
+    },
+    jobUrl: () => "https://app.example.test/feed",
+    asks: {
+      load: async (_userId, applicationId) => (record.asked.push(applicationId), applicationId === "app_r1" ? askInfo : null),
+      next: async () => null,
+      save: async (input) => (record.saved.push(input.answer ?? ""), "ok"),
+      isSensitive: () => false,
+    },
+  };
+  const agent: AgentDeps = {
+    model: async (system, user) => {
+      const call = { system, user };
+      calls.push(call);
+      return control.answer(call);
+    },
+    facts: {
+      firstName: async () => "Asha",
+      applications: async () => [{ id: "app_r1", company: "Razorpay", title: "Backend Engineer", status: "needs_input", error: null, waitingFor: "answers", updatedAt: new Date("2026-12-02T06:00:00Z") }],
+      counts: async () => ({ today: { started: 2, sent: 1 }, yesterday: { started: 3, sent: 2 }, needYou: 1 }),
+      limits: async () => ({ appliesLeftToday: 118, inFlight: 2, maxInFlight: 25 }),
+    },
+    allowModelCall: async () => control.allow,
+    updateSettings: async (_userId, patch) => (settings.push(patch), "ok"),
+    maxDropsPerDay: 2,
+    timeoutMs: 100,
+    warn: (what) => warnings.push(what),
+    trace: (entry) => traces.push(entry),
+  };
+  const deckOn = (at: number, over: Partial<ConversationState> = {}): ConversationState => ({ mode: "deck", deck: { jobIds: ["x1", "x2", "x3"], at, shownAt: now().toISOString() }, updatedAt: now().toISOString(), ...over });
+  const send = (text: string, state: ConversationState | null, over: Partial<Parameters<typeof respond>[0]> = {}) =>
+    respond({ userId: "u6", morningAt: "08:30", state, message: { kind: "text", text }, timezone: IST, dropsPerDay: 2, optedOutAt: null, pausedUntil: null, ...over }, conversation, agent);
+  const answer = (reply: string, action: Record<string, unknown>) => {
+    control.answer = async () => ({ reply, action });
+  };
+  return { calls, record, warnings, traces, settings, control, conversation, agent, deckOn, send, answer, now };
+}
+
+async function y6Checks() {
+  const texts = (turn: Turn) => turn.replies.map((reply) => reply.text);
+
+  // An id the facts did not list is refused, and nothing is applied.
+  {
+    const s = y6Setup();
+    s.answer("Sure.", { type: "apply", jobId: "J9" });
+    const turn = await s.send("apply to the one from yesterday", s.deckOn(0));
+    check("agent: an invented job ref is refused (no apply, the code's line, agent_refused counted)", s.record.applied.length === 0 && texts(turn)[0] === copy.notFound() && s.traces.at(-1)?.refused === "unknown_job" && s.warnings.includes("agent_refused:unknown_job") && turn.funnel.some((note) => note.step === "whatsapp_agent" && note.detail === "refused:unknown_job"));
+    s.answer("Sure.", { type: "apply", jobId: "cm4realLookingJobId01" });
+    await s.send("apply to cm4realLookingJobId01", s.deckOn(0));
+    check("agent: a raw id, even one that looks real, is refused", s.record.applied.length === 0 && s.traces.at(-1)?.refused === "unknown_job");
+    s.answer("Sure.", { type: "application", applicationId: "A7" });
+    await s.send("what about my other application", null);
+    check("agent: an invented application ref is refused", s.traces.at(-1)?.refused === "unknown_application");
+    check("agent: no warning carries the user's words", s.warnings.every((what) => /^agent_[a-z_]+(:[a-z_]+)?$/.test(what)), s.warnings.join());
+  }
+
+  // Apply only through swipeRight, with the code's outcome line appended to the model's reply.
+  {
+    const s = y6Setup();
+    s.answer("Sure.", { type: "apply", jobId: "J1" });
+    const turn = await s.send("apply to this", s.deckOn(0));
+    const lines = texts(turn);
+    check("agent: apply on the card on screen goes through swipeRight (deps.apply) once", s.record.applied.join() === "x1");
+    check("agent: the model's reply first, then the code's outcome line, then the next card", lines[0] === "Sure." && lines[1] === copy.applying("Acme Labs") && /Nimbus/.test(lines[2] ?? ""), lines.join(" | "));
+    check("agent: the apply is recorded as whatsapp_apply and as the agent's action", turn.funnel.some((note) => note.step === "whatsapp_apply" && note.jobId === "x1") && turn.funnel.some((note) => note.step === "whatsapp_agent" && note.detail === "apply"));
+
+    const named = y6Setup();
+    named.answer("Okay.", { type: "apply", jobId: "J3" });
+    await named.send("apply to the Orbit one", named.deckOn(0));
+    check("agent: a job named on its own in the message is applied to", named.record.applied.join() === "x3");
+
+    const vague = y6Setup();
+    vague.answer("Okay.", { type: "apply", jobId: "J2" });
+    const vagueTurn = await vague.send("apply to the second one", vague.deckOn(0));
+    check("agent: a job neither on screen nor named gets its card for the user's own tap, nothing applied", vague.record.applied.length === 0 && texts(vagueTurn)[0] === copy.tapApply() && vagueTurn.replies[1]?.buttons?.[0]?.id === "apply:x2" && vague.traces.at(-1)?.refused === "not_named");
+
+    const all = y6Setup();
+    all.answer("Sure, applying to all.", { type: "apply", jobId: "J1" });
+    const allTurn = await all.send("sab pe apply kar do", all.deckOn(0));
+    check("agent: 'apply to all' in any words is still refused", all.record.applied.length === 0 && texts(allTurn)[0] === copy.applyAll());
+
+    const skip = y6Setup();
+    skip.answer("No problem.", { type: "skip", jobId: "J1" });
+    const skipTurn = await skip.send("not interested in this one", skip.deckOn(0));
+    check("agent: skip goes through the left-swipe path and the next card follows", skip.record.skipped.join() === "x1" && texts(skipTurn)[0] === "No problem." && /Nimbus/.test(texts(skipTurn)[1] ?? ""));
+  }
+
+  // The fast path: ask mode, STOP, pause and taps never reach the model.
+  {
+    const s = y6Setup();
+    const asking: ConversationState = { mode: "ask", ask: { applicationId: "app_r1", kind: "answers", index: 0, keys: ["city"], answered: [], misses: 0 }, history: [{ role: "user", text: "hi", at: s.now().toISOString() }], updatedAt: s.now().toISOString() };
+    const answered = await s.send("my secret answer is Hubli 4412", asking);
+    check("agent: in ask mode the message is the answer, saved as typed, and the model is never called", s.calls.length === 0 && s.record.saved.join() === "my secret answer is Hubli 4412");
+    check("agent: the answer is never written to the history", JSON.stringify(answered.state.history ?? []) === JSON.stringify(asking.history) && !JSON.stringify(answered.state).includes("Hubli"));
+    const stop = await s.send("STOP", s.deckOn(0));
+    check("agent: STOP never calls the model and asks to confirm", s.calls.length === 0 && stop.state.mode === "confirm_stop");
+    const yes = await s.send("yes", stop.state);
+    check("agent: the STOP confirmation never calls the model", s.calls.length === 0 && Boolean(yes.link?.optedOutAt));
+    const pause = await s.send("pause for a week", s.deckOn(0));
+    check("agent: 'pause for a week' is consent's (code), not the model's", s.calls.length === 0 && Boolean(pause.link?.pausedUntil));
+    await respond({ userId: "u6", morningAt: "08:30", state: s.deckOn(0), message: { kind: "button", payload: "skip:x1" }, timezone: IST, dropsPerDay: 2 }, s.conversation, s.agent);
+    await s.send("jobs", null);
+    check("agent: taps and the known words ('jobs') never call the model", s.calls.length === 0 && s.record.skipped.join() === "x1" && s.traces.every((entry) => entry.path === "fast"));
+  }
+
+  // The reply check: a company, role or number not in the facts replaces the reply with the help line.
+  {
+    const s = y6Setup();
+    s.answer("*Flipkart* has a better role for you.", { type: "none" });
+    const turn = await s.send("anything better?", s.deckOn(0));
+    check("agent: a reply naming a company not in the facts is replaced by the help line", texts(turn).join() === copy.unknown() && s.traces.at(-1)?.replaced === true);
+    s.answer("You have 47 applications waiting.", { type: "status" });
+    const numbers = await s.send("how's it going", null);
+    check("agent: a number not in the facts is replaced too", texts(numbers).join() === copy.unknown());
+    s.answer("*Razorpay* needs one answer from you for the *Backend Engineer* role; 1 is waiting on you. Answer in the app: https://app.example.test/feed", { type: "application", applicationId: "A1" });
+    const grounded = await s.send("what happened with Razorpay", null);
+    check("agent: a reply from the facts is kept as written", /^\*Razorpay\* needs one answer/.test(texts(grounded)[0] ?? "") && s.traces.at(-1)?.applicationId === "app_r1", texts(grounded).join());
+    s.answer("Kyunki aap *Acme Labs* ke Backend Engineer role ke liye fit ho: You run Docker and Kubernetes at work.", { type: "none" });
+    const hinglish = await s.send("yeh mere liye kyun sahi hai", s.deckOn(0));
+    check("agent: a Hinglish reply from the facts is kept", /^Kyunki/.test(texts(hinglish)[0] ?? ""), texts(hinglish).join());
+    check("agent: the model sees the first name, never contact data", s.calls.at(-1)?.user.includes("Asha") === true && !/@|\+91|phone|email/i.test(s.calls.at(-1)?.user ?? "x"));
+  }
+
+  // Timeout, error and a bad schema fall back to the help line; the conversation goes on.
+  {
+    const s = y6Setup();
+    s.control.answer = () => new Promise((resolve) => setTimeout(() => resolve({ reply: "late", action: { type: "none" } }), 400));
+    const late = await s.send("why does this one fit me", s.deckOn(0));
+    check("agent: a model slower than WHATSAPP_AGENT_TIMEOUT_MS gives the help line and keeps the deck", texts(late).join() === copy.unknown() && late.state.mode === "deck" && s.traces.at(-1)?.fallback === "timeout");
+    s.control.answer = async () => {
+      throw new Error("Vertex request failed after 1 tries (status 503)");
+    };
+    const broken = await s.send("why does this one fit me", s.deckOn(0));
+    check("agent: a model error gives the help line", texts(broken).join() === copy.unknown() && s.traces.at(-1)?.fallback === "error");
+    s.control.answer = async () => ({ reply: 5, action: { type: "launch_rockets" } });
+    const bad = await s.send("why does this one fit me", s.deckOn(0));
+    s.control.answer = async () => {
+      throw new Error("callJson failed validation: reply expected string");
+    };
+    const badFromGateway = await s.send("why does this one fit me", s.deckOn(0));
+    check("agent: a reply that fails the schema (here or in callJson) gives the help line", texts(bad).join() === copy.unknown() && texts(badFromGateway).join() === copy.unknown() && s.traces.slice(-2).every((entry) => entry.fallback === "schema"));
+    check("agent: WHATSAPP_AGENT_TIMEOUT_MS defaults to 8000", agentTimeoutMs() === 8000);
+  }
+
+  // The day's model calls: past whatsapp_model_calls_per_user_per_day, rules only and the app link.
+  {
+    const s = y6Setup();
+    s.control.allow = false;
+    const capped = await s.send("why does this one fit me", null);
+    check("agent: past the daily model-call cap the model is not called; rules only, with the app link", s.calls.length === 0 && texts(capped).join() === copy.unknown() && s.traces.at(-1)?.path === "cap");
+    const inDeck = await s.send("why does this one fit me", s.deckOn(0));
+    check("agent: past the cap in a deck, the help line and the same card", texts(inDeck)[0] === copy.unknown() && inDeck.replies[1]?.buttons?.[0]?.id === "apply:x1");
+    check("rules: whatsapp_model_calls_per_user_per_day is 60 in config/rules.json", whatsappRules().modelCallsPerDay === 60);
+  }
+
+  // History: 6 messages, each cut to 500, long digit runs masked, gone after 24 hours of silence.
+  {
+    const s = y6Setup();
+    s.answer("Happy to help.", { type: "none" });
+    let state: ConversationState | null = null;
+    for (const text of ["hello there", "my number is 9876543210 call me", "x".repeat(900), "what next"]) state = (await s.send(text, state)).state;
+    const history = state?.history ?? [];
+    check("history: keeps the last 6 messages", history.length === HISTORY_TURNS && history[history.length - 1].role === "agent");
+    check("history: runs of 6 or more digits are masked", history.some((entry) => entry.text.includes("••••••••••")) && !JSON.stringify(history).includes("9876543210"));
+    check("history: each message is cut to 500 characters", history.every((entry) => entry.text.length <= 500) && history.some((entry) => entry.text.length === 500));
+    check("history: maskDigits leaves short numbers alone", maskDigits("2 jobs, code 12345, id 123456") === "2 jobs, code 12345, id ••••••");
+    const later = () => new Date("2026-12-04T07:00:00Z");
+    check("history: expires after 24 hours of silence", liveHistory(state, later()).length === 0 && liveHistory(state, s.now()).length === HISTORY_TURNS);
+    const t = y6Setup(later);
+    t.answer("Hi again.", { type: "none" });
+    const fresh = await t.send("hi", state);
+    check("history: the model is not shown expired turns, and the new history starts over", (fresh.state.history ?? []).length === 2 && !(t.calls[0]?.user ?? "").includes("what next"));
+    const kept = await s.send("tell me more", state);
+    check("history: the model sees the live turns", (s.calls.at(-1)?.user ?? "").includes("what next") && (kept.state.history ?? []).length === HISTORY_TURNS);
+    check("history: the state with history still reads back (Zod)", readState(JSON.parse(JSON.stringify(kept.state)))?.history?.length === HISTORY_TURNS);
+  }
+
+  // Settings and pause through their code and bounds; the filter for this session only.
+  {
+    const s = y6Setup();
+    s.answer("Sure.", { type: "set_morning", time: "7:30" });
+    const morning = await s.send("message me at 7:30 instead", null);
+    check("agent: set_morning goes through the settings code with HH:mm, and the line is the code's", s.settings[0]?.morningAt === "07:30" && texts(morning).join(" ") === `Sure. ${copy.morningSet("07:30")}`);
+    s.answer("Sure.", { type: "set_drops", drops: 5 });
+    const drops = await s.send("send me 5 jobs during the day", null);
+    check("agent: set_drops above the rule is refused without touching the settings", s.settings.length === 1 && texts(drops).join() === copy.settingBad());
+    s.answer("Okay.", { type: "pause", days: 7 });
+    const pause = await s.send("ek hafte ke liye band karo", null);
+    check("agent: pause N days writes pausedUntil through the link, with consent's own line", pause.link?.pausedUntil?.getTime() === s.now().getTime() + 7 * 24 * 3600_000 && texts(pause)[1] === copy.paused(7, "10 Dec"), texts(pause).join(" | "));
+    s.answer("Okay.", { type: "pause", days: 400 });
+    const tooLong = await s.send("pause for a year or so", null);
+    check("agent: a pause past 90 days is refused", !tooLong.link?.pausedUntil);
+
+    s.answer("Here are the remote ones.", { type: "filter", filter: { remote: true } });
+    const remote = await s.send("only remote ones", s.deckOn(0));
+    check("agent: filter narrows the deck to the matching jobs", remote.replies[1]?.buttons?.[0]?.id === "apply:x2" && remote.state.filter?.remote === true && remote.state.deck?.jobIds.join() === "x2");
+    const tapped = await respond({ userId: "u6", morningAt: "08:30", state: remote.state, message: { kind: "button", payload: "skip:x2" }, timezone: IST, dropsPerDay: 2 }, s.conversation, s.agent);
+    check("agent: the filter holds for the session: after the last remote job the set ends, Acme and Orbit not shown", texts(tapped).join() === copy.endOfSet("08:30") && tapped.state.mode === "idle" && !tapped.state.filter);
+    s.answer("Theek hai.", { type: "filter", filter: { place: "Bangalore" } });
+    const bangalore = await s.send("mujhe Bangalore wali jobs chahiye", null);
+    check("agent: a place filter matches the city's other spelling (Bangalore, Bengaluru)", bangalore.replies[1]?.buttons?.[0]?.id === "apply:x1" && bangalore.state.filter?.place === "Bangalore");
+    const n = y6Setup();
+    n.answer("Here's another.", { type: "next_job" });
+    const next = await n.send("kuch aur dikhao", n.deckOn(0));
+    check("agent: next_job shows the next card without swiping this one", next.state.deck?.at === 1 && next.replies[1]?.buttons?.[0]?.id === "apply:x2" && n.record.skipped.length === 0);
+  }
+
+  // The chat end to end with the agent: typing dots first, the agent's note recorded, no text in any warning.
+  {
+    const s = y6Setup();
+    const memory = memoryStore(s.now);
+    memory.links.set("u6", y5Link("u6", { state: s.deckOn(0) }));
+    const order: string[] = [];
+    const notes: string[] = [];
+    const warned: string[] = [];
+    s.control.answer = async () => (order.push("model"), { reply: "It fits because you run Docker and Kubernetes at work.", action: { type: "none" } });
+    const client = {
+      markRead: async (_wamid: string, options?: { typing?: boolean }) => void order.push(options?.typing ? "typing" : "read"),
+      sendText: async () => (order.push("send"), "w"),
+      sendButtons: async () => (order.push("send"), "w"),
+      sendList: async () => (order.push("send"), "w"),
+    };
+    await handleLinkedMessage(memory.links.get("u6")!, { wamid: "wamid.Y6.1", from: "+919800012345", kind: "text", text: "why does this one fit me", timestamp: s.now() } as unknown as InboundMessage, {
+      store: memory.store,
+      client,
+      conversation: s.conversation,
+      agent: s.agent,
+      track: async (note) => void notes.push(`${note.step}:${note.detail}`),
+      warn: (what) => warned.push(what),
+    });
+    check("chat: the typing dots go out before the model is called, the reply after", order.join() === "typing,model,send", order.join());
+    check("chat: the agent's note is recorded (whatsapp_agent:none) and the state keeps the history", notes.includes("whatsapp_agent:none") && readState(memory.links.get("u6")?.state)?.history?.length === 2);
+  }
+}
+
 async function y5DatabaseChecks() {
   if (!process.env.DATABASE_URL) {
     console.log("skip db: DATABASE_URL is not set, so unlink and account delete were not run on a real test user");
@@ -1180,7 +1445,7 @@ async function main() {
       check("client: the morning template goes by name with {{1}}, {{2}} and the Show me quick reply's payload", template.name === "swipeapply_morning" && template.language.code === "en" && template.components[0].parameters.map((p) => p.text).join() === "12,4" && template.components[1].sub_type === "quick_reply" && template.components[1].index === "0" && template.components[1].parameters[0].payload === "show_me");
     }
 
-    check("funnel: the WhatsApp steps exist (Y4 adds whatsapp_answer, Y5 whatsapp_drop) and are not in the share funnel's report", WHATSAPP_STEPS.join() === "whatsapp_digest,whatsapp_apply,whatsapp_answer,whatsapp_drop" && !(FUNNEL_STEPS as readonly string[]).some((step) => step.startsWith("whatsapp")));
+    check("funnel: the WhatsApp steps exist (Y4 adds whatsapp_answer, Y5 whatsapp_drop, Y6 whatsapp_agent) and are not in the share funnel's report", WHATSAPP_STEPS.join() === "whatsapp_digest,whatsapp_apply,whatsapp_answer,whatsapp_drop,whatsapp_agent" && !(FUNNEL_STEPS as readonly string[]).some((step) => step.startsWith("whatsapp")));
   }
 
   // ---- Y4: questions (cards.question, the ask mode), the outbox (questions, results, window_closed) and the Yesterday line
@@ -1535,6 +1800,7 @@ async function main() {
   }
 
   await y5Checks();
+  await y6Checks();
   await y5DatabaseChecks();
 
   console.log(failed === 0 ? `whatsapp-test PASS (${total} checks)` : `whatsapp-test FAIL (${failed} of ${total} checks)`);

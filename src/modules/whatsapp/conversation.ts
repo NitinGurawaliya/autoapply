@@ -74,7 +74,7 @@ export type ConversationDeps = {
 
 export type Reply = { text: string; buttons?: ReplyButton[]; footer?: string; list?: { label: string; rows: ListRow[] }; applicationId?: string };
 /** Recorded by the caller (lib/funnel.ts): an Apply that started an application; an ask answered in the chat (jobId `ask:<applicationId>`). */
-export type FunnelNote = { step: "whatsapp_apply" | "whatsapp_answer"; jobId: string; detail: string };
+export type FunnelNote = { step: "whatsapp_apply" | "whatsapp_answer" | "whatsapp_agent"; jobId: string; detail: string };
 export type Turn = { replies: Reply[]; state: ConversationState; funnel: FunnelNote[]; link?: ConsentPatch };
 export type Incoming = { kind: string; text?: string; payload?: string };
 
@@ -128,6 +128,8 @@ export function openAsk(info: AskInfo, prior: ConversationState | null, now: Dat
     state: {
       mode: "ask",
       ...(parked ? { deck: parked } : {}),
+      // Y6: the agent's memory stays beside the question (the answer itself is never written to it).
+      ...(prior?.history ? { history: prior.history } : {}),
       ask: { applicationId: info.applicationId, kind: message.kind === "code" ? "code" : "answers", index: 0, keys: info.questions.map((q) => q.key), answered: [], misses: 0 },
       updatedAt: now.toISOString(),
     },

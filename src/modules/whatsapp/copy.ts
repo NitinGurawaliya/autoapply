@@ -102,6 +102,23 @@ export const copy = {
 
   /** The drop template's {{3}} when the job has neither a tier nor a why line (a variable is never empty). */
   dropFitFallback: () => "It fits your profile.",
+
+  // Y6: the conversational agent (TDD 4.14). The model writes the reply; these are the code's own lines: the outcome of an
+  // action (appended to the reply, never written by the model), and what is said when the model's proposal is refused.
+  /** The model proposed a job or an application the facts do not have. */
+  notFound: () => `I couldn't match that to today's jobs or your applications. Everything is in the app: ${appBase()}/feed`,
+  /** Apply for a job that is neither on screen nor named on its own: its card, for the user's own tap. */
+  tapApply: () => "Here it is. Tap *Apply* to send it.",
+  /** "Next" with only this card left open. */
+  lastOne: () => "This is the last one open in today's set.",
+  /** A filter that leaves no job of today's set. */
+  noneMatch: () => "None of today's jobs match that. Write *jobs* for all of them.",
+  morningSet: (time: string) => `Done: the morning message comes at ${time} from tomorrow.`,
+  dropsSet: (drops: number) => (drops === 0 ? "Done: no job drops during the day, only the morning message." : `Done: at most ${drops} job ${drops === 1 ? "drop" : "drops"} a day.`),
+  /** A setting out of its bounds (a time that is not HH:mm, more drops than the rule allows). */
+  settingBad: () => `I can't set that. The settings are in the app: ${appBase()}/account`,
+  /** Resume while nothing is paused. */
+  notPaused: (morningAt: string) => `Nothing is paused. The next morning message is at ${morningAt}.`,
 };
 
 /**
