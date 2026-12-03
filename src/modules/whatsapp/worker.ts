@@ -244,11 +244,12 @@ export function nudgeNow() {
       const newest = await db.job.aggregate({ _max: { firstSeenAt: true } });
       return newest._max.firstSeenAt;
     },
-    // Y9 (TDD 4.15): the user's own ranked list (the app's ranking, uncut), its strong and good fits first seen after `since`,
-    // still unswiped by the Swipe table (another process's swipe may not have reached this process's cached list).
+    // Y9 (TDD 4.15): the user's own ranked list (the app's ranking, uncut, best first), its jobs first seen after `since`, still
+    // unswiped by the Swipe table (another process's swipe may not have reached this process's cached list). Every tier the
+    // feed shows: on 3 Dec the owner's test account had only stretch fits, and strong-and-good-only sent it nothing.
     async loadFresh(userId, since) {
       const { jobs } = await rankedFeed(userId);
-      const fits = jobs.filter((job) => job.isNew && (job.tier === "strong" || job.tier === "good"));
+      const fits = jobs.filter((job) => job.isNew);
       if (fits.length === 0) return [];
       const ids = fits.map((job) => job.id);
       const [recent, swiped] = await Promise.all([
