@@ -1,3 +1,4 @@
+import { WHATSAPP_NUDGE_QUEUE } from "@/lib/queue";
 import type { PgBoss } from "pg-boss";
 
 // Every 3 hours, keeping jobs posted in the last 60 days: an open job stays in the feed while it is listed (T79).
@@ -11,6 +12,8 @@ export const DEFAULT_BOARD_DAY_CRON = "30 23 * * *";
 export const DEFAULT_INGEST_TICK_CRON = "*/5 * * * *";
 // Each connected user's signed-in sites (Naukri), every 8 hours; the per-day budget in config/rules.json still decides.
 export const DEFAULT_SOURCE_INGEST_CRON = "0 */8 * * *";
+// Phase Y, Y3: the WhatsApp nudge (the morning digest), every 5 minutes; off unless WHATSAPP_ENABLED=1 (the same switch on every worker).
+export const DEFAULT_WHATSAPP_NUDGE_CRON = "*/5 * * * *";
 
 type Env = Record<string, string | undefined>;
 
@@ -39,6 +42,7 @@ export function schedulePlan(env: Env = process.env) {
     discover: cronOf(env.DISCOVER_CRON, DEFAULT_DISCOVER_CRON),
     boardDay: cronOf(env.BOARD_DAY_CRON, DEFAULT_BOARD_DAY_CRON),
     source: cronOf(env.SOURCE_INGEST_CRON, DEFAULT_SOURCE_INGEST_CRON),
+    whatsapp: env.WHATSAPP_ENABLED === "1" ? DEFAULT_WHATSAPP_NUDGE_CRON : null,
     days: Number(env.INGEST_DAYS) || DEFAULT_INGEST_DAYS,
   };
 }
@@ -61,6 +65,7 @@ export async function registerSchedules(boss: PgBoss) {
   await set("discover", plan.discover, {}, { expireInSeconds: 3600, retryLimit: 0 });
   await set("board-day", plan.boardDay, {}, { expireInSeconds: 900, retryLimit: 1 });
   await set("source-ingest-tick", plan.source, {}, { expireInSeconds: 600, retryLimit: 0 });
+  await set(WHATSAPP_NUDGE_QUEUE, plan.whatsapp, {}, { expireInSeconds: 240, retryLimit: 0 });
   const off = "off (GitHub Actions)";
   return { mode: plan.mode, cron: plan.tick ?? plan.ingest ?? off, timezone: "UTC", days: plan.days, discoverCron: plan.discover ?? off, boardDayCron: plan.boardDay ?? off, sourceCron: plan.source ?? off };
 }

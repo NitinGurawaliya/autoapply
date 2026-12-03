@@ -9,6 +9,13 @@ import { db } from "@/lib/db";
 
 export const FUNNEL_STEPS = ["view", "apply_tap", "signed_in", "resume_read", "profile_saved", "queued", "blocked", "landed", "submitted"] as const;
 export type FunnelStep = (typeof FUNNEL_STEPS)[number];
+/**
+ * Phase Y, Y3 (docs/whatsapp/TDD.md 4.11): what WhatsApp did, in the same table. The share report counts only FUNNEL_STEPS, so
+ * these are not in it. `whatsapp_digest`: the morning message sent (jobId `day:<local date>`, detail free or template);
+ * `whatsapp_apply`: an Apply tapped in the chat that started an application (detail: the application id).
+ */
+export const WHATSAPP_STEPS = ["whatsapp_digest", "whatsapp_apply"] as const;
+export type WhatsAppStep = (typeof WHATSAPP_STEPS)[number];
 // li, x, wa: the owner's posts (scripts/share-link.ts --s); app: shared from a job page in the app (U9); co: opened from a company page (Phase W6).
 export const SOURCES = ["li", "x", "wa", "copy", "app", "co"] as const;
 
@@ -20,7 +27,7 @@ export function funnelSource(value: unknown): string | null {
 export type FunnelContext = { jobId: string; visitorId: string | null; userId?: string | null; source?: string | null; detail?: string | null };
 
 /** Records a step; true when written or already there, false when it could not be (logged, never thrown). */
-export async function track(step: FunnelStep, context: FunnelContext): Promise<boolean> {
+export async function track(step: FunnelStep | WhatsAppStep, context: FunnelContext): Promise<boolean> {
   try {
     // Without the cookie (an API call from elsewhere), a signed-in user still counts once, under their own key.
     const visitorId = context.visitorId ?? (context.userId ? `u_${context.userId}` : null);

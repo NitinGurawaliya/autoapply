@@ -75,12 +75,17 @@ export function createClient({ store, fetchImpl = fetch, now = () => new Date() 
   return {
     sendText: (target: SendTarget, text: string) => send(target, "text", { type: "text", text: { body: text, preview_url: false } }),
 
-    /** Up to 3 reply buttons. */
-    sendButtons: (target: SendTarget, text: string, buttons: ReplyButton[]) => {
+    /** Up to 3 reply buttons, and an optional footer line (the card's "2 of 4"). */
+    sendButtons: (target: SendTarget, text: string, buttons: ReplyButton[], footer?: string) => {
       if (buttons.length < 1 || buttons.length > 3) throw new Error("sendButtons takes 1 to 3 buttons");
       return send(target, "button", {
         type: "interactive",
-        interactive: { type: "button", body: { text }, action: { buttons: buttons.map((button) => ({ type: "reply", reply: { id: button.id, title: clip(button.title, 20) } })) } },
+        interactive: {
+          type: "button",
+          body: { text },
+          ...(footer ? { footer: { text: clip(footer, 60) } } : {}),
+          action: { buttons: buttons.map((button) => ({ type: "reply", reply: { id: button.id, title: clip(button.title, 20) } })) },
+        },
       });
     },
 

@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import type { ConversationState, DayPlan } from "./state";
 
 /**
  * Phase Y, Y2: the one place the WhatsApp module touches the database. The rest of the module takes a `Store`, so the
@@ -27,6 +28,10 @@ export type LinkRow = {
   morningAt: string;
   dropsPerDay: number;
   lastInboundAt: Date | null;
+  lastOutboundAt: Date | null;
+  /** The two Json columns as stored; the module reads them through readState and readPlan (Zod), never raw. */
+  state: unknown;
+  plan: unknown;
 };
 
 export interface Store {
@@ -52,9 +57,16 @@ export interface Store {
   deleteLink(userId: string): Promise<void>;
   touchInbound(userId: string, now: Date): Promise<void>;
   touchOutbound(userId: string, now: Date): Promise<void>;
+
+  /** Y3: every link that has not stopped (the nudge reads each one's plan; a paused one is skipped by the caller). */
+  listActiveLinks(): Promise<LinkRow[]>;
+  saveState(userId: string, state: ConversationState): Promise<void>;
+  /** null clears it: the next nudge draws today's again. */
+  savePlan(userId: string, plan: DayPlan | null): Promise<void>;
+  updateSettings(userId: string, patch: { morningAt?: string; timezone?: string }): Promise<void>;
 }
 
-const linkSelect = { userId: true, phone: true, linkedAt: true, optedOutAt: true, pausedUntil: true, timezone: true, morningAt: true, dropsPerDay: true, lastInboundAt: true } as const;
+const linkSelect = { userId: true, phone: true, linkedAt: true, optedOutAt: true, pausedUntil: true, timezone: true, morningAt: true, dropsPerDay: true, lastInboundAt: true, lastOutboundAt: true, state: true, plan: true } as const;
 
 export const prismaStore: Store = {
   async insertMessage(row) {
@@ -112,5 +124,18 @@ export const prismaStore: Store = {
   },
   async touchOutbound(userId, now) {
     await db.whatsAppLink.updateMany({ where: { userId }, data: { lastOutboundAt: now } });
+  },
+
+  async listActiveLinks() {
+    return db.whatsAppLink.findMany({ where: { optedOutAt: null }, select: linkSelect });
+  },
+  async saveState(userId, state) {
+    await db.whatsAppLink.updateMany({ where: { userId }, data: { state } });
+  },
+  async savePlan(userId, plan) {
+    await db.whatsAppLink.updateMany({ where: { userId }, data: { plan: plan ?? Prisma.DbNull } });
+  },
+  async updateSettings(userId, patch) {
+    await db.whatsAppLink.updateMany({ where: { userId }, data: { ...(patch.morningAt ? { morningAt: patch.morningAt } : {}), ...(patch.timezone ? { timezone: patch.timezone } : {}) } });
   },
 };

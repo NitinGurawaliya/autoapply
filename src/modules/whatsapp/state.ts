@@ -56,7 +56,7 @@ export function appBase() {
 
 const isoString = z.string().refine((value) => !Number.isNaN(Date.parse(value)), "not a date");
 
-/** WhatsAppLink.state (§4.4). Y2 only ever stores `idle`; the deck, ask and confirm_stop modes arrive in Y3 to Y5. */
+/** WhatsAppLink.state (§4.4). Y3 stores `idle` and `deck`; the ask and confirm_stop modes arrive in Y4 and Y5. */
 export const conversationStateSchema = z.object({
   mode: z.enum(["idle", "deck", "ask", "confirm_stop"]),
   deck: z.object({ jobIds: z.array(z.string()), at: z.number().int().min(0), shownAt: isoString }).optional(),
@@ -72,6 +72,8 @@ export const dayPlanSchema = z.object({
   drops: z.array(isoString),
   sentMorning: z.boolean(),
   sentDrops: z.number().int().min(0),
+  /** Y3: failed attempts at the morning digest today; three and the day's digest is given up. */
+  morningTries: z.number().int().min(0).optional(),
 });
 export type DayPlan = z.infer<typeof dayPlanSchema>;
 

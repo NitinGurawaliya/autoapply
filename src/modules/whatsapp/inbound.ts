@@ -2,13 +2,13 @@ import { WhatsAppSendError, type WhatsAppClient } from "./client";
 import { copy } from "./copy";
 import { claimLink, parseJoin } from "./link";
 import { phoneKey } from "./state";
-import type { Store } from "./store";
+import type { LinkRow, Store } from "./store";
 import type { InboundMessage } from "./webhook";
 
 /**
  * Phase Y, Y2 (docs/whatsapp/TDD.md 4.5): what the worker does with one inbound message. A "Join <code>" binds the number to
  * the user; a message from a number nobody linked gets one line a day and nothing more (no conversation with strangers, no
- * job cards). A linked user's message only opens the service window here; the conversation (deck, ask) arrives in Y3 to Y5.
+ * job cards). A linked user's message opens the service window and goes to the conversation (chat.ts, Y3; the ask arrives in Y4, Y5).
  * Dependencies are passed in, so the flow is tested offline. Nothing here logs a number or a text.
  */
 
@@ -19,6 +19,8 @@ export type InboundDeps = {
   client: Pick<WhatsAppClient, "sendText">;
   /** True when this key may act `max` times per `windowSeconds`; the real one counts in RateEvent (lib/rate-limit.ts). */
   allow: (key: string, max: number, windowSeconds: number) => Promise<boolean>;
+  /** Y3: what a linked user's message gets (the conversation, chat.ts); without it a linked user's message only opens the window. */
+  onLinked?: (link: LinkRow, message: InboundMessage) => Promise<void>;
   now?: () => Date;
   warn?: (what: string) => void;
 };
@@ -60,6 +62,8 @@ export async function handleInbound(message: InboundMessage, deps: InboundDeps):
   const link = await store.findLinkByPhone(message.from);
   if (link) {
     await store.touchInbound(link.userId, now);
+    // A user who wrote stop gets nothing until they write start (Y5); a paused one is still answered.
+    if (deps.onLinked && link.optedOutAt === null) await deps.onLinked(link, message);
     return "linked_user";
   }
   if (await deps.allow(`wa-stranger:${key}`, 1, DAY)) {

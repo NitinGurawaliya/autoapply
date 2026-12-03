@@ -21,10 +21,12 @@ Done 28 Nov (offline part only; the entry stays `[~]`): `whatsapp-test` PASS, 81
 Still open: `migrate deploy`; the live link on Meta's test number and the card seen in a browser (the Account card was not rendered); the stranger reply on a real number; the rate card's real numbers in TDD §2 (Meta's page not read).
 
 <a id="y3"></a>
-### [ ] Y3 — The morning digest and the deck
+### [~] Y3 — The morning digest and the deck
 Do: `cards.ts` (the job card from `FeedJob`), `conversation.ts` (idle and deck), `schedule.ts` (the morning only), the `whatsapp-nudge` cron and handler, the `swipeapply_morning` template submitted in WhatsApp Manager and its name in `copy.ts`; Apply through `swipeRight`, Skip through the left-swipe path (the family), More with the public job page link; `PATCH /api/whatsapp/settings` for `morningAt` and `timezone`; `FunnelEvent` kinds `whatsapp_digest`, `whatsapp_apply`.
 Design: [4.1 items 4, 5, 7](TDD.md#41-components) · [4.4 idle, deck](TDD.md#44-conversation-state-machine) · [4.6 items 1, 2, 4](TDD.md#46-sequence-the-morning-and-the-drops-y3-y5) · [7 Testing](TDD.md#7-testing).
 **Done when:** `whatsapp-test` PASS for the deck transitions (first card, Apply ok, Apply blocked with the rule's words, Skip, More, end of set, 30-minute timeout); the digest arrives on the owner's phone at the time set in Account (zone respected, checked on two days' plans); "Show me" shows the first unswiped card of today's set and Apply on it starts an application that the app's list shows as the same application; a swipe in the app removes the job from the next card; the template is approved as utility.
+Done 3 Dec (offline part only; the entry stays `[~]`): `whatsapp-test` PASS, 162 checks (card layout, deck: first card, Apply ok, Apply blocked in the app's words, full queue, Skip, More, end of set, 30-minute timeout, released-more, an app swipe removing the next card; plan on Kolkata, New York across the clock change and Auckland; none for a stopped or paused user; digest template vs free-form, under 2 jobs sends none; settings; Graph bodies on a stubbed fetch); `tsc --noEmit` and eslint on the touched paths clean. Code in `src/modules/whatsapp/{cards,conversation,chat,schedule,nudge,worker}.ts`, `worker/handlers/whatsapp-nudge.ts`, `api/whatsapp/settings`; no migration. ARCHITECTURE §6.26 extended.
+Still open (needs Meta): the digest on a real phone at the set time, "Show me" opening the first card, Apply creating the application the app lists, the template approved as utility.
 
 <a id="y4"></a>
 ### [ ] Y4 — Questions and results on WhatsApp

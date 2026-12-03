@@ -378,7 +378,7 @@ Design: [docs/whatsapp/TDD.md](whatsapp/TDD.md) (v1, 26 Nov; the seven decisions
 
 - [ ] [Y1 — The card and the chat, drawn for approval](whatsapp/TASKS.md#y1)
 - [~] [Y2 — Receive, send, link](whatsapp/TASKS.md#y2)
-- [ ] [Y3 — The morning digest and the deck](whatsapp/TASKS.md#y3)
+- [~] [Y3 — The morning digest and the deck](whatsapp/TASKS.md#y3)
 - [ ] [Y4 — Questions and results on WhatsApp](whatsapp/TASKS.md#y4)
 - [ ] [Y5 — Drops, pace and consent](whatsapp/TASKS.md#y5)
 - [ ] [Y6 — Plain words](whatsapp/TASKS.md#y6)
