@@ -1,5 +1,5 @@
-import { WhatsAppSendError, type WhatsAppClient } from "./client";
-import { converse, type ConversationDeps, type FunnelNote } from "./conversation";
+import { WhatsAppSendError, type SendTarget, type WhatsAppClient } from "./client";
+import { converse, type ConversationDeps, type FunnelNote, type Reply } from "./conversation";
 import { readState } from "./state";
 import type { LinkRow, Store } from "./store";
 import type { InboundMessage } from "./webhook";
@@ -12,11 +12,18 @@ import type { InboundMessage } from "./webhook";
 
 export type ChatDeps = {
   store: Store;
-  client: Pick<WhatsAppClient, "sendText" | "sendButtons" | "markRead">;
+  client: Pick<WhatsAppClient, "sendText" | "sendButtons" | "sendList" | "markRead">;
   conversation: ConversationDeps;
   track: (note: FunnelNote, userId: string) => Promise<void>;
   warn?: (what: string) => void;
 };
+
+/** One reply as the message type it needs: buttons, a list (Y4's questions) or text. */
+export function sendReply(client: Pick<WhatsAppClient, "sendText" | "sendButtons" | "sendList">, target: SendTarget, reply: Reply) {
+  if (reply.buttons) return client.sendButtons(target, reply.text, reply.buttons, reply.footer);
+  if (reply.list) return client.sendList(target, reply.text, reply.list.label, reply.list.rows, reply.footer);
+  return client.sendText(target, reply.text);
+}
 
 export async function handleLinkedMessage(link: LinkRow, message: InboundMessage, deps: ChatDeps): Promise<void> {
   const { store, client } = deps;
@@ -24,11 +31,9 @@ export async function handleLinkedMessage(link: LinkRow, message: InboundMessage
   await client.markRead(message.wamid, { typing: true });
   const turn = await converse({ userId: link.userId, morningAt: link.morningAt, state: readState(link.state), message }, deps.conversation);
 
-  const target = { to: message.from, userId: link.userId };
   for (const reply of turn.replies) {
     try {
-      if (reply.buttons) await client.sendButtons(target, reply.text, reply.buttons, reply.footer);
-      else await client.sendText(target, reply.text);
+      await sendReply(client, { to: message.from, userId: link.userId, applicationId: reply.applicationId ?? null }, reply);
     } catch (error) {
       // A message that fails to send is logged by kind and dropped: a retry of the job would run the swipe again.
       deps.warn?.(error instanceof WhatsAppSendError ? `reply_not_sent:${error.kind}` : "reply_not_sent");

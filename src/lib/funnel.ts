@@ -12,9 +12,10 @@ export type FunnelStep = (typeof FUNNEL_STEPS)[number];
 /**
  * Phase Y, Y3 (docs/whatsapp/TDD.md 4.11): what WhatsApp did, in the same table. The share report counts only FUNNEL_STEPS, so
  * these are not in it. `whatsapp_digest`: the morning message sent (jobId `day:<local date>`, detail free or template);
- * `whatsapp_apply`: an Apply tapped in the chat that started an application (detail: the application id).
+ * `whatsapp_apply`: an Apply tapped in the chat that started an application (detail: the application id);
+ * `whatsapp_answer` (Y4): a paused application answered in the chat and resumed (jobId `ask:<application id>`, detail answers or code).
  */
-export const WHATSAPP_STEPS = ["whatsapp_digest", "whatsapp_apply"] as const;
+export const WHATSAPP_STEPS = ["whatsapp_digest", "whatsapp_apply", "whatsapp_answer"] as const;
 export type WhatsAppStep = (typeof WHATSAPP_STEPS)[number];
 // li, x, wa: the owner's posts (scripts/share-link.ts --s); app: shared from a job page in the app (U9); co: opened from a company page (Phase W6).
 export const SOURCES = ["li", "x", "wa", "copy", "app", "co"] as const;

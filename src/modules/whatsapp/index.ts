@@ -1,8 +1,9 @@
-import { enqueueWhatsAppInbound } from "@/lib/queue";
+import { db } from "@/lib/db";
+import { enqueueWhatsAppInbound, enqueueWhatsAppSend } from "@/lib/queue";
 import { createClient } from "./client";
 import { chatUrl, createLinkCode as createLinkCodeWith, unlink as unlinkWith } from "./link";
 import { changeSettings, type SettingsPatch } from "./schedule";
-import { maskPhone, phoneKey } from "./state";
+import { maskPhone, phoneKey, whatsappEnabled } from "./state";
 import { prismaStore } from "./store";
 import { processWebhook } from "./webhook";
 
@@ -29,6 +30,46 @@ export function receiveWebhook(rawBody: string, signature: string | null) {
 }
 
 export const pruneStrangerMessages = () => prismaStore.pruneStrangerMessages(new Date());
+
+/** Ends after which the chat may have something to say (outbox.ts resultText decides; `queued` is a handoff to a person or nothing). */
+const RESULT_STATUSES = new Set(["submitted", "failed", "blocked", "cancelled", "queued"]);
+
+/** The application's owner when they are linked and have not stopped; null otherwise (the switch off included). */
+async function linkedOwner(applicationId: string): Promise<{ userId: string; status: string } | null> {
+  if (!whatsappEnabled()) return null;
+  const application = await db.application.findUnique({ where: { id: applicationId }, select: { userId: true, status: true } });
+  if (!application) return null;
+  const link = await prismaStore.findLinkByUser(application.userId);
+  return link && !link.optedOutAt ? application : null;
+}
+
+/**
+ * Y4 (TDD 4.1 item 9, 4.7 item 1): the runner paused on this application (answers or a code). For a linked user who has
+ * not stopped, one `whatsapp-send` job; the worker sends the question or the template. Never throws: WhatsApp must never
+ * affect the run (lib/notify.ts calls this beside push and email).
+ */
+export async function notifyNeedsInput(applicationId: string): Promise<boolean> {
+  try {
+    const owner = await linkedOwner(applicationId);
+    if (!owner) return false;
+    return Boolean(await enqueueWhatsAppSend({ userId: owner.userId, message: { type: "question", applicationId } }));
+  } catch {
+    console.warn("whatsapp notify: question not queued");
+    return false;
+  }
+}
+
+/** Y4 (TDD 4.7 item 3): a run of this application ended. The worker decides what, if anything, the chat says. Never throws. */
+export async function notifyResult(applicationId: string): Promise<boolean> {
+  try {
+    const owner = await linkedOwner(applicationId);
+    if (!owner || !RESULT_STATUSES.has(owner.status)) return false;
+    return Boolean(await enqueueWhatsAppSend({ userId: owner.userId, message: { type: "result", applicationId } }));
+  } catch {
+    console.warn("whatsapp notify: result not queued");
+    return false;
+  }
+}
 
 /** POST /api/whatsapp/link. */
 export const createLinkCode = (userId: string) => createLinkCodeWith(userId, prismaStore);

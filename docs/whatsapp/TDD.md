@@ -13,7 +13,7 @@ The shape in one line: **WhatsApp is a second client of the same agent, not a se
 - G2. Every morning at the user's own time, one message: how many jobs are ready; "Show me" starts the deck. During the day, a job drops into the chat at a random moment, at most a few times, never at night.
 - G3. A job in the chat reads like the feed card (company, role, location and experience, why it fits, the match) and has three answers: Apply, Skip, More. Apply is a right swipe with every rule the app enforces; Skip is a left swipe that teaches the feed as a skip does.
 - G4. When a run needs the user (an answer, a one-time code), the question arrives on WhatsApp in the form that suits it (buttons, a list, a text reply); the reply is saved as the user's own answer, reused as every answer is, and the run goes on. Sent and "didn't go through" are told.
-- G5. Plain words work: "jobs", "more", "status", "pause for 3 days", "stop". A message the rules cannot place is read once by the model for its intent, never for an answer.
+- G5. The agent talks like a person (owner, 3 Dec): "why does this one fit me?", "what happened with Swiggy?", "kuch aur dikhao", "pause for a week" get a natural reply from the facts we hold, in the user's language. The model talks; the code acts (§4.14). Answers to an employer's questions are never written by the model.
 - G6. Pace and consent are rules, not prompts: opt-in by the user's own first message, STOP honoured at once, quiet hours, a cap on messages a day, back-off for a user who does not answer.
 - G7. The phone number is personal data: stored for sending only, never logged, never in an event, deleted with the link and with the account.
 
@@ -67,7 +67,7 @@ Sources in §12. Numbers are vendor-reported and change by the quarter; Y2 check
 3. **`modules/whatsapp/link.ts`** — the link code: `createLinkCode(userId)` (8 characters, 15 minutes, one use) and the `wa.me/<number>?text=Join%20<code>` URL the Account card opens; `claimLink(phone, code)` binds the number to the user, refuses a code that is used, expired or another user's, refuses a test profile unless `WHATSAPP_TEST_NUMBERS` lists the phone; `unlink(userId)`.
 4. **`modules/whatsapp/conversation.ts`** — the state machine (§4.4): given a user, their state and an inbound message, returns the messages to send and the state to store. Calls `swipeRight`, the left-swipe path, `saveAnswers` and `resolveCode` from the existing modules; never Playwright; never the database for jobs directly (it reads `dailyView` and `listFeed`).
 5. **`modules/whatsapp/cards.ts`** — the job card as a WhatsApp message: company, role, location and experience, "Why it fits", the match tier in words; the application status lines; the question message for a `PendingQuestion` (buttons for ≤3 options, a list for ≤10, text otherwise); `copy.ts` holds every string.
-6. **`modules/whatsapp/intent.ts`** — plain-word rules first (`jobs`, `more`, `next`, `status`, `pause`, `stop`, `help`, `yes`, `no`, a digit); only when no rule matches and no question is pending, `callJson` with a Zod schema `{ intent, days? }` and the cache key of the lower-cased text. The model never produces an answer to a form question.
+6. **`modules/whatsapp/agent.ts`, `agent-context.ts`, `agent-prompt.ts`** (Y6, replaces `intent.ts`, owner 3 Dec) — the conversational agent of §4.14: a fast path for taps and consent words, then one `callJson` on Vertex that returns a reply and at most one proposed action, which the code checks and carries out. The model never produces an answer to a form question.
 7. **`modules/whatsapp/schedule.ts`** — the day's plan per user: the morning time in the user's zone (default 08:30 Asia/Kolkata), 0–`whatsapp_drops_per_day` random drop times between 10:00 and 21:00 at least 3 hours apart, drawn once a day and stored in `WhatsAppLink.plan`; `due(now)` returns what to send. Back-off (§4.8).
 8. **Worker handlers** — `worker/handlers/whatsapp-inbound.ts` (one job per inbound message: load the link and state, run the conversation, send, store the state) and `worker/handlers/whatsapp-nudge.ts` (cron every 5 minutes: for each linked user whose plan has a due item, send the digest or the drop). Both run on the Docker worker as well (no screen needed).
 9. **`lib/notify.ts`** — `notifyNeedsInput` also calls `modules/whatsapp notifyNeedsInput` when the user is linked (the question message inside the window, else the "needs you" template); the runner's `submitted` and `failed` ends call `notifyResult`. The app's push and in-page prompts stay as they are.
@@ -191,7 +191,7 @@ The apply rules do not change: `swipeRight` enforces the daily cap, the per-comp
 - Answers and codes: a code is used once to resume the run and never stored in `WhatsAppMessage`; an answer is stored where answers are stored, with `source = user`. The chat never echoes a sensitive answer back in full ("Saved" rather than the value for pay, notice, authorization).
 - Only linked numbers get a conversation. A link code is 8 characters from a 32-letter alphabet (40 bits), 15 minutes, one use, bound to the user who made it.
 - The Graph API token (`WHATSAPP_ACCESS_TOKEN`, a System User token with `whatsapp_business_messaging`) is read only in `modules/whatsapp/client.ts`.
-- The model sees the user's free text only for intent, with the same no-personal-data rule as every `callJson` prompt; a question's answer is never sent to the model.
+- The model (Vertex, through `lib/llm.ts`) sees the user's free text outside **ask** mode, the last 6 turns, and the facts of §4.14 with the user's first name only: no email, phone, resume text or saved answers. A question's answer and a code are never sent to it. Neither the user's text nor the reply is logged.
 
 ### 4.10 Failure handling
 
@@ -224,7 +224,9 @@ src/modules/whatsapp/
   conversation.ts     the state machine (pure given loaders and senders passed in)
   cards.ts            job card, question, status and result messages
   copy.ts             every string, one place
-  intent.ts           rules, then callJson({ intent, days? })
+  agent.ts            Y6: fast path, the model's proposal checked and carried out (§4.14)
+  agent-context.ts    the facts for one message (no contact data)
+  agent-prompt.ts     the system prompt
   schedule.ts         the day's plan, due items, quiet hours, back-off
   state.ts            Zod schemas for WhatsAppLink.state and .plan
 src/app/api/whatsapp/
@@ -253,7 +255,33 @@ WHATSAPP_TEST_NUMBERS=              # comma-separated; the only numbers a test p
 WHATSAPP_NUDGE_CRON=*/5 * * * *
 WHATSAPP_GRAPH_VERSION=v25.0
 WHATSAPP_TEMPLATE_RATE_INR=0.115    # for the report only
+WHATSAPP_AGENT_TIMEOUT_MS=8000      # Y6: past this the fixed help line goes instead of the model's reply
 ```
+
+### 4.14 The conversational agent (Y6, owner, 3 Dec)
+
+Owner, 3 Dec: the agent talks to the user the way a person would, not in fixed lines, and runs on Vertex (OpenAI's credit is gone). This replaces the intent-only reader of §4.1 item 6 and decision 4 of §11. The rule that matters does not change: **the model talks, the code acts.** Every action still goes through the same code path, rules and events as the app; the model can only propose one.
+
+**When the model is used.** Every inbound text in **idle** or **deck** mode, after a short fast path that never calls it:
+- Button and list taps (Apply, Skip, More, Show me, an option): handled by code, as in Y3 and Y4.
+- Consent words: `stop`, `start`, and the yes/no of the STOP confirmation. Consent is never left to a model.
+- **ask** mode: the message *is* the answer to the employer's question and is saved as typed (§4.4). The model never sees it and never writes an answer to a form question. Only "skip", "later" and "I don't know" are read, by rules.
+
+**The call.** One `callJson` through `lib/llm.ts` (Vertex, `gemini-2.5-flash`; measured 3 Dec: a Hinglish request classified in 3.3 s with the token minted, 0.8 s model time), with a typing indicator shown while it runs (`markRead` with `typing`).
+- **System prompt** (`agent-prompt.ts`): SwipeApply's agent; short, warm, plain; replies in the user's language (English, Hindi, Hinglish); WhatsApp formatting (`*bold*`), no emoji, at most 3 short paragraphs. Speaks only from the facts given; when a fact is not there it says so and offers the app link. Never states the result of an action; the code adds that. Never gives advice on pay, visas or law beyond the job's own text. Never asks for passwords, OTPs for other sites, or documents.
+- **Facts** (`agent-context.ts`, built fresh per message, no contact data): today's set (job id, company, role, place, experience, tier, the "why it fits" lines, swiped or not), the card on screen, the user's last 10 applications (id, company, role, status in the app's words, the reason, what it waits for), counts for today and yesterday, the user's settings (morning time, drops a day, paused until), the rules that limit them today (applies left, in flight). The user's first name only; never email, phone, resume text or answers.
+- **Memory:** the last 6 turns (user and agent, each cut to 500 characters, digits of 6+ in a row masked) in `WhatsAppLink.state.history`, cleared after 24 hours of silence and on unlink. No schema change: `state` is Zod-validated JSON. Form answers and codes are never written there.
+- **Output** (Zod): `{ reply: string (≤ 900), action: { type: "none" | "show_jobs" | "next_job" | "apply" | "skip" | "more" | "status" | "application" | "filter" | "set_morning" | "set_drops" | "pause" | "resume" | "help", jobId?, applicationId?, filter?: { remote?, place?, track? }, time?, drops?, days? } }`.
+
+**The code checks every proposal before acting** (`agent.ts`):
+- An id must be one the facts listed; anything else is dropped and logged as `agent_refused` (no text).
+- `apply` needs the job to be the card on screen or named unambiguously by the user in this turn; it runs `swipeRight` with every rule, and the outcome line (applying, or the rule's words) is the code's, appended to the reply. "Apply to all" is still refused (§11 item 5).
+- `skip` runs the left-swipe path; `set_morning`, `set_drops`, `pause`, `resume` go through the settings code and its bounds; `filter` narrows the deck for this session only.
+- A reply that names a company, role or number not in the facts is replaced by the fixed help line (a cheap check, not a second model call).
+
+**Limits and failure.** Rule `whatsapp_model_calls_per_user_per_day` (60): past it, rules only and the app link. A model error, a reply that fails the schema, or `WHATSAPP_AGENT_TIMEOUT_MS` (8 s) gives the fixed help line; the conversation never stops. The `llm tokens` log line is kept; the user's text and the reply are never logged. Cost: about 1,500 input and 150 output tokens a message on Flash.
+
+**Tests.** Offline, with a stubbed model: an invented job id refused; apply only through `swipeRight`; ask mode and STOP never call the model; a reply with an unknown company replaced; timeout falls back. Live, `scripts/whatsapp-agent-eval.ts`: 30 recorded messages (Hinglish included) against real Vertex with fixed facts; each must give the expected action and a reply whose companies and numbers are all in the facts; PASS at 27 of 30 or better, and the run prints the misses.
 
 ---
 
@@ -328,7 +356,7 @@ The owner confirmed all seven defaults on 26 Nov; no open questions remain for W
 1. **Direct Cloud API, no BSP** (§3). Needs a Meta business portfolio verified for SwipeApply and a fresh SIM.
 2. **The morning default** 08:30 local and **2 drops a day** between 10:00 and 21:00, 3 hours apart.
 3. **Results at night wait for the morning** (§4.7 item 4) rather than one paid message per application.
-4. **The model reads free text for intent only** (§4.1 item 6), never to answer a form question.
+4. **Changed 3 Dec (owner): the model talks, the code acts** (§4.14). It writes natural replies from the facts we give it and may propose one action, which the code checks; it never answers a form question. It runs on Vertex (`gemini-2.5-flash`) through `lib/llm.ts`, since OpenAI's credit is gone. (Was: the model reads free text for intent only.)
 5. **Apply to all** is refused in v1 (one real application per tap).
 6. **WhatsApp does not replace push for linked users.** Both, until the numbers say which one users act on.
 7. **Resume as a WhatsApp document** (Y8): only after Y7's numbers.

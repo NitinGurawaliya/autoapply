@@ -8,3 +8,5 @@ export { ensureEmbeddings, labelVectors, recall, RECALL_LIMIT, RECALL_MIN_SCORE 
 export type { AnswerContext, Recalled } from "./memory";
 export { CONCEPT_IDS, detectConcept, grounded, normalizeParam, RISKY, sameParam } from "./concepts";
 export type { ConceptId } from "./concepts";
+export { answerRowSchema, submitAnswers } from "./submit";
+export type { AnswerRow, SubmitAnswersInput, SubmitAnswersResult } from "./submit";

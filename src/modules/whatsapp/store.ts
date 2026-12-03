@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { ConversationState, DayPlan } from "./state";
@@ -64,6 +65,9 @@ export interface Store {
   /** null clears it: the next nudge draws today's again. */
   savePlan(userId: string, plan: DayPlan | null): Promise<void>;
   updateSettings(userId: string, patch: { morningAt?: string; timezone?: string }): Promise<void>;
+
+  /** Y4: a send that failed for good (TDD 4.10): an outbound row with status failed and the error code, never a text. */
+  recordFailedSend(row: { userId: string; kind: string; applicationId: string | null; error: string }): Promise<void>;
 }
 
 const linkSelect = { userId: true, phone: true, linkedAt: true, optedOutAt: true, pausedUntil: true, timezone: true, morningAt: true, dropsPerDay: true, lastInboundAt: true, lastOutboundAt: true, state: true, plan: true } as const;
@@ -137,5 +141,10 @@ export const prismaStore: Store = {
   },
   async updateSettings(userId, patch) {
     await db.whatsAppLink.updateMany({ where: { userId }, data: { ...(patch.morningAt ? { morningAt: patch.morningAt } : {}), ...(patch.timezone ? { timezone: patch.timezone } : {}) } });
+  },
+
+  async recordFailedSend(row) {
+    // Meta gave no message id, so the row gets one of ours (wamid is unique).
+    await db.whatsAppMessage.create({ data: { wamid: `failed:${randomUUID()}`, userId: row.userId, direction: "out", kind: row.kind, applicationId: row.applicationId, status: "failed", error: row.error.slice(0, 60) } });
   },
 };

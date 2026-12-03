@@ -35,4 +35,60 @@ export const copy = {
   noSet: () => "I don't have today's jobs ready yet. Write *jobs* again in a little while.",
   /** New in Y3, not on the Y1 page: the queue was full or the apply could not be started; the card stays. */
   tryAgain: () => "I couldn't start that one just now. Try Apply again in a minute.",
+
+  /** The free-form morning digest's extra line (Y4, TDD 4.7 item 4): results that waited for the morning. Only when there is one. */
+  yesterday: (sent: number, needsYou: number) => `Yesterday: ${sent} sent, ${needsYou} ${needsYou === 1 ? "needs" : "need"} you.`,
+
+  // Y4: questions (TDD 4.4 ask, 4.7). New, not on the Y1 page except where the TDD gives the words.
+  /** The head of a question: whose form asks. */
+  asks: (company: string, role: string) => `*${company}* asks, for ${role}:`,
+  /** Under a free-text question. */
+  writeIt: () => "Write your answer here.",
+  /** Under a question with more options than a list holds. */
+  writeOneOf: (options: string[]) => `Write one of: ${options.join("; ")}.`,
+  writeAsListed: () => "Write it as the form lists it.",
+  /** Under an optional question with no room for a Skip button. */
+  optional: () => "Optional: write *skip* to leave it empty.",
+  /** The code prompt (kind = code). */
+  codeAsk: (company: string) => `*${company}* emailed you a security code. Write it here and I'll carry on.`,
+  /** A reply that is not a code (TDD 4.4). */
+  codeBad: (company: string) => `That doesn't look like the code; it's in the email from ${company}.`,
+  /** A reply that is not one of the options: the question again with this lead. */
+  pickOne: () => "Pick one of these.",
+  tooLong: () => "That's longer than the form takes (2000 characters). A shorter answer, please.",
+  /** The second reply that does not fit. */
+  missToApp: (link: string) => `Let's do this one in the app: ${link}`,
+  /** A question the chat cannot ask (a file, a date picker). */
+  needsApp: (link: string) => `One question needs the app: ${link}`,
+  /** Skip on a required question (TDD 4.4). */
+  skipRequired: (link: string) => `The form needs this one. You can also answer in the app: ${link}`,
+  skipped: () => "Left empty.",
+  /** The application was answered, finished or cancelled in the app meanwhile (TDD 4.4). */
+  doneInApp: () => "Done in the app, thanks.",
+  /** "later": the question stays waiting in the app. */
+  later: (link: string) => `It waits in the app: ${link}`,
+  /** An answer taken. Sensitive keys (pay, notice, authorization, sponsorship, relocation) only ever get `saved`. */
+  gotIt: (option?: string) => (option ? `Got it: ${option}.` : "Got it."),
+  saved: () => "Saved.",
+  /** The last answer: the run goes on. */
+  carryOn: (company: string) => `Thanks. Back to *${company}*'s form; I'll tell you when it's sent.`,
+  codeTaken: (company: string) => `Got the code. Finishing *${company}*'s application.`,
+  /** The answer could not be saved (the database, the queue): the question stays. */
+  notSaved: (link: string) => `I couldn't save that just now. Try again in a minute, or answer in the app: ${link}`,
+  /** A parked deck comes back after the last answer. */
+  backToJobs: () => "Back to today's jobs.",
+  /** The template's quick reply. */
+  answerHere: { title: "Answer here" },
+
+  // Y4: results (TDD 4.7 item 3).
+  sent: (role: string, company: string, link: string) => `Sent: ${role} at ${company}.\n${link}`,
+  notSent: (role: string, company: string, reason: string, link: string) => `Didn't go through: ${role} at ${company}. ${reason}\n${link}`,
+  handoff: (link: string) => `Ready for you to press Submit on your laptop: ${link}`,
 };
+
+/**
+ * The template for a question while the 24-hour window is closed (TDD 4.7 item 1), submitted to Meta and pending review on 3 Dec: body
+ * "{{1}} asks one thing before I can send your application for {{2}}." (company, role) and one quick reply "Answer here",
+ * whose payload is `ask:<applicationId>`; the tap opens the window and the question follows.
+ */
+export const NEEDS_YOU_TEMPLATE = "swipeapply_needs_you";

@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { sendPush } from "@/lib/push";
+import { notifyNeedsInput as whatsappNeedsInput, notifyResult as whatsappResult } from "@/modules/whatsapp";
 
 // When an application needs the user: a browser push (lib/push.ts) and an optional email, off unless NOTIFY_WEBHOOK_URL is set; the webhook receives
 // {to, subject, text} and sends the email (Resend, SES, Zapier, anything that takes a POST).
@@ -19,9 +20,21 @@ export function buildMessage(input: { company: string; title: string; kind: Need
   };
 }
 
+/**
+ * Phase Y, Y4 (docs/whatsapp/TDD.md 4.1 item 9): a run ended. A linked WhatsApp user hears "Sent", "Didn't go through" or
+ * "Ready for you to press Submit" (modules/whatsapp decides, inside the 24-hour window only). Called by the worker's apply
+ * handler after each run; never throws and never affects the run.
+ */
+export async function notifyResult(applicationId: string) {
+  return whatsappResult(applicationId).catch(() => false);
+}
+
 /** Never throws and never blocks the run: a failed email must not fail an application. */
 export async function notifyNeedsInput(applicationId: string, kind: NeedsKind) {
   const url = process.env.NOTIFY_WEBHOOK_URL;
+  // WhatsApp (Y4): the question in the chat for a linked user; push and email below are unchanged. It never throws, and a
+  // failing send happens later, in the worker's whatsapp-send job, so it never touches this run.
+  await whatsappNeedsInput(applicationId).catch(() => false);
   try {
     const application = await db.application.findUnique({ where: { id: applicationId }, select: { userId: true, jobId: true } });
     if (!application) return false;

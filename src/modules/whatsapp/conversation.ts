@@ -1,6 +1,6 @@
 import { explainOutcome } from "@/lib/explain";
-import { jobCard, parseButtonId, type CardJob } from "./cards";
-import type { ReplyButton } from "./client";
+import { CODE_KEY, jobCard, matchOption, parseAskId, parseButtonId, plain, question, readCode, type AskQuestion, type CardJob, type QuestionMessage } from "./cards";
+import type { ListRow, ReplyButton } from "./client";
 import { copy } from "./copy";
 import type { ConversationState } from "./state";
 
@@ -14,7 +14,11 @@ import type { ConversationState } from "./state";
  *   deck: Apply, Skip and More act on the card on screen (or on the card a button names); the next unswiped card follows;
  *         nothing left says so and goes back to idle; 30 minutes without a message goes back to idle (the card is not resent).
  *
- * The ask and confirm_stop modes arrive in Y4 and Y5; a stored state in either reads as idle here.
+ *   ask (Y4, TDD 4.4): one question of a paused application on screen. A tap or a typed reply is the answer, saved as the
+ *         user's own through the same function the app's answers route calls (`asks.save`); the next question follows, the
+ *         last resumes the run. A deck in progress is parked beside it and comes back after. See the ask block in `converse`.
+ *
+ * The confirm_stop mode arrives in Y5; a stored state in it reads as idle here.
  */
 
 /** The deck times out after this long without a message. */
@@ -25,6 +29,28 @@ export type ApplyOutcome =
   | { ok: true; applicationId: string }
   | { ok: false; reason: "not_found" | "already_swiped" | "profile_required" | "queue_failed" }
   | { ok: false; reason: "blocked"; rule: string };
+
+/** How long a parked deck is worth coming back to after the questions; older, the chat goes idle instead. */
+export const PARKED_DECK_MS = 3 * 3600_000;
+/** An ask older than this no longer holds the next question back (the user stopped answering it). */
+export const ASK_HOLD_MS = 24 * 3600_000;
+
+/** One application waiting on the user, as the chat needs it. */
+export type AskInfo = { applicationId: string; company: string; title: string; questions: AskQuestion[]; link: string };
+
+export type AskDeps = {
+  /** The application's waiting questions; null when it no longer waits (answered, finished or cancelled in the app). */
+  load(userId: string, applicationId: string): Promise<AskInfo | null>;
+  /** The oldest other application waiting on the user (TDD 4.4: two asks at once go oldest first). */
+  next(userId: string, except: string[]): Promise<AskInfo | null>;
+  /**
+   * `submitAnswers` (modules/answers), via whatsapp, source user. `answer` absent: nothing to save (an optional question
+   * skipped). `last`: the run resumes, releasing other applications waiting on `releaseKeys`.
+   */
+  save(input: { userId: string; applicationId: string; key: string; question: string; answer?: string; last: boolean; releaseKeys: string[] }): Promise<"ok" | "not_waiting" | "failed">;
+  /** Pay, notice, authorization, sponsorship, relocation (config/rules.json sensitive_keys_never_ai): acknowledged with "Saved." only. */
+  isSensitive(key: string): boolean;
+};
 
 export type ConversationDeps = {
   now: () => Date;
@@ -39,11 +65,13 @@ export type ConversationDeps = {
   describeJob(jobId: string): Promise<{ id: string; title: string; company: string } | null>;
   /** The page "More" links to. */
   jobUrl(job: { id: string; title: string; company: string }): string;
+  /** Y4: the questions of paused applications. Left out (Y3's tests), an ask in the state reads as idle. */
+  asks?: AskDeps;
 };
 
-export type Reply = { text: string; buttons?: ReplyButton[]; footer?: string };
-/** Recorded by the caller (lib/funnel.ts): an Apply that started an application. */
-export type FunnelNote = { step: "whatsapp_apply"; jobId: string; detail: string };
+export type Reply = { text: string; buttons?: ReplyButton[]; footer?: string; list?: { label: string; rows: ListRow[] }; applicationId?: string };
+/** Recorded by the caller (lib/funnel.ts): an Apply that started an application; an ask answered in the chat (jobId `ask:<applicationId>`). */
+export type FunnelNote = { step: "whatsapp_apply" | "whatsapp_answer"; jobId: string; detail: string };
 export type Turn = { replies: Reply[]; state: ConversationState; funnel: FunnelNote[] };
 export type Incoming = { kind: string; text?: string; payload?: string };
 
@@ -69,6 +97,44 @@ export function interpret(message: Incoming): Action {
   if (/^(skip( this| this one| it)?|next|pass)$/.test(text)) return { type: "skip" };
   return { type: "unknown" };
 }
+
+/** A question message as a reply the chat sends. */
+export function questionReply(message: QuestionMessage, applicationId: string): Reply {
+  if (message.kind === "buttons") return { text: message.text, buttons: message.buttons, ...(message.footer ? { footer: message.footer } : {}), applicationId };
+  if (message.kind === "list") return { text: message.text, list: { label: message.label, rows: message.rows }, ...(message.footer ? { footer: message.footer } : {}), applicationId };
+  return { text: message.text, applicationId };
+}
+
+/** The question at `at` of the application's questions, as a message. */
+function questionAt(info: AskInfo, at: number): QuestionMessage {
+  return question(info.questions[at], { applicationId: info.applicationId, company: info.company, role: info.title, at, of: info.questions.length, link: info.link });
+}
+
+/**
+ * Entering ask for one application (TDD 4.4): its first question, and the state that has it on screen. A deck in progress
+ * is parked beside it. A first question the chat cannot ask is sent as "One question needs the app" and the state is left
+ * as it was (`state` null). Used by the conversation (the template's "Answer here") and by the outbox (`notifyNeedsInput`).
+ */
+export function openAsk(info: AskInfo, prior: ConversationState | null, now: Date): { reply: Reply; state: ConversationState | null } {
+  if (info.questions.length === 0) return { reply: { text: copy.needsApp(info.link), applicationId: info.applicationId }, state: null };
+  const message = questionAt(info, 0);
+  if (message.kind === "app") return { reply: questionReply(message, info.applicationId), state: null };
+  const parked = prior?.deck && (prior.mode === "deck" || prior.mode === "ask") ? prior.deck : undefined;
+  return {
+    reply: questionReply(message, info.applicationId),
+    state: {
+      mode: "ask",
+      ...(parked ? { deck: parked } : {}),
+      ask: { applicationId: info.applicationId, kind: message.kind === "code" ? "code" : "answers", index: 0, keys: info.questions.map((q) => q.key), answered: [], misses: 0 },
+      updatedAt: now.toISOString(),
+    },
+  };
+}
+
+const sameKeys = (a: string[], b: string[]) => a.length === b.length && a.every((key, index) => key === b[index]);
+/** Words that skip a question, and words that leave it for later (it stays waiting in the app). */
+const SKIP = /^(skip|skip it|skip this|pass|i dont know|i don t know|dont know|don t know|idk|no idea|not sure)$/;
+const LATER = /^(later|not now|cancel|stop asking)$/;
 
 export async function converse(input: { userId: string; morningAt: string; state: ConversationState | null; message: Incoming }, deps: ConversationDeps): Promise<Turn> {
   const { userId, morningAt } = input;
@@ -118,6 +184,122 @@ export async function converse(input: { userId: string; morningAt: string; state
     const ids = view.jobs.map((job) => job.id);
     const at = Math.min((n ?? 1) - 1, ids.length - 1);
     return { replies: [cardReply(view.jobs[at], at, ids.length)], state: inDeck(ids, at), funnel: [] };
+  }
+
+  // ---- ask (Y4): a question of a paused application on screen, or the tap that opens one.
+  const asks = deps.asks;
+  const message = input.message;
+  const tap = message.kind === "button" || message.kind === "list" ? parseAskId(message.payload) : null;
+  const asking = input.state?.mode === "ask" && input.state.ask ? input.state : null;
+  if (asks && (asking || tap)) {
+    const priorState = input.state;
+    /** The parked deck, while it is fresh enough to come back to. */
+    const parked = priorState?.deck && now.getTime() - Date.parse(priorState.deck.shownAt) <= PARKED_DECK_MS ? priorState.deck : null;
+    const keep = (): ConversationState => (priorState ? { ...priorState, updatedAt: stamp } : idle());
+
+    /** Opens the ask of `info` after `lead`; a first question the chat cannot ask leaves the state as it was. */
+    const begin = (info: AskInfo, lead: Reply[], from: ConversationState | null, funnel: FunnelNote[] = []): Turn => {
+      const opened = openAsk(info, from, now);
+      return { replies: [...lead, opened.reply], state: opened.state ?? (from ? { ...from, updatedAt: stamp } : idle()), funnel };
+    };
+
+    /** The parked deck again: the card that was on screen if it is still open, else the next open one. */
+    const resumeDeck = async (deck: NonNullable<ConversationState["deck"]>, lead: Reply[], funnel: FunnelNote[]): Promise<Turn> => {
+      const view = await openView();
+      const open = view?.jobs ?? [];
+      if (open.length === 0) return { replies: lead, state: idle(), funnel };
+      const job = open.find((candidate) => candidate.id === deck.jobIds[deck.at]) ?? open[0];
+      const ids = [...deck.jobIds, ...open.map((candidate) => candidate.id).filter((id) => !deck.jobIds.includes(id))];
+      const at = ids.indexOf(job.id);
+      return { replies: [...lead, { text: copy.backToJobs() }, cardReply(job, at, ids.length)], state: inDeck(ids, at), funnel };
+    };
+
+    /** The ask is over (answered, done in the app, sent to the app): the next waiting application's question, else the parked deck, else idle. */
+    const finish = async (applicationId: string, lead: Reply[], funnel: FunnelNote[] = [], nextAsk = true): Promise<Turn> => {
+      const next = nextAsk ? await asks.next(userId, [applicationId]) : null;
+      if (next) return begin(next, lead, parked ? { mode: "deck", deck: parked, updatedAt: stamp } : null, funnel);
+      if (parked) return resumeDeck(parked, lead, funnel);
+      return { replies: lead, state: idle(), funnel };
+    };
+
+    // The template's "Answer here", or an answer tapped on an older message while no ask is open: that application's ask.
+    if (tap && (tap.type === "start" || !asking)) {
+      const info = await asks.load(userId, tap.applicationId);
+      if (!info) return { replies: [{ text: copy.doneInApp() }], state: keep(), funnel: [] };
+      const from = priorState?.mode === "ask" || (priorState?.mode === "deck" && parked) ? priorState : null;
+      return begin(info, [], from);
+    }
+
+    if (asking?.ask) {
+      const ask = asking.ask;
+      const info = await asks.load(userId, ask.applicationId);
+      // Answered, finished or cancelled in the app meanwhile.
+      if (!info) return finish(ask.applicationId, [{ text: copy.doneInApp() }]);
+      // The application asks something else now (a new prompt): ask afresh.
+      if (!sameKeys(info.questions.map((q) => q.key), ask.keys) || !info.questions[ask.index]) return begin(info, [], asking);
+      const onScreen = (): Reply => questionReply(questionAt(info, ask.index), info.applicationId);
+      // A tap on another application's older question: this one stays on screen.
+      // A tap on a parked job card (Apply, Skip, More) or the digest's Show me: the question comes first, not counted as a miss.
+      if ((tap && tap.applicationId !== ask.applicationId) || (message.kind === "button" && !tap)) return { replies: [onScreen()], state: keep(), funnel: [] };
+
+      const current = info.questions[ask.index];
+      const company = plain(info.company, 60);
+      const isCode = current.key === CODE_KEY;
+      const options = (current.options ?? []).map((option) => option.trim()).filter(Boolean);
+      const typed = message.kind === "text" ? (message.text ?? "").trim() : "";
+      const folded = words(typed);
+
+      if (message.kind === "text" && LATER.test(folded)) return finish(ask.applicationId, [{ text: copy.later(info.link) }], [], false);
+
+      /** A reply that does not fit: once more with `lead` (and the question again when `again`), the second time to the app. */
+      const miss = async (lead: string, again: boolean): Promise<Turn> => {
+        const misses = (ask.misses ?? 0) + 1;
+        if (misses >= 2) return finish(ask.applicationId, [{ text: copy.missToApp(info.link) }]);
+        return { replies: [{ text: lead }, ...(again ? [onScreen()] : [])], state: { ...asking, ask: { ...ask, misses }, updatedAt: stamp }, funnel: [] };
+      };
+
+      /** Saves one answer (none, for a skip) and moves on: the next question, or the run resumed and the ask over. */
+      const take = async (answer: string | undefined, ack: string | null): Promise<Turn> => {
+        const last = ask.index >= info.questions.length - 1;
+        const answered = answer !== undefined ? [...(ask.answered ?? []), current.key] : (ask.answered ?? []);
+        const saved = await asks.save({ userId, applicationId: ask.applicationId, key: current.key, question: current.label || current.key, answer, last, releaseKeys: answered });
+        if (saved === "not_waiting") return finish(ask.applicationId, [{ text: copy.doneInApp() }]);
+        if (saved === "failed") return { replies: [{ text: copy.notSaved(info.link) }], state: keep(), funnel: [] };
+        const lead = ack ? [{ text: ack }] : [];
+        if (last) {
+          const funnel: FunnelNote[] = answered.length > 0 ? [{ step: "whatsapp_answer", jobId: `ask:${ask.applicationId}`, detail: ask.kind }] : [];
+          return finish(ask.applicationId, [...lead, { text: isCode ? copy.codeTaken(company) : copy.carryOn(company) }], funnel);
+        }
+        const nextIndex = ask.index + 1;
+        const next = questionAt(info, nextIndex);
+        // A later question the chat cannot ask (a file, a date): the answers so far are kept, the rest is the app's.
+        if (next.kind === "app") return finish(ask.applicationId, [...lead, questionReply(next, ask.applicationId)]);
+        return { replies: [...lead, questionReply(next, ask.applicationId)], state: { ...asking, ask: { ...ask, index: nextIndex, answered, misses: 0 }, updatedAt: stamp }, funnel: [] };
+      };
+
+      if (tap?.type === "skip" || (message.kind === "text" && SKIP.test(folded))) {
+        if (isCode || current.required) return { replies: [{ text: copy.skipRequired(info.link) }], state: keep(), funnel: [] };
+        return take(undefined, copy.skipped());
+      }
+
+      if (isCode) {
+        const code = message.kind === "text" ? readCode(typed) : null;
+        return code ? take(code, null) : miss(copy.codeBad(company), false);
+      }
+
+      // The answer: the tapped option, an option the words name, or the words themselves.
+      let answer: string | null = null;
+      if (tap?.type === "option") answer = options[tap.index] ?? null;
+      else if (message.kind === "text" && typed) {
+        if (options.length > 0) answer = matchOption(options, typed);
+        else if (typed.length > 2000) return miss(copy.tooLong(), false);
+        else answer = typed;
+      }
+      if (!answer) return miss(options.length > 0 ? copy.pickOne() : copy.writeIt(), true);
+      // Never echoed back in full: a sensitive answer is only "Saved."; an option is named (the form's own words), typed text is not.
+      const ack = asks.isSensitive(current.key) ? copy.saved() : options.length > 0 ? copy.gotIt(plain(answer, 40)) : copy.gotIt();
+      return take(answer, ack);
+    }
   }
 
   const action = interpret(input.message);

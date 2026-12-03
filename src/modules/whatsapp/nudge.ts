@@ -19,6 +19,11 @@ export type NudgeDeps = {
   client: Pick<WhatsAppClient, "sendTemplate" | "sendButtons">;
   /** `dailyView`: builds today's set when the warm pass has not, null when there is none. */
   loadView: (userId: string) => Promise<View | null>;
+  /**
+   * Y4 (TDD 4.7 item 4): results that waited for the morning, as counts (sent in the last 24 hours, waiting on the user now).
+   * Only the free-form digest carries them: the template has its two approved variables and nothing more.
+   */
+  yesterday?: (userId: string, now: Date) => Promise<{ sent: number; needsYou: number }>;
   track: (step: WhatsAppStep, context: { userId: string; jobId: string; detail: string }) => Promise<void>;
   now?: () => Date;
   warn?: (what: string) => void;
@@ -38,7 +43,9 @@ export async function runNudge(deps: NudgeDeps): Promise<NudgeResult> {
     const target = { to: link.phone, userId: link.userId };
     if (link.lastInboundAt && now.getTime() - link.lastInboundAt.getTime() < WINDOW_MS) {
       try {
-        await client.sendButtons(target, copy.digest(total, ready), [copy.showMe]);
+        const counts = await deps.yesterday?.(link.userId, now).catch(() => null);
+        const line = counts && counts.sent + counts.needsYou > 0 ? `\n${copy.yesterday(counts.sent, counts.needsYou)}` : "";
+        await client.sendButtons(target, `${copy.digest(total, ready)}${line}`, [copy.showMe]);
         return "free";
       } catch (error) {
         // The window closed after all (our clock, theirs): the template is for exactly that.

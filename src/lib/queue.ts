@@ -55,6 +55,8 @@ export const INGEST_COMPANY_QUEUE = "ingest-company";
 export const WHATSAPP_INBOUND_QUEUE = "whatsapp-inbound";
 /** Phase Y, Y3: the cron that plans the day and sends the morning digest (worker/handlers/whatsapp-nudge.ts). */
 export const WHATSAPP_NUDGE_QUEUE = "whatsapp-nudge";
+/** Phase Y, Y4: a question or a result for a linked user (modules/whatsapp outbox.ts, worker/handlers/whatsapp-send.ts). */
+export const WHATSAPP_SEND_QUEUE = "whatsapp-send";
 
 async function ensureQueue(boss: PgBoss, name: string, options?: Parameters<PgBoss["createQueue"]>[1]) {
   const existing = await boss.getQueue(name);
@@ -81,7 +83,7 @@ export function getBoss(role: "web" | "worker" = "web") {
     boss.on("error", (error: Error) => console.error(`queue: ${error.message.slice(0, 160)}`));
     const starting = boss.start().then(async (started) => {
       await Promise.all([
-        ...[...APPLY_QUEUES, INGEST_QUEUE, PRESCAN_QUEUE, DISCOVER_QUEUE, BOARD_DAY_QUEUE, INGEST_TICK_QUEUE, SOURCE_CONNECT_QUEUE, INGEST_SOURCE_QUEUE, SOURCE_INGEST_TICK, READER_PLAN_QUEUE, READER_RUN_QUEUE, WHATSAPP_INBOUND_QUEUE, WHATSAPP_NUDGE_QUEUE].map((name) => ensureQueue(started, name)),
+        ...[...APPLY_QUEUES, INGEST_QUEUE, PRESCAN_QUEUE, DISCOVER_QUEUE, BOARD_DAY_QUEUE, INGEST_TICK_QUEUE, SOURCE_CONNECT_QUEUE, INGEST_SOURCE_QUEUE, SOURCE_INGEST_TICK, READER_PLAN_QUEUE, READER_RUN_QUEUE, WHATSAPP_INBOUND_QUEUE, WHATSAPP_NUDGE_QUEUE, WHATSAPP_SEND_QUEUE].map((name) => ensureQueue(started, name)),
         // One job per company at most, queued or running: a company still waiting is not sent again by the next tick.
         ensureQueue(started, INGEST_COMPANY_QUEUE, { policy: "exclusive" }),
       ]);
@@ -176,6 +178,15 @@ export async function enqueueIngestCompanies(companies: Array<{ id: string; sour
 export async function enqueueWhatsAppInbound(data: Record<string, unknown>, group: string) {
   const boss = await getBoss();
   return boss.send(WHATSAPP_INBOUND_QUEUE, data, { group: { id: group }, expireInSeconds: 120, retryLimit: 2, retryDelay: 5, retentionSeconds: 3600, deleteAfterSeconds: 3600 });
+}
+
+/**
+ * A question or a result for a linked user (Y4, TDD 4.2). The job holds ids only, never a number or a text. Retry 3 with
+ * backoff (10 s, 20 s, 40 s); the handler records a send that failed for good and never throws into the run that enqueued it.
+ */
+export async function enqueueWhatsAppSend(data: { userId: string; message: { type: "question" | "result"; applicationId: string } }) {
+  const boss = await getBoss();
+  return boss.send(WHATSAPP_SEND_QUEUE, data, { retryLimit: 3, retryDelay: 10, retryBackoff: true, expireInSeconds: 120, deleteAfterSeconds: 24 * 3600 });
 }
 
 export async function enqueueIngest(days: number) {

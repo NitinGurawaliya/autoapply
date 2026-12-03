@@ -56,11 +56,25 @@ export function appBase() {
 
 const isoString = z.string().refine((value) => !Number.isNaN(Date.parse(value)), "not a date");
 
-/** WhatsAppLink.state (§4.4). Y3 stores `idle` and `deck`; the ask and confirm_stop modes arrive in Y4 and Y5. */
+/**
+ * WhatsAppLink.state (§4.4). Y3 stores `idle` and `deck`, Y4 `ask`; confirm_stop arrives in Y5. In `ask` a `deck` kept beside
+ * it is the parked deck, resumed after the last answer. `ask.keys` are the question keys of the application in order,
+ * `index` the one on screen, `answered` the keys answered in the chat so far (keys only: an answer's text is never kept
+ * here), `misses` the replies that did not fit the question on screen (the second points to the app).
+ */
 export const conversationStateSchema = z.object({
   mode: z.enum(["idle", "deck", "ask", "confirm_stop"]),
   deck: z.object({ jobIds: z.array(z.string()), at: z.number().int().min(0), shownAt: isoString }).optional(),
-  ask: z.object({ applicationId: z.string(), kind: z.enum(["answers", "code"]), index: z.number().int().min(0), keys: z.array(z.string()) }).optional(),
+  ask: z
+    .object({
+      applicationId: z.string(),
+      kind: z.enum(["answers", "code"]),
+      index: z.number().int().min(0),
+      keys: z.array(z.string()),
+      answered: z.array(z.string()).optional(),
+      misses: z.number().int().min(0).optional(),
+    })
+    .optional(),
   updatedAt: isoString,
 });
 export type ConversationState = z.infer<typeof conversationStateSchema>;

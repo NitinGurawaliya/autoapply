@@ -1,17 +1,22 @@
 import { db } from "@/lib/db";
 import { dropFromFeed, forgetFeed } from "@/lib/feed-cache";
 import { jobPath } from "@/lib/job-slug";
+import { withPerson } from "@/lib/queue";
 import { rateLimit } from "@/lib/rate-limit";
 import { shareLinksEnabled } from "@/lib/share-gate";
 import { track } from "@/lib/funnel";
+import { submitAnswers } from "@/modules/answers";
 import { swipeRight } from "@/modules/apply/lifecycle";
+import { loadRules } from "@/modules/governance";
 import { dailyView, releaseMore } from "@/modules/jobs";
 import { trackOf } from "@/modules/jobs/gate";
 import { learnFromSwipes } from "@/modules/profile";
+import { pendingFrom } from "./cards";
 import { handleLinkedMessage } from "./chat";
-import type { ConversationDeps } from "./conversation";
+import type { AskDeps, AskInfo, ConversationDeps } from "./conversation";
 import { handleInbound } from "./inbound";
 import { runNudge } from "./nudge";
+import { deliver, type OutboxMessage } from "./outbox";
 import { appBase } from "./state";
 import { prismaStore } from "./store";
 import type { InboundMessage } from "./webhook";
@@ -31,6 +36,52 @@ function learn(userId: string) {
     })
     .catch(() => undefined);
 }
+
+/** The page of one application in the app. */
+const applicationLink = (applicationId: string) => `${appBase()}/applications/${applicationId}`;
+
+/** An application waiting on the user, with its job's names; null when it no longer waits or has nothing the chat can read. */
+async function askInfo(application: { id: string; jobId: string; pendingQuestions: unknown }): Promise<AskInfo | null> {
+  const questions = pendingFrom(application.pendingQuestions);
+  if (questions.length === 0) return null;
+  const job = await db.job.findUnique({ where: { id: application.jobId }, select: { title: true, company: { select: { name: true } } } });
+  return { applicationId: application.id, company: job?.company.name ?? "The company", title: job?.title ?? "this role", questions, link: applicationLink(application.id) };
+}
+
+const waitingSelect = { id: true, jobId: true, pendingQuestions: true } as const;
+
+/** Y4 (TDD 4.4 ask): the questions of paused applications, saved through the answers route's own function. */
+const asks: AskDeps = {
+  async load(userId, applicationId) {
+    const application = await db.application.findFirst({ where: { id: applicationId, userId, status: "needs_input" }, select: waitingSelect });
+    return application ? askInfo(application) : null;
+  },
+  async next(userId, except) {
+    const waiting = await db.application.findMany({ where: { userId, status: "needs_input", id: { notIn: except } }, orderBy: { updatedAt: "asc" }, select: waitingSelect, take: 5 });
+    for (const application of waiting) {
+      const info = await askInfo(application);
+      if (info) return info;
+    }
+    return null;
+  },
+  async save(input) {
+    try {
+      const result = await submitAnswers({
+        userId: input.userId,
+        applicationId: input.applicationId,
+        answers: input.answer === undefined ? [] : [{ key: input.key, answer: input.answer.slice(0, 2000), question: input.question.slice(0, 1000) }],
+        via: "whatsapp",
+        resume: input.last,
+        releaseKeys: input.releaseKeys,
+      });
+      if (result.ok) return "ok";
+      return result.status === 404 || result.status === 409 ? "not_waiting" : "failed";
+    } catch {
+      return "failed";
+    }
+  },
+  isSensitive: (key) => loadRules().sensitive_keys_never_ai.includes(key),
+};
 
 const conversation: ConversationDeps = {
   now: () => new Date(),
@@ -62,7 +113,33 @@ const conversation: ConversationDeps = {
   },
   /** The public job page (Phase U) while share links are on; with them off (production until the phone check) the app's feed. */
   jobUrl: (job) => (shareLinksEnabled() ? `${appBase()}${jobPath({ id: job.id, title: job.title, company: { name: job.company } })}` : `${appBase()}/feed`),
+  asks,
 };
+
+/** Y4: one `whatsapp-send` job (outbox.ts): a question or a result for a linked user. */
+export function deliverNow(userId: string, message: OutboxMessage) {
+  return deliver(userId, message, {
+    store: prismaStore,
+    client: whatsappClient,
+    loadAsk: (owner, applicationId) => asks.load(owner, applicationId),
+    async loadResult(owner, applicationId) {
+      const application = await db.application.findFirst({ where: { id: applicationId, userId: owner }, select: { status: true, error: true, jobId: true } });
+      if (!application) return null;
+      const [job, events] = await Promise.all([
+        db.job.findUnique({ where: { id: application.jobId }, select: { title: true, company: { select: { name: true } } } }),
+        application.status === "queued"
+          ? db.applicationEvent.findMany({ where: { applicationId, type: { in: ["ask_user", "retry"] } }, select: { type: true, message: true, createdAt: true } })
+          : Promise.resolve([]),
+      ]);
+      return { status: application.status, error: application.error, company: job?.company.name ?? "the company", title: job?.title ?? "this role", withPerson: withPerson(events), link: applicationLink(applicationId) };
+    },
+  });
+}
+
+/** A send that failed for good (TDD 4.10): the row says so; the run and the app are untouched. */
+export function recordFailedSend(userId: string, message: OutboxMessage, error: string) {
+  return prismaStore.recordFailedSend({ userId, kind: message.type, applicationId: message.applicationId, error });
+}
 
 /** The worker's step for one inbound message: the link flow and the stranger reply (inbound.ts), and for a linked user the conversation. */
 export function handleInboundMessage(message: InboundMessage) {
@@ -88,6 +165,14 @@ export function nudgeNow() {
     store: prismaStore,
     client: whatsappClient,
     loadView: (userId) => dailyView(userId),
+    // Y4 (TDD 4.7 item 4): the last day's results, for the free-form digest's "Yesterday" line.
+    async yesterday(userId, now) {
+      const [sent, needsYou] = await Promise.all([
+        db.application.count({ where: { userId, status: "submitted", submittedAt: { gte: new Date(now.getTime() - 24 * 3600_000) } } }),
+        db.application.count({ where: { userId, status: "needs_input" } }),
+      ]);
+      return { sent, needsYou };
+    },
     track: (step, context) => track(step, { jobId: context.jobId, visitorId: null, userId: context.userId, detail: context.detail }).then(() => undefined),
     warn: (what) => console.warn(`whatsapp nudge: ${what}`),
   });

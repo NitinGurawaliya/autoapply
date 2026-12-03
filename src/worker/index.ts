@@ -1,6 +1,6 @@
 import { hostname } from "node:os";
 import { db } from "@/lib/db";
-import { APPLY_QUEUE, getBoss, INGEST_SOURCE_QUEUE, LEGACY_APPLY_QUEUES, READER_PLAN_QUEUE, READER_RUN_QUEUE, SITE_APPLY_QUEUE, SOURCE_CONNECT_QUEUE, SOURCE_INGEST_TICK, WHATSAPP_INBOUND_QUEUE, WHATSAPP_NUDGE_QUEUE } from "@/lib/queue";
+import { APPLY_QUEUE, getBoss, INGEST_SOURCE_QUEUE, LEGACY_APPLY_QUEUES, READER_PLAN_QUEUE, READER_RUN_QUEUE, SITE_APPLY_QUEUE, SOURCE_CONNECT_QUEUE, SOURCE_INGEST_TICK, WHATSAPP_INBOUND_QUEUE, WHATSAPP_NUDGE_QUEUE, WHATSAPP_SEND_QUEUE } from "@/lib/queue";
 import { guardUndiciParserAssertions } from "@/lib/undici-guard";
 import { sealKeyReady } from "@/lib/sealed";
 import { sitesOn } from "@/lib/site-flags";
@@ -20,6 +20,7 @@ import { handleSourceIngest, handleSourceIngestTick } from "./handlers/sourceIng
 import { handleReaderPlan, handleReaderRun } from "./handlers/reader";
 import { handleWhatsAppInbound } from "./handlers/whatsapp-inbound";
 import { handleWhatsAppNudge } from "./handlers/whatsapp-nudge";
+import { handleWhatsAppSend } from "./handlers/whatsapp-send";
 import { expirePersonHandoffs, housekeeping, reapStaleRuns } from "./reaper";
 import { registerSchedules } from "./schedule";
 import { claimWorkerLock } from "./single";
@@ -131,6 +132,8 @@ async function main() {
   if (whatsappEnabled()) await boss.work(WHATSAPP_INBOUND_QUEUE, { localConcurrency: 4, groupConcurrency: 1 }, handleWhatsAppInbound);
   // Y3: the nudge (plan the day, send the morning digest) is a cron every 5 minutes; any worker may take it, so the Docker one does too.
   if (whatsappEnabled()) await boss.work(WHATSAPP_NUDGE_QUEUE, handleWhatsAppNudge);
+  // Y4: questions and results for linked users (the runner's pauses and ends queue them); no screen needed either.
+  if (whatsappEnabled()) await boss.work(WHATSAPP_SEND_QUEUE, { localConcurrency: 2, includeMetadata: true }, handleWhatsAppSend);
 
   // Graceful stop (Ctrl+C, `docker stop -t 960`): take no new jobs and let the runs in progress finish, up to a handoff's
   // 15-minute wait, so a restart never cuts off a run after its Submit (21 Oct: a restart seconds after Rubrik's Submit

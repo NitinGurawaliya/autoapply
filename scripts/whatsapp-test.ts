@@ -1,6 +1,8 @@
 // Phase Y, Y2 (docs/whatsapp/TASKS.md#y2): receive, send, link. Offline: no database, no network, no Meta credentials.
 // The webhook signature, the parsing of recorded payloads, the duplicate wamid, the link code (claimed once, expired,
 // another user's, a test profile), the stranger reply and the Graph client against a stubbed fetch.
+// Y3 adds the card, the deck, the plan and the morning; Y4 the questions (ask mode), the outbox (questions, results,
+// window_closed) and the digest's Yesterday line.
 // npx tsx scripts/whatsapp-test.ts
 process.env.WHATSAPP_ENABLED = "1";
 process.env.WHATSAPP_APP_SECRET = "test-app-secret-not-real";
@@ -12,15 +14,16 @@ process.env.WHATSAPP_PHONE_NUMBER_ID = "100200300";
 process.env.APP_URL = "https://app.example.test";
 
 import { createClient, classifyError, WhatsAppSendError } from "../src/modules/whatsapp/client";
-import { copy, MORNING_TEMPLATE } from "../src/modules/whatsapp/copy";
+import { copy, MORNING_TEMPLATE, NEEDS_YOU_TEMPLATE } from "../src/modules/whatsapp/copy";
 import { explainOutcome } from "../src/lib/explain";
 import { FUNNEL_STEPS, WHATSAPP_STEPS } from "../src/lib/funnel";
 import { handleInbound } from "../src/modules/whatsapp/inbound";
 import { claimLink, createLinkCode, makeCode, parseJoin, unlink } from "../src/modules/whatsapp/link";
-import { jobCard, parseButtonId, plain, type CardJob } from "../src/modules/whatsapp/cards";
+import { askId, CODE_KEY, jobCard, matchOption, parseAskId, parseButtonId, pendingFrom, plain, question, readCode, type AskQuestion, type CardJob } from "../src/modules/whatsapp/cards";
 import { handleLinkedMessage } from "../src/modules/whatsapp/chat";
-import { converse, DECK_IDLE_MS, type ApplyOutcome, type ConversationDeps, type Turn, type View } from "../src/modules/whatsapp/conversation";
+import { converse, DECK_IDLE_MS, openAsk, type ApplyOutcome, type AskDeps, type AskInfo, type ConversationDeps, type Turn, type View } from "../src/modules/whatsapp/conversation";
 import { runNudge } from "../src/modules/whatsapp/nudge";
+import { deliver, resultText, type ResultFacts } from "../src/modules/whatsapp/outbox";
 import { changeSettings, drawPlan, due, localDay, planFor, zonedInstant } from "../src/modules/whatsapp/schedule";
 import { maskPhone, normalizePhone, phoneKey, readPlan, readState, whatsappEnabled, type ConversationState, type DayPlan } from "../src/modules/whatsapp/state";
 import type { CodeRow, LinkRow, MessageRow, Store } from "../src/modules/whatsapp/store";
@@ -113,6 +116,9 @@ function memoryStore() {
     async touchOutbound(userId, now) {
       const link = links.get(userId);
       if (link) link.lastOutboundAt = now;
+    },
+    async recordFailedSend(row) {
+      messages.set(`failed:${messages.size}`, { wamid: `failed:${messages.size}`, userId: row.userId, direction: "out", kind: row.kind, applicationId: row.applicationId, status: "failed", error: row.error, createdAt: new Date() });
     },
   };
   return { store, messages, codes, links, addUser: (id: string, isTest = false) => (users.add(id), isTest && testUsers.add(id)) };
@@ -542,6 +548,7 @@ async function main() {
           if (failSend) throw new WhatsAppSendError(failSend as "window_closed", "131047");
           return (sent.push({ kind: "buttons", to: target.to, text, footer, buttons: buttons.map((b) => b.id) }), "w");
         },
+        sendList: async (target: { to: string }, text: string, _label: string, rows: Array<{ id: string }>) => (sent.push({ kind: "list", to: target.to, text, buttons: rows.map((r) => r.id) }), "w"),
       };
       const chat = { store: memory.store, client, conversation: depsFor(w), track: async (note: { step: string; jobId: string; detail: string }, userId: string) => void tracked.push(`${note.step}:${note.jobId}:${note.detail}:${userId}`), warn: (what: string) => void warns.push(what) };
       const link = (await memory.store.findLinkByUser("alice"))!;
@@ -710,7 +717,358 @@ async function main() {
       check("client: the morning template goes by name with {{1}}, {{2}} and the Show me quick reply's payload", template.name === "swipeapply_morning" && template.language.code === "en" && template.components[0].parameters.map((p) => p.text).join() === "12,4" && template.components[1].sub_type === "quick_reply" && template.components[1].index === "0" && template.components[1].parameters[0].payload === "show_me");
     }
 
-    check("funnel: the two WhatsApp steps exist and are not in the share funnel's report", WHATSAPP_STEPS.join() === "whatsapp_digest,whatsapp_apply" && !(FUNNEL_STEPS as readonly string[]).includes("whatsapp_digest"));
+    check("funnel: the WhatsApp steps exist (Y4 adds whatsapp_answer) and are not in the share funnel's report", WHATSAPP_STEPS.join() === "whatsapp_digest,whatsapp_apply,whatsapp_answer" && !(FUNNEL_STEPS as readonly string[]).some((step) => step.startsWith("whatsapp")));
+  }
+
+  // ---- Y4: questions (cards.question, the ask mode), the outbox (questions, results, window_closed) and the Yesterday line
+  {
+    const LINK = (id: string) => `https://app.example.test/applications/${id}`;
+    const q = (key: string, over: Partial<AskQuestion> = {}): AskQuestion => ({ key, label: `Label of ${key}`, type: "text", required: true, ...over });
+    const ctx = (of = 1, at = 0) => ({ applicationId: "app_q", company: "Ledgerly", role: "Backend Engineer", at, of, link: LINK("app_q") });
+
+    // cards.question: the message type follows the question
+    const three = question(q("needs_sponsorship", { type: "radio", options: ["Yes", "No", "Not sure"], label: "Will you need *sponsorship*?" }), ctx(2, 0));
+    check("question: 3 short options are reply buttons whose ids carry the application and the option's place, not its text", three.kind === "buttons" && three.buttons.map((b) => b.title).join() === "Yes,No,Not sure" && three.buttons.map((b) => b.id).join() === "opt:app_q:0,opt:app_q:1,opt:app_q:2" && three.footer === "Question 1 of 2");
+    check("question: the head names the company and the role, and the form's markup is dropped", three.kind === "buttons" && three.text === "*Ledgerly* asks, for Backend Engineer:\n\nWill you need sponsorship?", three.text);
+    const sevenOptions = ["Bengaluru", "Chennai", "Delhi", "Hyderabad", "Mumbai", "Pune", "Remote"];
+    const seven = question(q("office", { type: "select", options: sevenOptions }), ctx());
+    check("question: 7 options are a list of 7 rows behind a Choose button, no footer for a single question", seven.kind === "list" && seven.rows.length === 7 && seven.label === "Choose" && seven.rows[6].id === "opt:app_q:6" && seven.rows[6].title === "Remote" && seven.footer === undefined);
+    const longOption = question(q("why", { type: "radio", options: ["I am authorized to work in India without a visa", "I need a visa"] }), ctx());
+    check("question: options too long for a button go in a list, the full words in the row's description", longOption.kind === "list" && longOption.rows[0].title.length <= 24 && longOption.rows[0].description === "I am authorized to work in India without a visa");
+    const twelve = question(q("country", { type: "select", options: Array.from({ length: 12 }, (_, i) => `Country ${i + 1}`) }), ctx());
+    check("question: more than 10 options is a text prompt listing them", twelve.kind === "text" && twelve.text.includes("Write one of: Country 1; Country 2") && twelve.text.includes("Country 12."));
+    const free = question(q("why_us", { type: "textarea", label: "Why do you want to work here?" }), ctx(3, 2));
+    check("question: no options is a free-text prompt with its place in words", free.kind === "text" && free.text.endsWith(`${copy.writeIt()}\nQuestion 3 of 3.`) && free.text.includes("Why do you want to work here?"));
+    const code = question(q(CODE_KEY, { label: "Enter the 8-character code" }), ctx());
+    check("question: the emailed code gets the code prompt", code.kind === "code" && code.text === "*Ledgerly* emailed you a security code. Write it here and I'll carry on.");
+    const upload = question(q("cover_letter_file", { type: "file" }), ctx());
+    const picker = question(q("start_date", { type: "date" }), ctx());
+    const tick = question(q("ack", { type: "checkbox" }), ctx());
+    check("question: a file upload, a date picker and a bare tick are not asked here: 'One question needs the app' with the link", upload.kind === "app" && upload.text === `One question needs the app: ${LINK("app_q")}` && picker.kind === "app" && tick.kind === "app");
+    const optionalTwo = question(q("newsletter_pref", { type: "radio", options: ["Email", "Phone"], required: false }), ctx());
+    const optionalThree = question(q("shift", { type: "radio", options: ["Day", "Night", "Any"], required: false }), ctx());
+    const optionalText = question(q("portfolio", { required: false }), ctx());
+    check("question: an optional question gets a Skip button or row where there is room, else the *skip* line", optionalTwo.kind === "buttons" && optionalTwo.buttons.at(-1)?.id === "qskip:app_q" && optionalThree.kind === "list" && optionalThree.rows.at(-1)?.title === "Skip" && optionalText.kind === "text" && optionalText.text.includes(copy.optional()));
+    check("question: an option or a skip id parses back, and a deck button does not", JSON.stringify(parseAskId(askId.option("app_7", 2))) === '{"type":"option","applicationId":"app_7","index":2}' && parseAskId(askId.skip("app_7"))?.type === "skip" && parseAskId(askId.start("app_7"))?.type === "start" && parseAskId("apply:job_1") === null && parseAskId("show_me") === null);
+    check("question: a typed reply names an option by its words, its number or the one it begins; else none", matchOption(["Yes", "No"], " yes ") === "Yes" && matchOption(["Yes", "No"], "2") === "No" && matchOption(["Yes, I am authorized", "No"], "yes") === "Yes, I am authorized" && matchOption(["Yes", "No"], "maybe") === null && matchOption(["Yes", "No"], "9") === null && matchOption(["Option A", "Option B"], "option") === null);
+    check("question: a code is 4-10 letters and digits with a digit, spaces and dashes ignored; words are not codes", readCode("12AB 34CD") === "12AB34CD" && readCode("4821-77") === "482177" && readCode("thanks") === null && readCode("I did not get one") === null && readCode("12") === null);
+    check("question: pendingQuestions read through the schema; an entry that does not fit is dropped", pendingFrom([{ key: "a", label: "A", type: "text", required: true }, { label: "no key" }, null]).map((p) => p.key).join() === "a" && pendingFrom("nope").length === 0);
+
+    // the ask mode, against a world of stubs
+    type App = { id: string; company: string; title: string; questions: AskQuestion[]; status: string; waitingSince: number };
+    function askWorld(open: CardJob[] = []) {
+      const apps = new Map<string, App>();
+      const saves: Array<{ applicationId: string; key: string; answer?: string; last: boolean; releaseKeys: string[] }> = [];
+      let failSave = false;
+      const info = (a: App): AskInfo => ({ applicationId: a.id, company: a.company, title: a.title, questions: a.questions, link: LINK(a.id) });
+      const asks: AskDeps = {
+        load: async (_user, id) => {
+          const a = apps.get(id);
+          return a && a.status === "needs_input" ? info(a) : null;
+        },
+        next: async (_user, except) => {
+          const waiting = [...apps.values()].filter((a) => a.status === "needs_input" && !except.includes(a.id)).sort((x, y) => x.waitingSince - y.waitingSince);
+          return waiting[0] ? info(waiting[0]) : null;
+        },
+        save: async (input) => {
+          if (failSave) return "failed";
+          const a = apps.get(input.applicationId);
+          if (!a || a.status !== "needs_input") return "not_waiting";
+          saves.push({ applicationId: input.applicationId, key: input.key, answer: input.answer, last: input.last, releaseKeys: input.releaseKeys });
+          if (input.last) a.status = "queued";
+          return "ok";
+        },
+        isSensitive: (key) => ["current_ctc", "expected_ctc", "salary_expectation", "notice_period", "work_authorization", "needs_sponsorship", "willing_to_relocate"].includes(key),
+      };
+      const clock = { now: new Date("2026-12-03T06:00:00Z") };
+      const deps: ConversationDeps = {
+        now: () => clock.now,
+        loadView: async () => ({ jobs: open, total: open.length, released: open.length, more: false }),
+        releaseMore: async () => null,
+        apply: async () => ({ ok: true, applicationId: "app_new" }),
+        skip: async () => "ok",
+        describeJob: async (id) => ({ id, title: `Role ${id}`, company: `Co ${id}` }),
+        jobUrl: (found) => `https://app.example.test/j/${found.id}`,
+        asks,
+      };
+      const add = (id: string, questions: AskQuestion[], waitingSince = 0, company = `Co ${id}`) => apps.set(id, { id, company, title: `Role ${id}`, questions, status: "needs_input", waitingSince });
+      let state: ConversationState | null = null;
+      return {
+        apps,
+        saves,
+        add,
+        clock,
+        failSave: (value: boolean) => void (failSave = value),
+        info: (id: string) => info(apps.get(id)!),
+        get state() {
+          return state;
+        },
+        set state(value: ConversationState | null) {
+          state = value;
+        },
+        async say(kind: string, text?: string, payload?: string): Promise<Turn> {
+          const turn = await converse({ userId: "alice", morningAt: "08:30", state, message: { kind, text, payload } }, deps);
+          state = turn.state;
+          return turn;
+        },
+      };
+    }
+    const cardJob = (id: string): CardJob => ({ id, title: `Role ${id}`, company: `Co ${id}`, location: "Pune", requiredYears: 3, tier: "good", reason: "Fits." });
+    const texts = (turn: Turn) => turn.replies.map((r) => r.text);
+
+    {
+      // 3 options as buttons, from a deck in progress: the deck is parked, the tap answers, the run resumes, the deck comes back.
+      const w = askWorld([cardJob("j1"), cardJob("j2")]);
+      w.add("app_a", [q("needs_sponsorship", { type: "radio", options: ["Yes", "No", "Not sure"] })]);
+      const deck: ConversationState = { mode: "deck", deck: { jobIds: ["j1", "j2"], at: 1, shownAt: w.clock.now.toISOString() }, updatedAt: w.clock.now.toISOString() };
+      const opened = openAsk(w.info("app_a"), deck, w.clock.now);
+      check("ask: entering sends the first question and parks the deck in progress, its place kept", opened.reply.buttons?.length === 3 && opened.state?.mode === "ask" && opened.state.ask?.applicationId === "app_a" && opened.state.ask.kind === "answers" && opened.state.deck?.at === 1 && opened.state.deck.jobIds.join() === "j1,j2");
+      w.state = opened.state;
+      const tapped = await w.say("button", "No", "opt:app_a:1");
+      check("ask: a tapped option is saved as the answer (the option's words), and it was the last, so the run resumes", w.saves.length === 1 && w.saves[0].answer === "No" && w.saves[0].key === "needs_sponsorship" && w.saves[0].last && w.saves[0].releaseKeys.join() === "needs_sponsorship" && w.apps.get("app_a")?.status === "queued");
+      check("ask: a sensitive answer is acknowledged with 'Saved.' and never echoed", texts(tapped)[0] === "Saved." && texts(tapped).every((t) => !/\bNo\b/.test(t)));
+      check("ask: the last answer says the agent carries on, then the parked deck comes back on the same card", texts(tapped)[1] === copy.carryOn(plain("Co app_a")) && texts(tapped)[2] === copy.backToJobs() && texts(tapped)[3]?.startsWith("*Co j2*") === true && tapped.replies[3].footer === "2 of 2" && w.state?.mode === "deck" && w.state.deck?.at === 1);
+      check("ask: the answer is recorded for the funnel once, under the application", tapped.funnel.length === 1 && tapped.funnel[0].step === "whatsapp_answer" && tapped.funnel[0].jobId === "ask:app_a" && tapped.funnel[0].detail === "answers");
+    }
+
+    {
+      // 7 options as a list; a list reply answers; a typed option name answers too; a reply that fits no option, twice, goes to the app.
+      const w = askWorld();
+      w.add("app_l", [q("office", { type: "select", options: sevenOptions }), q("shift", { type: "radio", options: ["Day", "Night"] })]);
+      const opened = openAsk(w.info("app_l"), null, w.clock.now);
+      w.state = opened.state;
+      check("ask: 7 options go out as a list reply with the question's place", opened.reply.list?.rows.length === 7 && opened.reply.footer === "Question 1 of 2" && opened.reply.applicationId === "app_l");
+      const listed = await w.say("list", "Pune", "opt:app_l:5");
+      check("ask: a list reply is saved, not last, so the application still waits and the next question follows", w.saves.at(-1)?.answer === "Pune" && w.saves.at(-1)?.last === false && w.apps.get("app_l")?.status === "needs_input" && texts(listed)[0] === "Got it: Pune." && listed.replies[1].buttons?.map((b) => b.title).join() === "Day,Night" && w.state?.ask?.index === 1 && w.state.ask.answered?.join() === "office");
+      const wrong = await w.say("text", "evenings please");
+      check("ask: a reply that is not an option gets 'Pick one of these.' and the question again, nothing saved", texts(wrong)[0] === copy.pickOne() && wrong.replies[1].buttons?.length === 2 && w.saves.length === 1 && w.state?.ask?.misses === 1);
+      const wrongAgain = await w.say("text", "whenever");
+      check("ask: the second miss points to the app and leaves the ask; the application still waits there", texts(wrongAgain).join("|") === copy.missToApp(LINK("app_l")) && w.state?.mode === "idle" && w.apps.get("app_l")?.status === "needs_input" && w.saves.length === 1);
+      w.state = openAsk(w.info("app_l"), null, w.clock.now).state;
+      await w.say("text", "6");
+      const typed = await w.say("text", "night");
+      check("ask: an option typed by its number or its words answers too; the last one releases on every answered key", w.saves.at(-2)?.answer === "Pune" && w.saves.at(-1)?.answer === "Night" && w.saves.at(-1)?.last === true && w.saves.at(-1)?.releaseKeys.join() === "office,shift" && texts(typed).at(-1) === copy.carryOn(plain("Co app_l")) && w.state?.mode === "idle");
+    }
+
+    {
+      // free text, a sensitive free-text answer, a code, a wrong code twice
+      const w = askWorld();
+      w.add("app_t", [q("why_us", { type: "textarea" }), q("expected_ctc", { label: "Expected CTC?" })]);
+      w.state = openAsk(w.info("app_t"), null, w.clock.now).state;
+      const first = await w.say("text", "I like what you build.");
+      check("ask: free text is saved as typed, acknowledged without echo, and the next question follows", w.saves[0].answer === "I like what you build." && texts(first)[0] === copy.gotIt() && !texts(first).join().includes("I like what") && texts(first)[1].includes("Expected CTC?"));
+      const pay = await w.say("text", "25 LPA");
+      check("ask: a pay answer is 'Saved.', never echoed back in any reply", w.saves[1].answer === "25 LPA" && texts(pay)[0] === "Saved." && texts(pay).every((t) => !t.includes("25")));
+      const tooLong = askWorld();
+      tooLong.add("app_x", [q("essay", { type: "textarea" })]);
+      tooLong.state = openAsk(tooLong.info("app_x"), null, tooLong.clock.now).state;
+      const longReply = await tooLong.say("text", "x".repeat(2001));
+      check("ask: free text over 2000 characters is refused once, nothing saved", texts(longReply).join() === copy.tooLong() && tooLong.saves.length === 0 && tooLong.state?.ask?.misses === 1);
+
+      const c = askWorld();
+      c.add("app_c", [q(CODE_KEY, { label: "Enter the code" })], 0, "Rubrik");
+      const opened = openAsk(c.info("app_c"), null, c.clock.now);
+      c.state = opened.state;
+      check("ask: an emailed code enters ask with kind code and the code prompt", c.state?.ask?.kind === "code" && opened.reply.text === copy.codeAsk("Rubrik"));
+      const bad = await c.say("text", "I can't find it");
+      check("ask: a reply that is not a code gets the hint once (the TDD's words), nothing saved", texts(bad).join() === "That doesn't look like the code; it's in the email from Rubrik." && c.saves.length === 0 && c.state?.mode === "ask" && c.state.ask?.misses === 1);
+      const badAgain = await c.say("text", "where is it");
+      check("ask: a second wrong code points to the app and leaves the ask", texts(badAgain).join() === copy.missToApp(LINK("app_c")) && c.state?.mode === "idle" && c.saves.length === 0);
+      c.state = openAsk(c.info("app_c"), null, c.clock.now).state;
+      const good = await c.say("text", "4K7Q 2M9X");
+      check("ask: a code is handed over (spaces out) as the last answer, and never echoed", c.saves[0]?.key === CODE_KEY && c.saves[0].answer === "4K7Q2M9X" && c.saves[0].last && texts(good).join() === copy.codeTaken("Rubrik") && !texts(good).join().includes("4K7Q") && good.funnel[0]?.detail === "code");
+      const skipCode = askWorld();
+      skipCode.add("app_s", [q(CODE_KEY)]);
+      skipCode.state = openAsk(skipCode.info("app_s"), null, skipCode.clock.now).state;
+      check("ask: a code cannot be skipped", texts(await skipCode.say("text", "skip")).join() === copy.skipRequired(LINK("app_s")) && skipCode.state?.mode === "ask");
+    }
+
+    {
+      // skip on an optional and on a required question
+      const w = askWorld();
+      w.add("app_k", [q("portfolio", { required: false }), q("notice_period", { label: "Notice period?" })]);
+      w.state = openAsk(w.info("app_k"), null, w.clock.now).state;
+      const skipped = await w.say("text", "I don't know");
+      check("ask: skip on an optional question leaves it empty (nothing saved for it) and moves on", w.saves.length === 1 && w.saves[0].answer === undefined && w.saves[0].last === false && texts(skipped)[0] === copy.skipped() && w.state?.ask?.index === 1 && (w.state.ask.answered ?? []).length === 0);
+      const required = await w.say("text", "skip");
+      check("ask: skip on a required question points to the app and keeps the question on screen", texts(required).join() === copy.skipRequired(LINK("app_k")) && w.state?.mode === "ask" && w.state.ask?.index === 1 && w.saves.length === 1);
+      const tappedSkip = askWorld();
+      tappedSkip.add("app_ts", [q("pronouns", { type: "radio", options: ["She", "He"], required: false })]);
+      tappedSkip.state = openAsk(tappedSkip.info("app_ts"), null, tappedSkip.clock.now).state;
+      const last = await tappedSkip.say("button", "Skip", "qskip:app_ts");
+      check("ask: a tapped Skip on the last (optional) question still resumes the run, with nothing to release", tappedSkip.saves[0].answer === undefined && tappedSkip.saves[0].last && tappedSkip.saves[0].releaseKeys.length === 0 && last.funnel.length === 0 && tappedSkip.state?.mode === "idle");
+    }
+
+    {
+      // finished in the app meanwhile; two asks queued oldest first; the template's tap; a deck tap; later; a failed save
+      const w = askWorld();
+      w.add("app_1", [q("why_us")], 1);
+      w.state = openAsk(w.info("app_1"), null, w.clock.now).state;
+      w.apps.get("app_1")!.status = "submitted";
+      const gone = await w.say("text", "Because.");
+      check("ask: an application finished in the app meanwhile gets 'Done in the app, thanks.' and the ask is cleared", texts(gone).join() === copy.doneInApp() && w.state?.mode === "idle" && w.saves.length === 0);
+
+      const two = askWorld();
+      two.add("app_old", [q("why_us")], 1);
+      two.add("app_new", [q("city", { type: "radio", options: ["Pune", "Goa"] })], 2);
+      two.add("app_newest", [q("years")], 3);
+      two.state = openAsk(two.info("app_old"), null, two.clock.now).state;
+      const done = await two.say("text", "Because.");
+      check("ask: two asks at once: when one ends, the next oldest waiting application's question is sent and becomes the ask", texts(done)[1] === copy.carryOn(plain("Co app_old")) && done.replies[2].buttons?.[0].id === "opt:app_new:0" && two.state?.ask?.applicationId === "app_new");
+
+      const tap = askWorld([cardJob("j1")]);
+      tap.add("app_tpl", [q("years", { label: "Years of Go?" })]);
+      const started = await tap.say("button", "Answer here", askId.start("app_tpl"));
+      check("ask: the template's 'Answer here' tap from idle sends the question and enters ask", texts(started)[0].includes("Years of Go?") && tap.state?.mode === "ask" && tap.state.ask?.applicationId === "app_tpl");
+      const deckTap = await tap.say("button", "Apply", "apply:j1");
+      check("ask: a tap on a parked job card restates the question, not counted as a miss, nothing applied", texts(deckTap)[0].includes("Years of Go?") && tap.state?.ask?.misses === 0 && tap.saves.length === 0);
+      tap.failSave(true);
+      const failed = await tap.say("text", "4");
+      check("ask: an answer that could not be saved says so with the app link and keeps the question", texts(failed).join() === copy.notSaved(LINK("app_tpl")) && tap.state?.mode === "ask" && tap.state.ask?.index === 0);
+      tap.failSave(false);
+      const later = await tap.say("text", "later");
+      check("ask: 'later' leaves the question waiting in the app and leaves the ask", texts(later).join() === copy.later(LINK("app_tpl")) && tap.state?.mode === "idle" && tap.apps.get("app_tpl")?.status === "needs_input");
+      const goneTap = await tap.say("button", "Answer here", askId.start("app_missing"));
+      check("ask: a template tapped after the application was answered in the app gets 'Done in the app, thanks.'", texts(goneTap).join() === copy.doneInApp());
+      const changed = askWorld();
+      changed.add("app_ch", [q("a1"), q("a2")]);
+      changed.state = openAsk(changed.info("app_ch"), null, changed.clock.now).state;
+      changed.apps.get("app_ch")!.questions = [q("b1", { label: "New question" })];
+      const fresh = await changed.say("text", "an answer");
+      check("ask: when the application asks something else now, the new question is asked afresh and nothing is saved", texts(fresh)[0].includes("New question") && changed.state?.ask?.keys.join() === "b1" && changed.saves.length === 0);
+      const noAsks = await converse({ userId: "alice", morningAt: "08:30", state: { mode: "ask", ask: { applicationId: "x", kind: "answers", index: 0, keys: ["k"] }, updatedAt: new Date().toISOString() }, message: { kind: "text", text: "jobs" } }, { ...({} as ConversationDeps), now: () => new Date(), loadView: async () => null, releaseMore: async () => null, apply: async () => ({ ok: false, reason: "not_found" }), skip: async () => "not_found", describeJob: async () => null, jobUrl: () => "" });
+      check("ask: without the ask deps (Y3's binding) an ask in the state reads as idle", texts(noAsks).join() === copy.noSet());
+    }
+
+    // the outbox: questions and results (whatsapp-send)
+    {
+      type Sent = { kind: string; text?: string; name?: string; params?: string[]; payloads?: string[]; applicationId?: string | null };
+      function outboxWorld(over: { lastInboundAt?: Date | null; optedOut?: boolean; state?: ConversationState | null } = {}) {
+        const memory = memoryStore();
+        const now = new Date("2026-12-03T10:00:00Z");
+        memory.links.set("alice", { userId: "alice", phone: "+919876543210", linkedAt: new Date("2026-11-20T00:00:00Z"), optedOutAt: over.optedOut ? new Date("2026-12-01T00:00:00Z") : null, pausedUntil: null, timezone: "Asia/Kolkata", morningAt: "08:30", dropsPerDay: 2, lastInboundAt: over.lastInboundAt === undefined ? new Date("2026-12-03T09:00:00Z") : over.lastInboundAt, lastOutboundAt: null, state: over.state ?? null, plan: null });
+        const sent: Sent[] = [];
+        const fail = { free: null as null | "window_closed" | "other", template: null as null | "other" };
+        const freeForm = (kind: string) => async (target: { applicationId?: string | null }, text: string) => {
+          if (fail.free) throw new WhatsAppSendError(fail.free, fail.free === "window_closed" ? "131047" : "131000");
+          return (sent.push({ kind, text, applicationId: target.applicationId }), "w");
+        };
+        const waiting = new Map<string, AskInfo>();
+        const results = new Map<string, ResultFacts>();
+        const deps = {
+          store: memory.store,
+          client: {
+            sendText: freeForm("text"),
+            sendButtons: freeForm("buttons"),
+            sendList: freeForm("list"),
+            sendTemplate: async (_target: unknown, name: string, params: string[], payloads: string[] = []) => {
+              if (fail.template) throw new WhatsAppSendError("other", "132000");
+              return (sent.push({ kind: "template", name, params, payloads }), "w");
+            },
+          },
+          loadAsk: async (_user: string, id: string) => waiting.get(id) ?? null,
+          loadResult: async (_user: string, id: string) => results.get(id) ?? null,
+          now: () => now,
+        };
+        return { memory, sent, fail, waiting, results, deps, state: () => readState(memory.links.get("alice")?.state) };
+      }
+      const asking = (id: string, questions: AskQuestion[]): AskInfo => ({ applicationId: id, company: "Ledgerly", title: "Backend Engineer", questions, link: LINK(id) });
+
+      const o1 = outboxWorld({ state: { mode: "deck", deck: { jobIds: ["j1"], at: 0, shownAt: "2026-12-03T09:59:00Z" }, updatedAt: "2026-12-03T09:59:00Z" } });
+      o1.waiting.set("app_1", asking("app_1", [q("needs_sponsorship", { type: "radio", options: ["Yes", "No"] })]));
+      check("outbox: inside the window a question goes out as buttons and the chat enters ask, the deck parked", (await deliver("alice", { type: "question", applicationId: "app_1" }, o1.deps)) === "asked" && o1.sent.length === 1 && o1.sent[0].kind === "buttons" && o1.sent[0].applicationId === "app_1" && o1.state()?.mode === "ask" && o1.state()?.deck?.jobIds.join() === "j1");
+      o1.waiting.set("app_2", asking("app_2", [q("why_us")]));
+      check("outbox: a second application's question waits while the first is on screen (two asks queued)", (await deliver("alice", { type: "question", applicationId: "app_2" }, o1.deps)) === "queued" && o1.sent.length === 1 && o1.state()?.ask?.applicationId === "app_1");
+
+      const o2 = outboxWorld({ lastInboundAt: new Date("2026-12-02T09:00:00Z") });
+      o2.waiting.set("app_1", asking("app_1", [q("why_us")]));
+      check("outbox: a window closed for 25 hours sends the needs-you template (company, role, the Answer here payload), not the question", (await deliver("alice", { type: "question", applicationId: "app_1" }, o2.deps)) === "template" && o2.sent.length === 1 && o2.sent[0].name === NEEDS_YOU_TEMPLATE && o2.sent[0].name === "swipeapply_needs_you" && o2.sent[0].params?.join() === "Ledgerly,Backend Engineer" && o2.sent[0].payloads?.join() === "ask:app_1" && o2.state() === null);
+
+      const o3 = outboxWorld();
+      o3.waiting.set("app_1", asking("app_1", [q("why_us")]));
+      o3.fail.free = "window_closed";
+      check("outbox: Meta's 131047 on the free-form question sends the template once and does not throw (no retry)", (await deliver("alice", { type: "question", applicationId: "app_1" }, o3.deps)) === "template" && o3.sent.length === 1 && o3.sent[0].name === "swipeapply_needs_you" && o3.state() === null);
+      o3.fail.template = "other";
+      check("outbox: and a template that fails after it is reported, not retried", (await deliver("alice", { type: "question", applicationId: "app_1" }, o3.deps)) === "template_failed" && o3.sent.length === 1);
+      const o4 = outboxWorld();
+      o4.waiting.set("app_1", asking("app_1", [q("why_us")]));
+      o4.fail.free = "other";
+      let threw = false;
+      try {
+        await deliver("alice", { type: "question", applicationId: "app_1" }, o4.deps);
+      } catch (error) {
+        threw = error instanceof WhatsAppSendError && error.kind === "other";
+      }
+      check("outbox: any other send error is thrown, so the queue retries it (3 times, with backoff)", threw && o4.sent.length === 0);
+
+      const o5 = outboxWorld();
+      o5.waiting.set("app_f", asking("app_f", [q("resume_file", { type: "file" })]));
+      check("outbox: a first question the chat cannot ask sends 'One question needs the app' and enters no ask", (await deliver("alice", { type: "question", applicationId: "app_f" }, o5.deps)) === "to_app" && o5.sent[0].text === copy.needsApp(LINK("app_f")) && o5.state() === null);
+      check("outbox: nothing for an application no longer waiting, or a user who stopped", (await deliver("alice", { type: "question", applicationId: "app_gone" }, o5.deps)) === "not_waiting" && (await deliver("alice", { type: "question", applicationId: "app_f" }, outboxWorld({ optedOut: true }).deps)) === "no_link");
+
+      const facts = (status: string, error: string | null = null, withPerson = false): ResultFacts => ({ status, error, company: "Ledgerly", title: "Backend Engineer", withPerson, link: LINK("app_r") });
+      check("result: submitted is 'Sent: <role> at <company>.' with the application link", resultText(facts("submitted")) === `Sent: Backend Engineer at Ledgerly.\n${LINK("app_r")}`);
+      check("result: failed is 'Didn't go through' with the reason in the app's own words", resultText(facts("failed", "The job is no longer open")) === `Didn't go through: Backend Engineer at Ledgerly. This job is closed. The company has taken the posting down. Skip it.\n${LINK("app_r")}` && resultText(facts("failed", "The job is no longer open"))!.includes(explainOutcome("failed", "The job is no longer open").headline));
+      check("result: blocked and cancelled too, each in the app's words", resultText(facts("blocked", "max_per_company_per_week"))!.startsWith("Didn't go through: Backend Engineer at Ledgerly. Enough applications to this company. Your agent has applied here several times this week.") && resultText(facts("cancelled"))!.startsWith("Didn't go through: Backend Engineer at Ledgerly. Cancelled. Retry if you still want to apply."));
+      check("result: a handoff waiting for a person is 'Ready for you to press Submit on your laptop'", resultText(facts("queued", null, true)) === `Ready for you to press Submit on your laptop: ${LINK("app_r")}`);
+      check("result: a run that goes on (queued for a retry, waiting on the user, may have been sent) says nothing", resultText(facts("queued")) === null && resultText(facts("needs_input")) === null && resultText(facts("pending_verification")) === null);
+      const r1 = outboxWorld();
+      r1.results.set("app_r", facts("submitted"));
+      check("outbox: a result inside the window goes out as text, tied to the application", (await deliver("alice", { type: "result", applicationId: "app_r" }, r1.deps)) === "sent" && r1.sent[0].kind === "text" && r1.sent[0].text?.startsWith("Sent: ") === true && r1.sent[0].applicationId === "app_r");
+      const r2 = outboxWorld({ lastInboundAt: new Date("2026-12-02T09:00:00Z") });
+      r2.results.set("app_r", facts("failed", "worker stopped"));
+      check("outbox: a result outside the window is never a template: it waits for the morning", (await deliver("alice", { type: "result", applicationId: "app_r" }, r2.deps)) === "waits" && r2.sent.length === 0);
+      const r3 = outboxWorld();
+      r3.results.set("app_r", facts("submitted"));
+      r3.fail.free = "window_closed";
+      check("outbox: a result Meta refuses with 131047 waits too, no template, no retry", (await deliver("alice", { type: "result", applicationId: "app_r" }, r3.deps)) === "waits" && r3.sent.length === 0);
+      r3.results.set("app_q", facts("queued"));
+      check("outbox: a run that goes on sends nothing", (await deliver("alice", { type: "result", applicationId: "app_q" }, r3.deps)) === "nothing");
+      const failedRows = memoryStore();
+      await failedRows.store.recordFailedSend({ userId: "alice", kind: "result", applicationId: "app_r", error: "other:131000" });
+      const row = [...failedRows.messages.values()][0];
+      check("outbox: a send that failed for good is a failed outbound row with the code only", row?.status === "failed" && row.error === "other:131000" && row.direction === "out" && row.applicationId === "app_r");
+    }
+
+    // the morning digest's Yesterday line: free-form only (the template keeps its two approved variables)
+    {
+      const memory = memoryStore();
+      const base = { userId: "alice", phone: "+919876543210", linkedAt: new Date("2026-11-20T00:00:00Z"), optedOutAt: null, pausedUntil: null, timezone: "Asia/Kolkata", morningAt: "08:30", dropsPerDay: 2, lastOutboundAt: null, state: null, plan: null };
+      memory.links.set("alice", { ...base, lastInboundAt: new Date("2026-12-03T02:00:00Z") });
+      const free: string[] = [];
+      const templates: string[][] = [];
+      const deps = (counts: { sent: number; needsYou: number }) => ({
+        store: memory.store,
+        client: {
+          sendTemplate: async (_t: unknown, _name: string, params: string[]) => (templates.push(params), "w"),
+          sendButtons: async (_t: unknown, text: string) => (free.push(text), "w"),
+        },
+        loadView: async () => ({ jobs: [cardJob("a"), cardJob("b")], total: 12, released: 4, more: true }),
+        yesterday: async () => counts,
+        track: async () => undefined,
+        now: () => new Date("2026-12-03T03:05:00Z"),
+      });
+      await runNudge(deps({ sent: 2, needsYou: 1 }));
+      check("digest: the free-form morning adds 'Yesterday: 2 sent, 1 needs you.'", free[0] === "Good morning. 12 jobs fit you today, 2 ready now.\nYesterday: 2 sent, 1 needs you.", free[0]);
+      memory.links.set("alice", { ...base, lastInboundAt: new Date("2026-12-01T02:00:00Z") });
+      await runNudge(deps({ sent: 2, needsYou: 1 }));
+      check("digest: the template keeps its two variables and no Yesterday line", templates.length === 1 && templates[0].join() === "12,2");
+      memory.links.set("alice", { ...base, lastInboundAt: new Date("2026-12-04T02:00:00Z") });
+      await runNudge({ ...deps({ sent: 0, needsYou: 0 }), now: () => new Date("2026-12-04T03:05:00Z") });
+      check("digest: nothing to count adds no line", free[1] === "Good morning. 12 jobs fit you today, 2 ready now." && copy.yesterday(3, 2) === "Yesterday: 3 sent, 2 need you.");
+    }
+
+    // the Graph body of a list question with its footer
+    {
+      const memory = memoryStore();
+      const bodies: Array<Record<string, unknown>> = [];
+      const stub = (async (_url: string | URL | Request, init?: RequestInit) => (bodies.push(JSON.parse(String(init?.body))), new Response(JSON.stringify({ messages: [{ id: `wamid.L${bodies.length}` }] }), { status: 200 }))) as typeof fetch;
+      const client = createClient({ store: memory.store, fetchImpl: stub });
+      const list = question(q("office", { type: "select", options: sevenOptions }), ctx(2, 1));
+      if (list.kind === "list") await client.sendList({ to: "+919876543210", userId: "alice", applicationId: "app_q" }, list.text, list.label, list.rows, list.footer);
+      const interactive = bodies[0]?.interactive as { type: string; footer?: { text: string }; action: { button: string; sections: Array<{ rows: Array<{ id: string }> }> } } | undefined;
+      check("client: a list question goes out as an interactive list with its footer, and its row is tied to the application", interactive?.type === "list" && interactive.footer?.text === "Question 2 of 2" && interactive.action.button === "Choose" && interactive.action.sections[0].rows.length === 7 && memory.messages.get("wamid.L1")?.applicationId === "app_q" && memory.messages.get("wamid.L1")?.kind === "list");
+    }
   }
 
   console.log(failed === 0 ? `whatsapp-test PASS (${total} checks)` : `whatsapp-test FAIL (${failed} of ${total} checks)`);

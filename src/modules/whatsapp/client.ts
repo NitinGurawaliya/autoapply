@@ -89,14 +89,15 @@ export function createClient({ store, fetchImpl = fetch, now = () => new Date() 
       });
     },
 
-    /** Up to 10 rows; `label` is the button that opens the list. */
-    sendList: (target: SendTarget, text: string, label: string, rows: ListRow[]) => {
+    /** Up to 10 rows; `label` is the button that opens the list; an optional footer line (a question's "1 of 3"). */
+    sendList: (target: SendTarget, text: string, label: string, rows: ListRow[], footer?: string) => {
       if (rows.length < 1 || rows.length > 10) throw new Error("sendList takes 1 to 10 rows");
       return send(target, "list", {
         type: "interactive",
         interactive: {
           type: "list",
           body: { text },
+          ...(footer ? { footer: { text: clip(footer, 60) } } : {}),
           action: { button: clip(label, 20), sections: [{ title: "Options", rows: rows.map((row) => ({ id: row.id, title: clip(row.title, 24), ...(row.description ? { description: clip(row.description, 72) } : {}) })) }] },
         },
       });
