@@ -174,7 +174,8 @@ Rules in `config/rules.json`, read by `modules/governance` like every other:
 
 | Rule | Default | Meaning |
 |---|---|---|
-| `whatsapp_drops_per_day` | 2 | upper bound of random drops; the user's own setting may only lower it |
+| `whatsapp_drops_per_day` | 6 (was 2, Y9) | upper bound of fresh drops (§4.15); the user's own setting may only lower it |
+| `whatsapp_template_drops_per_day` | 2 (Y9) | drops sent as the paid template while the window is closed |
 | `whatsapp_messages_per_user_per_day` | 30 | every outbound counted; asks beyond it are sent to the app only |
 | `whatsapp_quiet_hours` | `["21:00", "10:00"]` | local; nothing proactive inside; replies to the user's own messages are always allowed |
 | `whatsapp_min_gap_minutes` | 180 | between two proactive messages |
@@ -282,6 +283,15 @@ Owner, 3 Dec: the agent talks to the user the way a person would, not in fixed l
 **Limits and failure.** Rule `whatsapp_model_calls_per_user_per_day` (60): past it, rules only and the app link. A model error, a reply that fails the schema, or `WHATSAPP_AGENT_TIMEOUT_MS` (8 s) gives the fixed help line; the conversation never stops. The `llm tokens` log line is kept; the user's text and the reply are never logged. Cost: about 1,500 input and 150 output tokens a message on Flash.
 
 **Tests.** Offline, with a stubbed model: an invented job id refused; apply only through `swipeRight`; ask mode and STOP never call the model; a reply with an unknown company replaced; timeout falls back. Live, `scripts/whatsapp-agent-eval.ts`: 30 recorded messages (Hinglish included) against real Vertex with fixed facts; each must give the expected action and a reply whose companies and numbers are all in the facts; PASS at 27 of 30 or better, and the run prints the misses.
+
+### 4.15 Fresh drops: a job the moment it comes in (Y9, owner, 3 Dec)
+
+Owner, 3 Dec: "why would anyone wait for tomorrow ... the moment jobs come to site we send to user and it applies", as seamless as Backdoor (backdoorai.app: all in one chat, one tap; its homepage says each new email "waits for your SEND"). This replaces the random-time drops of §4.6 items 1 and 3 and Y5's drawn times; the morning digest stays as the day's summary.
+
+1. **Trigger.** Ingest lands every hour (`jobs.yml`, :47) and the tail embeds and judges the new jobs (`afterIngest`, `warmFeeds`). The 5-minute nudge reads the newest `Job.firstSeenAt` once per tick; a link whose last scan (`plan.scannedAt`) is older, and whose pace allows a drop now, gets `loadFresh`: its ranked feed (`rankedFeed`, the same ranking as the app), only jobs first seen in the last 24 hours and after the link, tier strong or good, unswiped, not already dropped (`plan.sentJobs`, the last 200, kept across days). The best one goes out. Nothing left to send sets `scannedAt` to the newest job, so a quiet hour costs one query.
+2. **The message.** The same card as the deck (company, role, the why, place), with **Apply** and **Skip**: one tap applies, through `swipeRight` with every rule (unchanged: a submit still needs the user's yes for that job). Any question the run raises comes back in the chat (§4.7); guess-and-send keeps those rare. Window open: the free card. Window closed: the `swipeapply_drop` template (Meta prices it as marketing, about ₹0.86), at most `whatsapp_template_drops_per_day` a day; past that the job waits until the user writes or the morning set.
+3. **Pace** (`dropCheck`, nothing is given up: a held job stays fresh for 24 hours and goes at the next allowed tick): quiet hours 23:00–08:00 local (held to the morning), `whatsapp_min_gap_minutes` 30 since the last outbound, the day's drops at `dropsPerDay` (default and rule 6, the user may lower it), the message cap, ask mode, and the back-off after 3 drops without a reply (then only the morning until the user writes).
+4. **Copy.** No "tomorrow": the end of a set says new jobs come as they are posted; the link and start lines say so too.
 
 ---
 

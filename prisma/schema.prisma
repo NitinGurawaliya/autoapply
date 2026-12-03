@@ -781,8 +781,8 @@ model WhatsAppLink {
   timezone       String    @default("Asia/Kolkata")
   // HH:mm in the user's zone
   morningAt      String    @default("08:30")
-  // 0-3, bounded by the whatsapp_drops_per_day rule (Y5)
-  dropsPerDay    Int       @default(2)
+  // New jobs a day sent as they come in (Y9), 0 to the whatsapp_drops_per_day rule
+  dropsPerDay    Int       @default(6)
   // The service window: open while now - lastInboundAt is under 24 hours
   lastInboundAt  DateTime?
   lastOutboundAt DateTime?

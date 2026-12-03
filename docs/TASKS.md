@@ -382,5 +382,6 @@ Design: [docs/whatsapp/TDD.md](whatsapp/TDD.md) (v1, 26 Nov; the seven decisions
 - [~] [Y4 — Questions and results on WhatsApp](whatsapp/TASKS.md#y4)
 - [~] [Y5 — Drops, pace and consent](whatsapp/TASKS.md#y5)
 - [x] [Y6 — The conversational agent](whatsapp/TASKS.md#y6)
+- [x] [Y9 — Fresh drops: a job the moment it comes in](whatsapp/TASKS.md#y9)
 - [ ] [Y7 — The real number, end to end, switch-on](whatsapp/TASKS.md#y7)
 - [ ] [Y8 — A resume sent as a document (only on numbers)](whatsapp/TASKS.md#y8)

@@ -59,7 +59,7 @@ function Rows({ morningAt, dropsPerDay }: { morningAt: string | null; dropsPerDa
     <div className="flex flex-col divide-y divide-line-strong text-sm">
       <p className="m-0 py-3 first:pt-0">Mornings at <span className="tabular-nums">{morningAt ?? "08:30"}</span></p>
       <p className="m-0 py-3 last:pb-0">
-        <span className="tabular-nums">{dropsPerDay ?? 2}</span> job {dropsPerDay === 1 ? "drop" : "drops"} a day
+        Up to <span className="tabular-nums">{dropsPerDay ?? 6}</span> new {dropsPerDay === 1 ? "job" : "jobs"} a day, as they&apos;re posted
       </p>
     </div>
   );

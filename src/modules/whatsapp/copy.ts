@@ -11,7 +11,7 @@ export const MORNING_TEMPLATE = "swipeapply_morning";
 
 export const copy = {
   /** After "Join <code>" is accepted (Y1 page, chat, "Linked."). */
-  linked: (morningAt: string) => `Linked. I'll message you at ${morningAt} with the day's jobs; write *jobs* any time.\nWrite *stop* to stop.`,
+  linked: (morningAt: string) => `Linked. I'll send you jobs that fit the moment they're posted; tap *Apply* and I do the rest. A summary comes at ${morningAt}, and you can write *jobs* any time.\nWrite *stop* to stop.`,
   /** One reply to a number nobody linked, once a day, nothing more (TDD 4.5 item 4; Y1 page, "A stranger's number"). */
   stranger: () => `This is SwipeApply's agent. Link your account from the app: ${appBase()}/account`,
   /** A "Join <code>" that was refused. Not on the Y1 page: new in Y2, for the owner's eye with the rest. */
@@ -24,7 +24,7 @@ export const copy = {
   /** Apply took (Y1 page, chat, 08:42). */
   applying: (company: string) => `Applying to *${company}*. I'll tell you when it's sent or if I need anything.`,
   /** The end of the deck (Y1 page, "End of the set"). */
-  endOfSet: (morningAt: string) => `That's today's set. Tomorrow at ${morningAt}.`,
+  endOfSet: () => "That's all for now. New ones come here the moment they're posted.",
   /** "Apply to all" refused (Y1 page, "Apply to all"). */
   applyAll: () => "Each one is a real application. Apply on this one?",
   /** A rule stopped Apply: the app's own words, headline then next step (Y1 page, "Apply, a rule stops it"; lib/explain.ts). */
@@ -94,7 +94,7 @@ export const copy = {
   /** Anything but yes after STOP (Y1 page, "Stop, not confirmed"). */
   kept: () => "Kept.",
   /** "start" after STOP or a pause. New in Y5, not on the Y1 page. */
-  started: (morningAt: string) => `Back on. I'll message you at ${morningAt} with the day's jobs; write *jobs* any time.`,
+  started: (morningAt: string) => `Back on. New jobs come here the moment they're posted, and a summary at ${morningAt}; write *jobs* any time.`,
   /** "pause N days" (Y1 page, "Pause"); `until` is the day in words, "30 Nov". */
   paused: (days: number, until: string) => `Paused for ${days} ${days === 1 ? "day" : "days"}. I'll message you again on ${until}.`,
   /** A bare "pause". New in Y5. */
@@ -114,7 +114,7 @@ export const copy = {
   /** A filter that leaves no job of today's set. */
   noneMatch: () => "None of today's jobs match that. Write *jobs* for all of them.",
   morningSet: (time: string) => `Done: the morning message comes at ${time} from tomorrow.`,
-  dropsSet: (drops: number) => (drops === 0 ? "Done: no job drops during the day, only the morning message." : `Done: at most ${drops} job ${drops === 1 ? "drop" : "drops"} a day.`),
+  dropsSet: (drops: number) => (drops === 0 ? "Done: no new jobs during the day, only the morning message." : `Done: at most ${drops} new ${drops === 1 ? "job" : "jobs"} a day, as they're posted.`),
   /** A setting out of its bounds (a time that is not HH:mm, more drops than the rule allows). */
   settingBad: () => `I can't set that. The settings are in the app: ${appBase()}/account`,
   /** Resume while nothing is paused. */

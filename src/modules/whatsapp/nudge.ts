@@ -3,7 +3,7 @@ import { digestParams, dropParams, jobCard } from "./cards";
 import { DECK_IDLE_MS, type View } from "./conversation";
 import { copy, DROP_TEMPLATE, MORNING_TEMPLATE } from "./copy";
 import { dayStart, dropCheck, due, planFor } from "./schedule";
-import { readState, type DayPlan } from "./state";
+import { readState, SENT_JOBS_KEPT, type DayPlan } from "./state";
 import type { LinkRow, Store } from "./store";
 import type { WhatsAppStep } from "@/lib/funnel";
 import type { WhatsAppPace } from "@/modules/governance/rules";
@@ -15,12 +15,14 @@ import type { WhatsAppPace } from "@/modules/governance/rules";
  * closed, the same words as a free-form message with the button when it is open. A day with fewer than 2 jobs sends nothing.
  * Dependencies come in, so it is tested offline (scripts/whatsapp-test.ts). The template variables are two counts: no personal data.
  *
- * Y5 (TDD 4.6 items 1 to 4, 4.8): the drops. A drop whose time has come goes out when `dropCheck` lets it (not in the quiet
- * hours, under the day's message cap, the gap since the last outbound, not in ask mode, not after the back-off) and a job of
- * today's set is still unswiped: the next one, as the plain card (its buttons carry the job id) while the 24-hour window is
- * open, as the template `swipeapply_drop` (company, role, the fit; quick replies Apply and Skip with the card's own button
- * ids) when it is closed. A drop that waits is tried at the next tick until its time has passed; one sent counts one more
- * `ignored` until the user writes.
+ * Y9 (TDD 4.15, owner 3 Dec: "the moment jobs come to site we send to user"): the drops are new jobs. When a job newer than
+ * the user's last scan exists (`newestJobAt`, one query a tick) and `dropCheck` lets a drop go (not in the quiet hours,
+ * under the day's drops and messages, the gap since the last outbound, not in ask mode, not after the back-off),
+ * `loadFresh` reads the user's ranked fits first seen in the last day and the best one not dropped before goes out: the
+ * plain card (Apply, Skip, More; one tap applies through `swipeRight`) while the 24-hour window is open, the template
+ * `swipeapply_drop` (company, role, the fit; quick replies Apply and Skip with the card's own ids) when it is closed, at most
+ * `templateDropsPerDay` a day. Nothing left to send marks the scan done; a job held back goes at a later tick. One sent
+ * counts one more `ignored` until the user writes.
  */
 
 export type NudgeDeps = {
@@ -34,24 +36,30 @@ export type NudgeDeps = {
    */
   yesterday?: (userId: string, now: Date) => Promise<{ sent: number; needsYou: number }>;
   track: (step: WhatsAppStep, context: { userId: string; jobId: string; detail: string }) => Promise<void>;
-  /** Y5: the `whatsapp_*` rules (modules/governance whatsappRules). Left out (Y3's tests), no drops are drawn or sent. */
+  /** Y5: the `whatsapp_*` rules (modules/governance whatsappRules). Left out (Y3's tests), no drops are sent. */
   pace?: WhatsAppPace;
-  /** The dice of the drop times; Math.random unless a test seeds it. */
-  random?: () => number;
+  /** Y9: the newest `Job.firstSeenAt` (null with no jobs); read once a tick. Left out, no drops are sent. */
+  newestJobAt?: () => Promise<Date | null>;
+  /** Y9: the user's ranked fits first seen after `since`, unswiped, best first (the same ranking as the app). */
+  loadFresh?: (userId: string, since: Date) => Promise<View["jobs"]>;
   now?: () => Date;
   warn?: (what: string) => void;
 };
 
-export type NudgeResult = { planned: number; digests: number; skipped: number; failed: number; drops: number; dropsGivenUp: number };
+export type NudgeResult = { planned: number; digests: number; skipped: number; failed: number; drops: number; held: number; scanned: number };
 
 const WINDOW_MS = 24 * 3600_000;
 const MAX_TRIES = 3;
+/** A job is new for this long after ingest first saw it: held back longer (the night, the day's cap), it is not dropped. */
+export const FRESH_MS = 24 * 3600_000;
 
 export async function runNudge(deps: NudgeDeps): Promise<NudgeResult> {
   const { store, client } = deps;
   const now = (deps.now ?? (() => new Date()))();
-  const result: NudgeResult = { planned: 0, digests: 0, skipped: 0, failed: 0, drops: 0, dropsGivenUp: 0 };
+  const result: NudgeResult = { planned: 0, digests: 0, skipped: 0, failed: 0, drops: 0, held: 0, scanned: 0 };
   const pace = deps.pace;
+  // Y9: one query a tick; a user whose last scan saw this job already is not read again.
+  const newest = pace && deps.newestJobAt && deps.loadFresh ? await deps.newestJobAt().catch(() => null) : null;
 
   async function sendDigest(link: LinkRow, total: number, ready: number): Promise<"free" | "template"> {
     const target = { to: link.phone, userId: link.userId };
@@ -70,28 +78,33 @@ export async function runNudge(deps: NudgeDeps): Promise<NudgeResult> {
     return "template";
   }
 
-  /** Y5: the due drop of this plan: sent, left for a later tick, or given up for today. */
-  async function drop(link: LinkRow, plan: DayPlan, pace: WhatsAppPace) {
-    const index = plan.nextDrop ?? 0;
-    const giveUp = async () => {
-      await store.savePlan(link.userId, { ...plan, nextDrop: index + 1 });
-      result.dropsGivenUp += 1;
-    };
+  /** Y9: the best new job not dropped before, when there is one and the pace allows it; else held for a later tick. */
+  async function drop(link: LinkRow, plan: DayPlan, pace: WhatsAppPace, newest: Date) {
+    if (plan.scannedAt && Date.parse(plan.scannedAt) >= newest.getTime()) return;
     const outboundToday = await store.countOutboundSince(link.userId, dayStart(now, link.timezone));
-    const verdict = dropCheck({ plan, link, now, pace, outboundToday });
-    if (!verdict.send) {
-      if (verdict.final) await giveUp();
+    const open = Boolean(link.lastInboundAt && now.getTime() - link.lastInboundAt.getTime() < WINDOW_MS);
+    // Held for a later tick: the pace, or the window closed with the day's paid templates used (then the job waits for the
+    // user's next message or the morning set).
+    if (!dropCheck({ plan, link, now, pace, outboundToday }).send || (!open && (plan.sentTemplates ?? 0) >= pace.templateDropsPerDay)) {
+      result.held += 1;
       return;
     }
-    // The next unswiped job of today's set; none left, no drop today at this time.
-    const view = await deps.loadView(link.userId);
-    const job = view?.jobs[0];
-    if (!job) return giveUp();
+
+    const since = new Date(Math.max(now.getTime() - FRESH_MS, link.linkedAt.getTime()));
+    const sentBefore = new Set(plan.sentJobs ?? []);
+    const fresh = (await deps.loadFresh!(link.userId, since)).filter((job) => !sentBefore.has(job.id));
+    result.scanned += 1;
+    const job = fresh[0];
+    if (!job) {
+      await store.savePlan(link.userId, { ...plan, scannedAt: newest.toISOString() });
+      return;
+    }
+    const remember = (jobs: string[]) => [...jobs, job.id].slice(-SENT_JOBS_KEPT);
 
     const target = { to: link.phone, userId: link.userId };
     let how: "free" | "template" | null = null;
     try {
-      if (link.lastInboundAt && now.getTime() - link.lastInboundAt.getTime() < WINDOW_MS) {
+      if (open) {
         try {
           const card = jobCard(job);
           await client.sendButtons(target, card.text, card.buttons, card.footer);
@@ -101,19 +114,28 @@ export async function runNudge(deps: NudgeDeps): Promise<NudgeResult> {
         }
       }
       if (!how) {
+        if ((plan.sentTemplates ?? 0) >= pace.templateDropsPerDay) {
+          result.held += 1;
+          return;
+        }
         const card = jobCard(job);
         // The template's quick replies carry the card's own Apply and Skip ids: a tap hours later is about this job.
         await client.sendTemplate(target, DROP_TEMPLATE, [...dropParams(job)], [card.buttons[0].id, card.buttons[1].id]);
         how = "template";
       }
     } catch (error) {
-      // A drop is a nudge, not a promise: one that fails is given up for today, the next one is drawn as planned.
-      await giveUp();
+      // A drop is a nudge, not a promise: one that fails is not tried again (the job counts as dropped), the next one comes.
+      await store.savePlan(link.userId, { ...plan, sentJobs: remember(plan.sentJobs ?? []) });
       result.failed += 1;
       deps.warn?.(error instanceof WhatsAppSendError ? `drop_not_sent:${error.kind}${error.code ? `:${error.code}` : ""}` : "drop_not_sent");
       return;
     }
-    await store.savePlan(link.userId, { ...plan, nextDrop: index + 1, sentDrops: plan.sentDrops + 1 });
+    await store.savePlan(link.userId, {
+      ...plan,
+      sentDrops: plan.sentDrops + 1,
+      sentTemplates: (plan.sentTemplates ?? 0) + (how === "template" ? 1 : 0),
+      sentJobs: remember(plan.sentJobs ?? []),
+    });
     await store.bumpIgnored(link.userId);
     // The card on screen, so a typed "apply" means this job; only when nothing else is (a deck or a question in progress stays).
     const state = readState(link.state);
@@ -125,15 +147,14 @@ export async function runNudge(deps: NudgeDeps): Promise<NudgeResult> {
 
   for (const link of await store.listActiveLinks()) {
     try {
-      const { plan, changed } = planFor(link, now, pace, deps.random);
+      const { plan, changed } = planFor(link, now);
       if (changed) {
         await store.savePlan(link.userId, plan);
         if (plan) result.planned += 1;
       }
-      const what = due(plan, now);
-      if (!plan || !what) continue;
-      if (what === "drop") {
-        if (pace) await drop(link, plan, pace);
+      if (!plan) continue;
+      if (due(plan, now) !== "morning") {
+        if (pace && newest) await drop(link, plan, pace, newest);
         continue;
       }
 

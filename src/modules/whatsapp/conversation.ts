@@ -169,7 +169,7 @@ export async function converse(input: ConverseInput, deps: ConversationDeps): Pr
 }
 
 async function flow(input: ConverseInput, deps: ConversationDeps): Promise<Turn> {
-  const { userId, morningAt } = input;
+  const { userId } = input;
   const now = deps.now();
   const stamp = now.toISOString();
   // A deck left alone for 30 minutes is idle: nothing is resent, the next "jobs" starts from the first unswiped.
@@ -195,7 +195,7 @@ async function flow(input: ConverseInput, deps: ConversationDeps): Promise<Turn>
   async function advance(after: string, lead: Reply[], funnel: FunnelNote[]): Promise<Turn> {
     const view = await openView();
     const open = (view?.jobs ?? []).filter((job) => job.id !== after);
-    if (open.length === 0) return { replies: [...lead, { text: copy.endOfSet(morningAt) }], state: idle(), funnel };
+    if (open.length === 0) return { replies: [...lead, { text: copy.endOfSet() }], state: idle(), funnel };
     const ids = [...knownIds, ...open.map((job) => job.id).filter((id) => !knownIds.includes(id))];
     return { replies: [...lead, cardReply(open[0], ids.indexOf(open[0].id), ids.length)], state: inDeck(ids, ids.indexOf(open[0].id)), funnel };
   }
@@ -212,7 +212,7 @@ async function flow(input: ConverseInput, deps: ConversationDeps): Promise<Turn>
   async function startDeck(n?: number): Promise<Turn> {
     const view = await openView();
     if (!view || view.total === 0) return { replies: [{ text: copy.noSet() }], state: idle(), funnel: [] };
-    if (view.jobs.length === 0) return { replies: [{ text: copy.endOfSet(morningAt) }], state: idle(), funnel: [] };
+    if (view.jobs.length === 0) return { replies: [{ text: copy.endOfSet() }], state: idle(), funnel: [] };
     const ids = view.jobs.map((job) => job.id);
     const at = Math.min((n ?? 1) - 1, ids.length - 1);
     return { replies: [cardReply(view.jobs[at], at, ids.length)], state: inDeck(ids, at), funnel: [] };

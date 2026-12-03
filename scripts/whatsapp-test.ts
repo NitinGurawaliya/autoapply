@@ -153,21 +153,10 @@ const textPayload = (id: string, from: string, body: string) => metaBody({ conta
 
 // ---- Y5: drops, pace and consent (docs/whatsapp/TASKS.md#y5)
 
-/** A seeded dice (mulberry32): the same week every run. */
-function seeded(seed: number) {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 const IST = "Asia/Kolkata";
 const y5Job = (id: string, over: Partial<CardJob> = {}): CardJob => ({ id, title: `Role ${id}`, company: `Co ${id}`, location: "Bengaluru", requiredYears: 2, tier: "good", reason: "You run Docker and Kubernetes at work; the role is mostly both.", ...over });
-const y5Link = (userId: string, over: Partial<LinkRow> = {}): LinkRow => ({ userId, phone: `+9198000${String(userId.length * 1000 + userId.charCodeAt(0)).padStart(5, "0")}`, linkedAt: new Date("2026-11-20T00:00:00Z"), optedOutAt: null, pausedUntil: null, timezone: IST, morningAt: "08:30", dropsPerDay: 2, lastInboundAt: null, lastOutboundAt: null, ignored: 0, state: null, plan: null, ...over });
+const y5Link = (userId: string, over: Partial<LinkRow> = {}): LinkRow => ({ userId, phone: `+9198000${String(userId.length * 1000 + userId.charCodeAt(0)).padStart(5, "0")}`, linkedAt: new Date("2026-11-20T00:00:00Z"), optedOutAt: null, pausedUntil: null, timezone: IST, morningAt: "08:30", dropsPerDay: 6, lastInboundAt: null, lastOutboundAt: null, ignored: 0, state: null, plan: null, ...over });
 const hasBadSpace = (value: string) => /[\n\t]|\s{4,}/.test(value);
 
 type Sent = { userId: string; at: Date; how: "template" | "buttons" | "text" | "list"; name?: string; params?: string[]; ids: string[]; text?: string };
@@ -215,88 +204,98 @@ function stubConversation(now: () => Date, record: { applied: string[]; skipped:
   };
 }
 
+/**
+ * Y9: jobs arriving at :47 every hour of the simulated clock (as ingest lands), `j<hour>`; the nudge's two loaders over
+ * them. `reads` counts the feed reads (loadFresh calls); `swiped` holds a user's taps.
+ */
+function hourlyJobs(clock: () => Date, options: { from?: Date; until?: Date; none?: string[] } = {}) {
+  const from = (options.from ?? new Date("2026-12-01T00:00:00Z")).getTime();
+  const HOUR = 3600_000;
+  const OFFSET = 47 * 60_000;
+  const arrivals = () => {
+    const now = clock().getTime();
+    const until = Math.min(now, options.until?.getTime() ?? Infinity);
+    const out: Array<{ id: string; at: number }> = [];
+    for (let hour = Math.floor(from / HOUR); hour * HOUR + OFFSET <= until; hour += 1) if (hour * HOUR + OFFSET >= from) out.push({ id: `j${hour}`, at: hour * HOUR + OFFSET });
+    return out;
+  };
+  const reads: string[] = [];
+  const swiped = new Map<string, Set<string>>();
+  return {
+    reads,
+    swiped,
+    newestJobAt: async () => {
+      const list = arrivals();
+      return list.length ? new Date(list[list.length - 1].at) : null;
+    },
+    loadFresh: async (userId: string, since: Date) => {
+      reads.push(userId);
+      if (options.none?.includes(userId)) return [];
+      // Newest first: the newest arrival is the best fit here, so a held job is overtaken by a newer one.
+      return arrivals()
+        .filter((job) => job.at > since.getTime() && !swiped.get(userId)?.has(job.id))
+        .reverse()
+        .map((job) => y5Job(job.id));
+    },
+  };
+}
+
 async function y5Checks() {
   const pace = whatsappRules();
   const GAP = pace.minGapMinutes * 60_000;
-  check("rules: the five whatsapp_* rules come from config/rules.json through modules/governance (2 drops, 30 messages, 21:00-10:00, 180 minutes, 3 ignored)", pace.dropsPerDay === 2 && pace.messagesPerDay === 30 && pace.quietHours.join() === "21:00,10:00" && pace.minGapMinutes === 180 && pace.ignoredBeforeBackoff === 3);
+  check(
+    "rules: the whatsapp_* rules come from config/rules.json through modules/governance (Y9: 6 drops, 2 paid templates, 30 messages, 23:00-08:00, 30 minutes, 3 ignored)",
+    pace.dropsPerDay === 6 && pace.templateDropsPerDay === 2 && pace.messagesPerDay === 30 && pace.quietHours.join() === "23:00,08:00" && pace.minGapMinutes === 30 && pace.ignoredBeforeBackoff === 3,
+  );
 
   // quiet hours, in the user's zone
   check(
-    "quiet: 21:00 to 09:59 local is quiet, 10:00 to 20:59 is not, in the user's own zone",
-    inQuietHours(new Date("2026-12-03T15:30:00Z"), IST, pace.quietHours) &&
-      inQuietHours(new Date("2026-12-03T04:29:00Z"), IST, pace.quietHours) &&
-      !inQuietHours(new Date("2026-12-03T04:30:00Z"), IST, pace.quietHours) &&
-      !inQuietHours(new Date("2026-12-03T15:29:00Z"), IST, pace.quietHours) &&
-      inQuietHours(new Date("2026-12-03T22:00:00Z"), "Europe/London", pace.quietHours) &&
+    "quiet: 23:00 to 07:59 local is quiet, 08:00 to 22:59 is not, in the user's own zone",
+    inQuietHours(new Date("2026-12-03T17:30:00Z"), IST, pace.quietHours) &&
+      inQuietHours(new Date("2026-12-03T02:29:00Z"), IST, pace.quietHours) &&
+      !inQuietHours(new Date("2026-12-03T02:30:00Z"), IST, pace.quietHours) &&
+      !inQuietHours(new Date("2026-12-03T17:29:00Z"), IST, pace.quietHours) &&
+      inQuietHours(new Date("2026-12-03T23:30:00Z"), "Europe/London", pace.quietHours) &&
       !inQuietHours(new Date("2026-12-03T12:00:00Z"), "Europe/London", pace.quietHours),
   );
 
-  // a seeded week of plans: 3 zones, 20 seeds, 7 days
+  // the plan: the morning, and what carries over from day to day (Y9)
   {
-    const problems: string[] = [];
-    let plans = 0;
-    let drops = 0;
-    let full = 0;
-    let differentDays = 0;
-    for (const zone of [IST, "Europe/London", "America/New_York"]) {
-      for (let seed = 1; seed <= 20; seed += 1) {
-        const random = seeded(seed);
-        let previous = "";
-        for (let d = 0; d < 7; d += 1) {
-          const day = `2026-12-${String(7 + d).padStart(2, "0")}`;
-          const plan = drawPlan({ optedOutAt: null, pausedUntil: null, timezone: zone, morningAt: "08:30", dropsPerDay: seed % 2 ? 2 : 3 }, zonedInstant(day, "00:05", zone), pace, random)!;
-          plans += 1;
-          const times = plan.drops.map((value) => Date.parse(value));
-          drops += times.length;
-          if (times.length === pace.dropsPerDay) full += 1;
-          if (times.length > pace.dropsPerDay) problems.push(`above the rule ${zone} ${day}`);
-          times.forEach((time, index) => {
-            if (inQuietHours(new Date(time), zone, pace.quietHours)) problems.push(`quiet ${zone} ${day}`);
-            if (localDay(new Date(time), zone) !== day) problems.push(`another day ${zone} ${day}`);
-            if (index > 0 && time - times[index - 1] < GAP) problems.push(`gap ${zone} ${day}`);
-            if (Math.abs(time - Date.parse(plan.morning)) < GAP) problems.push(`near the morning ${zone} ${day}`);
-            if (time % 60_000 !== 0) problems.push(`not a whole minute ${zone} ${day}`);
-          });
-          const clockTimes = plan.drops.map((value) => new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(value))).join();
-          if (d > 0 && clockTimes !== previous) differentDays += 1;
-          previous = clockTimes;
-        }
-      }
-    }
-    check(`plans: a seeded week (${plans} plans, ${drops} drops) never in quiet hours, never under 3 hours apart or from the morning, never above the rule, whole minutes`, problems.length === 0 && plans === 420, problems.slice(0, 3).join("; "));
-    check("plans: a plan drawn at midnight holds the day's 2 drops (a user's 3 is cut to the rule's 2)", full === plans);
-    check("plans: the drops fall at different times on different days", differentDays >= 350, `${differentDays} of 360`);
-    const lateAt = zonedInstant("2026-12-07", "19:30", IST);
-    const late = drawPlan({ optedOutAt: null, pausedUntil: null, timezone: IST, morningAt: "08:30", dropsPerDay: 2 }, lateAt, pace, seeded(7))!;
-    check("plans: a plan drawn at 19:30 has at most one drop, after 19:30 and before 21:00", late.drops.length === 1 && late.drops.every((value) => Date.parse(value) >= lateAt.getTime() && !inQuietHours(new Date(value), IST, pace.quietHours)));
-    const nightAt = zonedInstant("2026-12-07", "21:30", IST);
-    check("plans: a plan drawn in the quiet hours of the evening has no drop", drawPlan({ optedOutAt: null, pausedUntil: null, timezone: IST, morningAt: "08:30", dropsPerDay: 2 }, nightAt, pace, seeded(7))!.drops.length === 0);
-    const zero = drawPlan({ optedOutAt: null, pausedUntil: null, timezone: IST, morningAt: "08:30", dropsPerDay: 0 }, zonedInstant("2026-12-07", "00:05", IST), pace, seeded(7))!;
-    check("plans: 0 drops a day draws no drop and still plans the morning", zero.drops.length === 0 && zero.morning === "2026-12-07T03:00:00.000Z");
-    check("plans: a stopped or a paused user has no plan", drawPlan({ optedOutAt: new Date("2026-12-01T00:00:00Z"), pausedUntil: null, timezone: IST, morningAt: "08:30", dropsPerDay: 2 }, lateAt, pace) === null && drawPlan({ optedOutAt: null, pausedUntil: new Date("2026-12-09T00:00:00Z"), timezone: IST, morningAt: "08:30", dropsPerDay: 2 }, lateAt, pace) === null);
+    const link = { optedOutAt: null, pausedUntil: null, timezone: IST, morningAt: "08:30", dropsPerDay: 6 };
+    const first = drawPlan(link, zonedInstant("2026-12-07", "00:05", IST))!;
+    const yesterday: DayPlan = { ...first, sentDrops: 6, sentTemplates: 2, sentMorning: true, sentJobs: ["a", "b"], scannedAt: "2026-12-07T17:47:00.000Z" };
+    const next = planFor({ ...link, plan: yesterday }, zonedInstant("2026-12-08", "00:05", IST));
+    check(
+      "plans: a new day starts at 0 drops and 0 templates and keeps the jobs already dropped and the last scan",
+      next.changed && next.plan?.day === "2026-12-08" && next.plan.sentDrops === 0 && next.plan.sentTemplates === 0 && !next.plan.sentMorning && next.plan.sentJobs?.join() === "a,b" && next.plan.scannedAt === yesterday.scannedAt,
+    );
+    check("plans: a plan stored before Y9 (random drop times) still reads", readPlan({ day: "2026-12-07", morning: first.morning, drops: ["2026-12-07T09:00:00.000Z"], nextDrop: 0, sentMorning: false, sentDrops: 0 })?.sentDrops === 0);
+    check("plans: a stopped or a paused user has no plan", drawPlan({ ...link, optedOutAt: new Date("2026-12-01T00:00:00Z") }, new Date(first.morning)) === null && drawPlan({ ...link, pausedUntil: new Date("2026-12-09T00:00:00Z") }, new Date(first.morning)) === null);
   }
 
-  // a week of 5-minute nudges for seven users
+  // a week of 5-minute nudges for seven users, a new job every hour
   {
     let clock = zonedInstant("2026-12-07", "00:00", IST);
     const memory = memoryStore(() => clock);
     const { sent, client } = recordingClient(memory, () => clock);
-    memory.links.set("ana", y5Link("ana")); // never writes until day 4: templates, and the back-off after 3 drops
-    memory.links.set("raj", y5Link("raj")); // writes every morning at 09:00: the window is open, drops are plain cards
+    memory.links.set("ana", y5Link("ana")); // never writes until day 4: paid templates (2 a day), then the back-off after 3 drops
+    memory.links.set("raj", y5Link("raj", { lastInboundAt: zonedInstant("2026-12-06", "09:00", IST) })); // taps every drop 10 minutes after it lands: the window stays open, drops are plain cards
     memory.links.set("uma", y5Link("uma", { dropsPerDay: 1 })); // her own setting, 1 a day; writes every morning
     memory.links.set("kai", y5Link("kai")); // a question open all week
     memory.links.set("pia", y5Link("pia", { pausedUntil: new Date("2026-12-20T00:00:00Z") }));
     memory.links.set("sam", y5Link("sam", { optedOutAt: new Date("2026-12-01T00:00:00Z") }));
-    memory.links.set("zed", y5Link("zed")); // has swiped every job
+    memory.links.set("zed", y5Link("zed")); // nothing fits them
     const tracked: string[] = [];
     const jobs = ["a", "b", "c", "d", "e"].map((id) => y5Job(id));
+    const feed = hourlyJobs(() => clock, { none: ["zed"] });
     const deps = {
       store: memory.store,
       client,
       loadView: async (userId: string): Promise<View> => ({ jobs: userId === "zed" ? [] : jobs, total: 5, released: 5, more: false }),
       track: async (step: string, context: { userId: string; jobId: string; detail: string }) => void tracked.push(`${step}:${context.userId}:${context.jobId}:${context.detail}`),
       pace,
-      random: seeded(42),
+      newestJobAt: feed.newestJobAt,
+      loadFresh: feed.loadFresh,
       now: () => clock,
       warn: () => undefined,
     };
@@ -310,6 +309,8 @@ async function y5Checks() {
         await memory.store.touchInbound("uma", clock);
       }
       if (clock.getTime() === reset.getTime()) await memory.store.touchInbound("ana", clock);
+      const raj = memory.links.get("raj")!;
+      if (raj.lastOutboundAt && (!raj.lastInboundAt || raj.lastInboundAt < raj.lastOutboundAt) && clock.getTime() - raj.lastOutboundAt.getTime() >= 10 * 60_000) await memory.store.touchInbound("raj", clock);
       if (time === "00:00") memory.links.get("kai")!.state = { mode: "ask", ask: { applicationId: "app_k", kind: "answers", index: 0, keys: ["q"] }, updatedAt: clock.toISOString() };
       await runNudge(deps);
     }
@@ -324,66 +325,119 @@ async function y5Checks() {
       const days = new Map<string, Sent[]>();
       for (const entry of mine) days.set(localDay(entry.at, IST), [...(days.get(localDay(entry.at, IST)) ?? []), entry]);
       for (const [day, list] of days) {
-        if (list.filter(isDrop).length > pace.dropsPerDay) problems.push(`${userId} above 2 drops on ${day}`);
+        if (list.filter(isDrop).length > pace.dropsPerDay) problems.push(`${userId} above 6 drops on ${day}`);
+        if (list.filter((entry) => isDrop(entry) && entry.how === "template").length > pace.templateDropsPerDay) problems.push(`${userId} above 2 paid drops on ${day}`);
         if (list.length > pace.messagesPerDay) problems.push(`${userId} above the cap on ${day}`);
       }
+      const ids = mine.filter(isDrop).map((entry) => entry.ids[0]);
+      if (new Set(ids).size !== ids.length) problems.push(`${userId} got a job twice`);
     }
     const drops = (userId: string) => sent.filter((entry) => entry.userId === userId && isDrop(entry));
     const mornings = (userId: string) => sent.filter((entry) => entry.userId === userId && isMorning(entry));
-    check(`week: 7 days of 5-minute nudges for 7 users (${sent.length} messages): no drop in quiet hours, none under 3 hours after the last message, never above 2 drops or 30 messages a day`, problems.length === 0 && sent.length > 0, problems.slice(0, 3).join("; "));
+    check(
+      `week: 7 days of 5-minute nudges for 7 users, a new job every hour (${sent.length} messages): no drop in quiet hours, none under 30 minutes after the last message, never above 6 drops, 2 paid drops or 30 messages a day, no job twice`,
+      problems.length === 0 && sent.length > 0,
+      problems.slice(0, 3).join("; "),
+    );
     check("week: the morning digest every day to each user with jobs who has not stopped or paused", ["ana", "raj", "uma", "kai"].every((userId) => mornings(userId).length === 7));
     const anaDrops = drops("ana");
     const before = anaDrops.filter((entry) => entry.at.getTime() < reset.getTime());
-    const after = anaDrops.filter((entry) => entry.at.getTime() > reset.getTime());
+    const after = anaDrops.filter((entry) => entry.at.getTime() >= reset.getTime());
     check("back-off: after 3 drops with no reply no drop is sent, only the morning", before.length === 3 && mornings("ana").filter((entry) => entry.at.getTime() < reset.getTime()).length === 4, `${before.length} drops before the reply`);
     check("back-off: one reply resets it and the drops come back (3 more, then quiet again)", after.length === 3 && (memory.links.get("ana")?.ignored ?? 0) >= 3, `${after.length} after`);
+    check("drop: with the window closed it is the paid template, at most 2 a day (ana's first day)", before.filter((entry) => localDay(entry.at, IST) === "2026-12-07").length === 2 && before.every((entry) => entry.how === "template"));
     const firstTemplate = before[0];
+    const firstId = firstTemplate?.ids[0]?.slice("apply:".length) ?? "";
     check(
-      "drop: with the window closed it is the swipeapply_drop template, company, role and the fit, with the job id in both buttons' payloads",
-      firstTemplate?.how === "template" && firstTemplate.name === "swipeapply_drop" && firstTemplate.params?.join("|") === "Co a|Role a|Good fit: You run Docker and Kubernetes at work; the role is mostly both." && firstTemplate.ids.join() === "apply:a,skip:a" && before.every((entry) => entry.params!.every((param) => param.length > 0 && !hasBadSpace(param))),
+      "drop: the template is swipeapply_drop, company, role and the fit, with the job id in both buttons' payloads",
+      firstTemplate?.name === "swipeapply_drop" && firstTemplate.params?.join("|") === `Co ${firstId}|Role ${firstId}|Good fit: You run Docker and Kubernetes at work; the role is mostly both.` && firstTemplate.ids.join() === `apply:${firstId},skip:${firstId}` && before.every((entry) => entry.params!.every((param) => param.length > 0 && !hasBadSpace(param))),
     );
     const rajDrops = drops("raj");
-    check("drop: with the window open it is the plain card, its three buttons carrying the job id; 2 a day all week", rajDrops.length === 14 && rajDrops.every((entry) => entry.how === "buttons" && entry.ids.join() === "apply:a,skip:a,more:a"), `${rajDrops.length} drops`);
+    const rajDays = new Map<string, number>();
+    for (const entry of rajDrops) rajDays.set(localDay(entry.at, IST), (rajDays.get(localDay(entry.at, IST)) ?? 0) + 1);
+    check("drop: with the window open it is the plain card, its three buttons carrying the job id; 6 a day all week", rajDrops.length === 42 && [...rajDays.values()].every((count) => count === 6) && rajDrops.every((entry) => entry.how === "buttons" && entry.ids.length === 3 && entry.ids[0].startsWith("apply:j")), `${rajDrops.length} drops`);
+    const fresh = rajDrops.every((entry) => {
+      const hour = Number(entry.ids[0].slice("apply:j".length));
+      const arrived = hour * 3600_000 + 47 * 60_000;
+      return arrived <= entry.at.getTime() && entry.at.getTime() - arrived < 24 * 3600_000;
+    });
+    check("drop: every job dropped arrived before it and less than a day before", fresh);
+    const firstOfDay = rajDrops.filter((entry) => localDay(entry.at, IST) === "2026-12-08")[0];
+    check("drop: the night's jobs are held, not sent: the day's first drop comes at 08:00, the end of the quiet hours", firstOfDay ? clockOf(firstOfDay.at) === "08:00" : false, firstOfDay ? clockOf(firstOfDay.at) : "none");
     check("drop: after a reply the window is open, so ana's first drops after it are plain cards", after[0]?.how === "buttons");
     const umaDays = new Set(drops("uma").map((entry) => localDay(entry.at, IST)));
     check("drop: a user who chose 1 a day gets 1 a day", drops("uma").length === 7 && umaDays.size === 7);
     check("ask mode: a user with a question open gets the morning, never a drop", drops("kai").length === 0 && mornings("kai").length === 7);
     check("pause and stop: a paused and a stopped user get nothing all week", sent.every((entry) => entry.userId !== "pia" && entry.userId !== "sam"));
-    check("drop: none when no unswiped job is left (and no morning either)", sent.every((entry) => entry.userId !== "zed"));
-    check("drop: recorded for the funnel as whatsapp_drop with the job and how it went", tracked.includes("whatsapp_drop:ana:a:template") && tracked.includes("whatsapp_drop:raj:a:free"));
-    check("drop: a plain card puts the deck on that job, so a typed apply means it", readState(memory.links.get("raj")?.state)?.mode === "deck" && readState(memory.links.get("raj")?.state)?.deck?.jobIds.join() === "a");
+    check("drop: none when nothing fits (and no morning either)", sent.every((entry) => entry.userId !== "zed"));
+    check("drop: recorded for the funnel as whatsapp_drop with the job and how it went", tracked.includes(`whatsapp_drop:ana:${firstId}:template`) && tracked.some((line) => line.startsWith("whatsapp_drop:raj:j") && line.endsWith(":free")));
+    const lastRaj = rajDrops.at(-1)?.ids[0].slice("apply:".length);
+    check("drop: a plain card puts the deck on that job, so a typed apply means it", readState(memory.links.get("raj")?.state)?.mode === "deck" && readState(memory.links.get("raj")?.state)?.deck?.jobIds.join() === lastRaj);
   }
 
-  // the day's message cap and a drop that waits for the gap
+  // the moment a job comes in; no new job, no feed read; the caps and the gap
   {
-    let clock = zonedInstant("2026-12-03", "12:00", IST);
-    const plan: DayPlan = { day: "2026-12-03", morning: "2026-12-03T03:00:00.000Z", drops: [zonedInstant("2026-12-03", "11:55", IST).toISOString(), zonedInstant("2026-12-03", "16:00", IST).toISOString()], sentMorning: true, sentDrops: 0, nextDrop: 0 };
-    const capped = async (rows: number) => {
+    const room = (over: Partial<LinkRow> = {}) => y5Link("raj", { dropsPerDay: 6, lastInboundAt: zonedInstant("2026-12-03", "09:00", IST), lastOutboundAt: zonedInstant("2026-12-03", "10:00", IST), ...over });
+    const setup = (link: LinkRow, start: Date, until?: Date, from = zonedInstant("2026-12-03", "14:00", IST)) => {
+      let clock = start;
       const memory = memoryStore(() => clock);
       const { sent, client } = recordingClient(memory, () => clock);
-      memory.links.set("cap", y5Link("cap", { plan }));
-      for (let index = 0; index < rows; index += 1) await memory.store.insertMessage({ wamid: `today.${index}`, userId: "cap", direction: "out", kind: "text" });
-      const yesterday = clock;
-      clock = new Date(clock.getTime() - 24 * 3600_000);
-      for (let index = 0; index < 10; index += 1) await memory.store.insertMessage({ wamid: `yesterday.${index}`, userId: "cap", direction: "out", kind: "text" });
-      clock = yesterday;
-      const result = await runNudge({ store: memory.store, client, loadView: async () => ({ jobs: [y5Job("a")], total: 3, released: 3, more: false }), track: async () => undefined, pace, now: () => clock });
-      return { sent, result, plan: readPlan(memory.links.get("cap")?.plan) };
+      memory.links.set(link.userId, { ...link, plan: { day: "2026-12-03", morning: "2026-12-03T03:00:00.000Z", sentMorning: true, sentDrops: 0, ...(readPlan(link.plan) ?? {}) } });
+      const feed = hourlyJobs(() => clock, { from, until });
+      const deps = { store: memory.store, client, loadView: async () => null, track: async () => undefined, pace, newestJobAt: feed.newestJobAt, loadFresh: feed.loadFresh, now: () => clock, warn: () => undefined };
+      return {
+        memory,
+        sent,
+        feed,
+        tick: async (at: Date) => {
+          clock = at;
+          return runNudge(deps);
+        },
+      };
+    };
+    const arrival = new Date("2026-12-03T09:47:00Z"); // 15:17 in Kolkata
+    const moment = setup(room(), zonedInstant("2026-12-03", "15:15", IST), arrival, new Date("2026-12-03T09:00:00Z"));
+    await moment.tick(zonedInstant("2026-12-03", "15:15", IST));
+    const beforeIt = moment.sent.length;
+    await moment.tick(zonedInstant("2026-12-03", "15:20", IST));
+    check("moment: a job that arrives at 15:17 is on the user's phone at the 15:20 tick, as the card with Apply", beforeIt === 0 && moment.sent.length === 1 && isDrop(moment.sent[0]) && moment.sent[0].ids[0] === `apply:j${Math.floor(arrival.getTime() / 3600_000)}`);
+    const readsBefore = moment.feed.reads.length;
+    for (let minute = 25; minute <= 70; minute += 5) await moment.tick(new Date(zonedInstant("2026-12-03", "15:00", IST).getTime() + minute * 60_000));
+    check("quiet tick: with no new job since the last scan, no feed is read and nothing is sent", moment.feed.reads.length === readsBefore + 1 && moment.sent.length === 1, `${moment.feed.reads.length - readsBefore} reads`);
+    check("quiet tick: the scan that found nothing left marks the newest job seen", readPlan(moment.memory.links.get("raj")?.plan)?.scannedAt === arrival.toISOString());
+
+    const capped = async (rows: number) => {
+      const s = setup(room({ lastOutboundAt: null }), zonedInstant("2026-12-03", "15:00", IST));
+      for (let index = 0; index < rows; index += 1) await s.memory.store.insertMessage({ wamid: `today.${index}`, userId: "raj", direction: "out", kind: "text" });
+      const result = await s.tick(zonedInstant("2026-12-03", "15:00", IST));
+      return { sent: s.sent, result, plan: readPlan(s.memory.links.get("raj")?.plan) };
     };
     const full = await capped(30);
-    const room = await capped(29);
-    check("cap: with 30 messages out today no drop goes (given up for that slot); with 29 the drop goes; yesterday's are not counted", full.sent.length === 0 && full.result.dropsGivenUp === 1 && full.plan?.nextDrop === 1 && room.sent.filter(isDrop).length === 1 && room.plan?.sentDrops === 1);
+    const space = await capped(29);
+    check("cap: with 30 messages out today no drop goes and the job is held (not marked sent); with 29 it goes", full.sent.length === 0 && full.result.held === 1 && (full.plan?.sentJobs ?? []).length === 0 && space.sent.filter(isDrop).length === 1 && space.plan?.sentDrops === 1 && space.plan?.sentJobs?.length === 1);
 
-    const link = y5Link("gap", { plan, lastOutboundAt: zonedInstant("2026-12-03", "11:00", IST) });
-    const waits = dropCheck({ plan, link, now: clock, pace, outboundToday: 3 });
-    const goes = dropCheck({ plan, link, now: zonedInstant("2026-12-03", "14:00", IST), pace, outboundToday: 3 });
-    const passed = dropCheck({ plan, link, now: zonedInstant("2026-12-03", "16:05", IST), pace, outboundToday: 3 });
-    const quiet = dropCheck({ plan: { ...plan, nextDrop: 1 }, link, now: zonedInstant("2026-12-03", "21:05", IST), pace, outboundToday: 3 });
-    check("gap: a drop due 1 hour after the last message waits (not given up) and goes once 3 hours have passed", !waits.send && waits.reason === "gap" && !waits.final && goes.send);
-    check("gap: a waiting drop is given up when the next drop's time comes, and at the quiet hours", !passed.send && passed.reason === "passed" && passed.final && !quiet.send && quiet.reason === "quiet_hours" && quiet.final);
+    const paid = setup(room({ lastInboundAt: null, lastOutboundAt: null, plan: { day: "2026-12-03", morning: "2026-12-03T03:00:00.000Z", sentMorning: true, sentDrops: 2, sentTemplates: 2 } }), zonedInstant("2026-12-03", "15:00", IST));
+    await paid.tick(zonedInstant("2026-12-03", "15:00", IST));
+    check("paid cap: with the window closed and 2 paid drops sent today, the job waits (no read, no send)", paid.sent.length === 0 && paid.feed.reads.length === 0);
+    await paid.memory.store.touchInbound("raj", zonedInstant("2026-12-03", "15:02", IST));
+    await paid.tick(zonedInstant("2026-12-03", "15:05", IST));
+    check("paid cap: the user writes, the window opens, and the held job goes as the free card", paid.sent.length === 1 && paid.sent[0].how === "buttons");
+
+    const link = room({ lastOutboundAt: zonedInstant("2026-12-03", "11:50", IST) });
+    const plan: DayPlan = { day: "2026-12-03", morning: "2026-12-03T03:00:00.000Z", sentMorning: true, sentDrops: 0 };
+    const waits = dropCheck({ plan, link, now: zonedInstant("2026-12-03", "12:00", IST), pace, outboundToday: 3 });
+    const goes = dropCheck({ plan, link, now: zonedInstant("2026-12-03", "12:20", IST), pace, outboundToday: 3 });
+    const quiet = dropCheck({ plan, link, now: zonedInstant("2026-12-03", "23:05", IST), pace, outboundToday: 3 });
+    check("gap: a drop 10 minutes after the last message waits and goes once 30 minutes have passed; at 23:05 it waits for the morning", !waits.send && waits.reason === "gap" && goes.send && !quiet.send && quiet.reason === "quiet_hours");
     const limit = dropCheck({ plan: { ...plan, sentDrops: 1 }, link: { ...link, dropsPerDay: 1, lastOutboundAt: null }, now: zonedInstant("2026-12-03", "14:00", IST), pace, outboundToday: 3 });
-    check("limit: a user who lowered the drops a day gets no more that day", !limit.send && limit.reason === "drop_limit" && limit.final);
-    check("limit: dropLimit is the user's setting, never above the rule", dropLimit({ dropsPerDay: 3 }, pace) === 2 && dropLimit({ dropsPerDay: 1 }, pace) === 1 && dropLimit({ dropsPerDay: 0 }, pace) === 0);
+    check("limit: a user who lowered the drops a day gets no more that day", !limit.send && limit.reason === "drop_limit");
+    check("limit: dropLimit is the user's setting, never above the rule", dropLimit({ dropsPerDay: 9 }, pace) === 6 && dropLimit({ dropsPerDay: 1 }, pace) === 1 && dropLimit({ dropsPerDay: 0 }, pace) === 0);
+
+    const broken = setup(room({ lastOutboundAt: null }), zonedInstant("2026-12-03", "15:00", IST));
+    const failing = { ...recordingClient(broken.memory, () => zonedInstant("2026-12-03", "15:00", IST)).client, sendButtons: async () => Promise.reject(new WhatsAppSendError("other", "131000")) };
+    const feed = hourlyJobs(() => zonedInstant("2026-12-03", "15:00", IST), { from: zonedInstant("2026-12-03", "14:00", IST) });
+    const failed = await runNudge({ store: broken.memory.store, client: failing, loadView: async () => null, track: async () => undefined, pace, newestJobAt: feed.newestJobAt, loadFresh: feed.loadFresh, now: () => zonedInstant("2026-12-03", "15:00", IST), warn: () => undefined });
+    check("failure: a drop the API refuses counts as failed, is not counted against the day, and that job is not tried again", failed.failed === 1 && failed.drops === 0 && readPlan(broken.memory.links.get("raj")?.plan)?.sentDrops === 0 && readPlan(broken.memory.links.get("raj")?.plan)?.sentJobs?.length === 1);
   }
 
   // the drop template's words and the Graph body
@@ -469,8 +523,9 @@ async function y5Checks() {
     const memory = memoryStore(() => clock);
     const { sent, client } = recordingClient(memory, () => clock);
     const phone = "+919876500001";
-    const plan: DayPlan = { day: "2026-12-08", morning: "2026-12-08T03:00:00.000Z", drops: [zonedInstant("2026-12-08", "14:30", IST).toISOString(), zonedInstant("2026-12-08", "18:00", IST).toISOString()], sentMorning: true, sentDrops: 0, nextDrop: 0 };
+    const plan: DayPlan = { day: "2026-12-08", morning: "2026-12-08T03:00:00.000Z", sentMorning: true, sentDrops: 0 };
     memory.links.set("ana", y5Link("ana", { phone, plan }));
+    const feed = hourlyJobs(() => clock);
     const record = { applied: [] as string[], skipped: [] as string[], asked: [] as string[] };
     const conversation = stubConversation(() => clock, record);
     const inbound = {
@@ -480,7 +535,7 @@ async function y5Checks() {
       onLinked: (link: LinkRow, message: InboundMessage) => handleLinkedMessage(link, message, { store: memory.store, client, conversation, track: async () => undefined }),
       now: () => clock,
     };
-    const nudge = { store: memory.store, client, loadView: async () => ({ jobs: [y5Job("a"), y5Job("b")], total: 5, released: 5, more: false }), track: async () => undefined, pace, random: seeded(9), now: () => clock };
+    const nudge = { store: memory.store, client, loadView: async () => ({ jobs: [y5Job("a"), y5Job("b")], total: 5, released: 5, more: false }), track: async () => undefined, pace, newestJobAt: feed.newestJobAt, loadFresh: feed.loadFresh, now: () => clock };
     const say = (text: string, n: number) => handleInbound({ wamid: `wamid.IN.${n}`, from: phone, kind: "text", text, timestamp: n }, inbound);
     const runUntil = async (until: Date) => {
       for (; clock.getTime() < until.getTime(); clock = new Date(clock.getTime() + 5 * 60_000)) await runNudge(nudge);
@@ -512,16 +567,15 @@ async function y5Checks() {
   {
     const now = zonedInstant("2026-12-03", "11:30", IST);
     const memory = memoryStore(() => now);
-    const plan: DayPlan = { day: "2026-12-03", morning: "2026-12-03T03:00:00.000Z", drops: [zonedInstant("2026-12-03", "11:00", IST).toISOString(), zonedInstant("2026-12-03", "17:00", IST).toISOString()], sentMorning: true, sentDrops: 1, nextDrop: 1 };
+    const plan: DayPlan = { day: "2026-12-03", morning: "2026-12-03T03:00:00.000Z", sentMorning: true, sentDrops: 1, sentJobs: ["a"] };
     memory.links.set("alice", y5Link("alice", { plan }));
-    const change = (patch: Parameters<typeof changeSettings>[1]) => changeSettings("alice", patch, memory.store, pace, now, seeded(5));
-    check("settings: drops a day above the rule, below 0 or not whole are refused", (await change({ dropsPerDay: 3 })) === "invalid" && (await change({ dropsPerDay: -1 })) === "invalid" && (await change({ dropsPerDay: 1.5 })) === "invalid" && memory.links.get("alice")?.dropsPerDay === 2);
-    check("settings: 1 a day, with one sent already, leaves no drop for the rest of today", (await change({ dropsPerDay: 1 })) === "ok" && memory.links.get("alice")?.dropsPerDay === 1 && readPlan(memory.links.get("alice")?.plan)?.drops.length === 0);
-    await change({ dropsPerDay: 2 });
-    const redrawn = readPlan(memory.links.get("alice")?.plan)!;
-    check("settings: back to 2 redraws the rest of today from now (one more, at most)", redrawn.drops.length === 1 && Date.parse(redrawn.drops[0]) >= now.getTime() && !inQuietHours(new Date(redrawn.drops[0]), IST, pace.quietHours) && redrawn.sentDrops === 1);
+    const change = (patch: Parameters<typeof changeSettings>[1]) => changeSettings("alice", patch, memory.store, pace, now);
+    check("settings: drops a day above the rule (6), below 0 or not whole are refused", (await change({ dropsPerDay: 7 })) === "invalid" && (await change({ dropsPerDay: -1 })) === "invalid" && (await change({ dropsPerDay: 1.5 })) === "invalid" && memory.links.get("alice")?.dropsPerDay === 6);
+    const one = await change({ dropsPerDay: 1 });
+    const stillOne = dropCheck({ plan: readPlan(memory.links.get("alice")?.plan)!, link: memory.links.get("alice")!, now, pace, outboundToday: 2 });
+    check("settings: 1 a day, with one sent already, leaves no drop for the rest of today; the plan keeps the jobs already dropped", one === "ok" && memory.links.get("alice")?.dropsPerDay === 1 && !stillOne.send && stillOne.reason === "drop_limit" && readPlan(memory.links.get("alice")?.plan)?.sentJobs?.join() === "a");
     await change({ dropsPerDay: 0 });
-    check("settings: 0 drops a day takes today's drops away", readPlan(memory.links.get("alice")?.plan)?.drops.length === 0 && memory.links.get("alice")?.dropsPerDay === 0);
+    check("settings: 0 drops a day is stored", memory.links.get("alice")?.dropsPerDay === 0);
     const inThree = new Date(now.getTime() + 3 * 24 * 3600_000).toISOString();
     check(
       "settings: a pause in the past or more than 90 days ahead is refused; one in 3 days is stored; null resumes",
@@ -776,7 +830,7 @@ async function y6Checks() {
     const remote = await s.send("only remote ones", s.deckOn(0));
     check("agent: filter narrows the deck to the matching jobs", remote.replies[1]?.buttons?.[0]?.id === "apply:x2" && remote.state.filter?.remote === true && remote.state.deck?.jobIds.join() === "x2");
     const tapped = await respond({ userId: "u6", morningAt: "08:30", state: remote.state, message: { kind: "button", payload: "skip:x2" }, timezone: IST, dropsPerDay: 2 }, s.conversation, s.agent);
-    check("agent: the filter holds for the session: after the last remote job the set ends, Acme and Orbit not shown", texts(tapped).join() === copy.endOfSet("08:30") && tapped.state.mode === "idle" && !tapped.state.filter);
+    check("agent: the filter holds for the session: after the last remote job the set ends, Acme and Orbit not shown", texts(tapped).join() === copy.endOfSet() && tapped.state.mode === "idle" && !tapped.state.filter);
     s.answer("Theek hai.", { type: "filter", filter: { place: "Bangalore" } });
     const bangalore = await s.send("mujhe Bangalore wali jobs chahiye", null);
     check("agent: a place filter matches the city's other spelling (Bangalore, Bengaluru)", bangalore.replies[1]?.buttons?.[0]?.id === "apply:x1" && bangalore.state.filter?.place === "Bangalore");
@@ -1151,7 +1205,7 @@ async function main() {
       turn = await s.say("button", "More", "more:c");
       check("deck: More sends the job page link, then the same card's buttons again, and swipes nothing", turn.replies.length === 2 && turn.replies[0].text === "https://app.example.test/j/c" && isCard(turn.replies[1], "Co c", "3 of 3") && !w.swiped.has("c") && s.state?.mode === "deck" && s.state.deck?.at === 2);
       turn = await s.say("button", "Apply", "apply:c");
-      check("deck: the last Apply says so, then the end of the set and back to idle", turn.replies.length === 2 && turn.replies[1].text === "That's today's set. Tomorrow at 08:30." && turn.replies[1].buttons === undefined && s.state?.mode === "idle" && s.state.deck === undefined);
+      check("deck: the last Apply says so, then the end of the set and back to idle", turn.replies.length === 2 && turn.replies[1].text === copy.endOfSet() && turn.replies[1].buttons === undefined && s.state?.mode === "idle" && s.state.deck === undefined);
     }
 
     {
@@ -1200,7 +1254,7 @@ async function main() {
       const stale = await s.say("text", "skip");
       check("timeout: after 30 minutes a bare 'skip' does nothing, the card is not resent, and it is idle", stale.replies.length === 1 && stale.replies[0].text === copy.unknown() && stale.replies[0].buttons === undefined && w.calls.join() === "apply:a" && s.state?.mode === "idle");
       const old = await s.say("button", "Skip", "skip:b");
-      check("timeout: a tap on an old card's button is still about that job", w.calls.at(-1) === "skip:b" && old.replies[0].text === copy.endOfSet("08:30"));
+      check("timeout: a tap on an old card's button is still about that job", w.calls.at(-1) === "skip:b" && old.replies[0].text === copy.endOfSet());
       const w2 = makeWorld([job("a"), job("b"), job("c")]);
       w2.swiped.set("a", "right");
       const s2 = session(w2, { mode: "deck", deck: { jobIds: ["a", "b", "c"], at: 1, shownAt: "2026-12-03T03:00:00.000Z" }, updatedAt: "2026-12-03T03:00:00.000Z" });
@@ -1249,7 +1303,7 @@ async function main() {
       const done = makeWorld([job("a")]);
       done.swiped.set("a", "left");
       const end = await session(done).say("text", "jobs");
-      check("idle: a set that is all swiped says it is today's set, with the morning time", end.replies[0].text === "That's today's set. Tomorrow at 08:30.");
+      check("idle: a set that is all swiped says new ones come as they are posted (no tomorrow)", end.replies[0].text === copy.endOfSet() && !/tomorrow/i.test(end.replies[0].text ?? ""));
       const later = await session(makeWorld([job("a")]), { mode: "ask", ask: { applicationId: "app_9", kind: "code", index: 0, keys: [] }, updatedAt: "2026-12-03T03:59:00.000Z" }).say("text", "jobs");
       check("a stored mode from a later task reads as idle", isCard(later.replies[0], "Co a", "1 of 1"));
     }
@@ -1305,7 +1359,7 @@ async function main() {
       check("zone: 08:30 in Kolkata is 03:00 UTC", zonedInstant("2026-12-03", "08:30", "Asia/Kolkata").toISOString() === "2026-12-03T03:00:00.000Z");
       const dayOne = drawPlan(base, new Date("2026-12-03T01:00:00Z"))!;
       const dayTwo = drawPlan(base, new Date("2026-12-04T05:00:00Z"))!;
-      check("plan: Kolkata, two different days, 08:30 local both times", dayOne.day === "2026-12-03" && dayOne.morning === "2026-12-03T03:00:00.000Z" && dayTwo.day === "2026-12-04" && dayTwo.morning === "2026-12-04T03:00:00.000Z" && !dayOne.sentMorning && dayOne.drops.length === 0);
+      check("plan: Kolkata, two different days, 08:30 local both times", dayOne.day === "2026-12-03" && dayOne.morning === "2026-12-03T03:00:00.000Z" && dayTwo.day === "2026-12-04" && dayTwo.morning === "2026-12-04T03:00:00.000Z" && !dayOne.sentMorning);
       const nyWinter = drawPlan({ ...base, timezone: "America/New_York" }, new Date("2026-03-07T15:00:00Z"))!;
       const nySpring = drawPlan({ ...base, timezone: "America/New_York" }, new Date("2026-03-09T15:00:00Z"))!;
       check("plan: New York, either side of the clock change, 08:30 local both days (13:30 UTC then 12:30 UTC)", nyWinter.day === "2026-03-07" && nyWinter.morning === "2026-03-07T13:30:00.000Z" && nySpring.day === "2026-03-09" && nySpring.morning === "2026-03-09T12:30:00.000Z");
@@ -1418,11 +1472,11 @@ async function main() {
     // PATCH /api/whatsapp/settings, the module side
     {
       const memory = memoryStore();
-      memory.links.set("alice", { userId: "alice", phone: "+919876543210", linkedAt: new Date(), optedOutAt: null, pausedUntil: null, timezone: "Asia/Kolkata", morningAt: "08:30", dropsPerDay: 2, lastInboundAt: null, lastOutboundAt: null, ignored: 0, state: null, plan: { day: "2026-12-03", morning: "2026-12-03T03:00:00.000Z", drops: [], sentMorning: false, sentDrops: 0 } satisfies DayPlan });
+      memory.links.set("alice", { userId: "alice", phone: "+919876543210", linkedAt: new Date(), optedOutAt: null, pausedUntil: null, timezone: "Asia/Kolkata", morningAt: "08:30", dropsPerDay: 2, lastInboundAt: null, lastOutboundAt: null, ignored: 0, state: null, plan: { day: "2026-12-03", morning: "2026-12-03T03:00:00.000Z", sentMorning: false, sentDrops: 0 } satisfies DayPlan });
       check("settings: a time that is not HH:mm, a zone that does not exist and an empty change are refused", (await changeSettings("alice", { morningAt: "25:00" }, memory.store)) === "invalid" && (await changeSettings("alice", { morningAt: "8:30" }, memory.store)) === "invalid" && (await changeSettings("alice", { timezone: "Mars/Base" }, memory.store)) === "invalid" && (await changeSettings("alice", {}, memory.store)) === "invalid" && memory.links.get("alice")?.morningAt === "08:30");
       check("settings: a user with no link gets no_link", (await changeSettings("ghost", { morningAt: "07:00" }, memory.store)) === "no_link");
-      check("settings: a new time and zone are stored and today's unsent plan is dropped to be drawn again", (await changeSettings("alice", { morningAt: "07:00", timezone: "Europe/London" }, memory.store)) === "ok" && memory.links.get("alice")?.morningAt === "07:00" && memory.links.get("alice")?.timezone === "Europe/London" && memory.links.get("alice")?.plan === null);
-      memory.links.get("alice")!.plan = { day: "2026-12-03", morning: "2026-12-03T03:00:00.000Z", drops: [], sentMorning: true, sentDrops: 0 };
+      check("settings: a new time and zone are stored and today's unsent morning moves (the drops and jobs already sent stay)", (await changeSettings("alice", { morningAt: "07:00", timezone: "Europe/London" }, memory.store, undefined, new Date("2026-12-03T01:00:00Z"))) === "ok" && memory.links.get("alice")?.morningAt === "07:00" && memory.links.get("alice")?.timezone === "Europe/London" && readPlan(memory.links.get("alice")?.plan)?.morning === "2026-12-03T07:00:00.000Z" && readPlan(memory.links.get("alice")?.plan)?.day === "2026-12-03");
+      memory.links.get("alice")!.plan = { day: "2026-12-03", morning: "2026-12-03T03:00:00.000Z", sentMorning: true, sentDrops: 0 };
       await changeSettings("alice", { morningAt: "09:00" }, memory.store);
       check("settings: a change after today's digest went out leaves today's plan alone", readPlan(memory.links.get("alice")?.plan)?.sentMorning === true && memory.links.get("alice")?.morningAt === "09:00");
     }

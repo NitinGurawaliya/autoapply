@@ -9,7 +9,7 @@ import { track } from "@/lib/funnel";
 import { submitAnswers } from "@/modules/answers";
 import { swipeRight } from "@/modules/apply/lifecycle";
 import { dailyUsage, loadRules, whatsappRules } from "@/modules/governance";
-import { dailyView, releaseMore } from "@/modules/jobs";
+import { dailyView, rankedFeed, releaseMore } from "@/modules/jobs";
 import { trackOf } from "@/modules/jobs/gate";
 import { learnFromSwipes } from "@/modules/profile";
 import type { AgentDeps } from "./agent";
@@ -130,6 +130,10 @@ const facts: FactsDeps = {
     const user = await db.user.findUnique({ where: { id: userId }, select: { name: true } });
     return user?.name?.trim().split(/\s+/)[0] ?? null;
   },
+  async freshJob(userId, jobId) {
+    const [{ jobs }, swiped] = await Promise.all([rankedFeed(userId), db.swipe.findFirst({ where: { userId, jobId }, select: { id: true } })]);
+    return swiped ? null : (jobs.find((job) => job.id === jobId) ?? null);
+  },
   async applications(userId, limit) {
     const rows = await db.application.findMany({
       where: { userId },
@@ -229,13 +233,32 @@ export function handleInboundMessage(message: InboundMessage) {
   });
 }
 
-/** The cron's step: today's plan for everyone, the morning digest and the drops (Y5) where they are due. */
+/** The cron's step: today's plan for everyone, the morning digest where it is due, and new jobs as they come in (Y9). */
 export function nudgeNow() {
   return runNudge({
     store: prismaStore,
     client: whatsappClient,
     pace: whatsappRules(),
     loadView: (userId) => dailyView(userId),
+    async newestJobAt() {
+      const newest = await db.job.aggregate({ _max: { firstSeenAt: true } });
+      return newest._max.firstSeenAt;
+    },
+    // Y9 (TDD 4.15): the user's own ranked list (the app's ranking, uncut), its strong and good fits first seen after `since`,
+    // still unswiped by the Swipe table (another process's swipe may not have reached this process's cached list).
+    async loadFresh(userId, since) {
+      const { jobs } = await rankedFeed(userId);
+      const fits = jobs.filter((job) => job.isNew && (job.tier === "strong" || job.tier === "good"));
+      if (fits.length === 0) return [];
+      const ids = fits.map((job) => job.id);
+      const [recent, swiped] = await Promise.all([
+        db.job.findMany({ where: { id: { in: ids }, firstSeenAt: { gt: since } }, select: { id: true } }),
+        db.swipe.findMany({ where: { userId, jobId: { in: ids } }, select: { jobId: true } }),
+      ]);
+      const keep = new Set(recent.map((row) => row.id));
+      for (const row of swiped) keep.delete(row.jobId);
+      return fits.filter((job) => keep.has(job.id));
+    },
     // Y4 (TDD 4.7 item 4): the last day's results, for the free-form digest's "Yesterday" line.
     async yesterday(userId, now) {
       const [sent, needsYou] = await Promise.all([

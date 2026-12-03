@@ -58,10 +58,12 @@ const rulesSchema = z.object({
   signed_in_sources: z.record(z.string(), sourceRulesSchema).default({}),
   shared_readers: z.record(z.string(), readerRulesSchema).default({}),
   // Phase Y, Y5 (docs/whatsapp/TDD.md 4.8): the pace of what WhatsApp sends on its own.
-  whatsapp_drops_per_day: z.number().int().min(0).max(3).default(2),
+  // Y9 (TDD 4.15): drops are new jobs the moment they come in; the closed-window ones are a paid template, capped apart.
+  whatsapp_drops_per_day: z.number().int().min(0).max(12).default(6),
+  whatsapp_template_drops_per_day: z.number().int().min(0).max(12).default(2),
   whatsapp_messages_per_user_per_day: z.number().int().min(1).default(30),
-  whatsapp_quiet_hours: z.tuple([hhmm, hhmm]).default(["21:00", "10:00"]),
-  whatsapp_min_gap_minutes: z.number().int().min(0).default(180),
+  whatsapp_quiet_hours: z.tuple([hhmm, hhmm]).default(["23:00", "08:00"]),
+  whatsapp_min_gap_minutes: z.number().int().min(0).default(30),
   whatsapp_ignored_before_backoff: z.number().int().min(1).default(3),
   // Y6 (docs/whatsapp/TDD.md 4.14): the conversational agent's model calls per user a day; past it, rules only.
   whatsapp_model_calls_per_user_per_day: z.number().int().min(0).default(60),
@@ -105,14 +107,16 @@ export function readerRules(site: string): ReaderRules | null {
 /**
  * The WhatsApp pace (Phase Y, Y5; docs/whatsapp/TDD.md 4.8), named for the module that reads it: the most drops a day (a
  * user's own setting may only lower it), every outbound a day, the quiet hours in the user's zone ([start, end), local), the
- * gap between two proactive messages, and the drops in a row without a reply before drops stop.
+ * gap between two proactive messages, and the drops in a row without a reply before drops stop. Y9: the drops a day sent as
+ * the paid template (the window closed).
  */
-export type WhatsAppPace = { dropsPerDay: number; messagesPerDay: number; quietHours: [string, string]; minGapMinutes: number; ignoredBeforeBackoff: number; modelCallsPerDay: number };
+export type WhatsAppPace = { dropsPerDay: number; templateDropsPerDay: number; messagesPerDay: number; quietHours: [string, string]; minGapMinutes: number; ignoredBeforeBackoff: number; modelCallsPerDay: number };
 
 export function whatsappRules(): WhatsAppPace {
   const rules = loadRules();
   return {
     dropsPerDay: rules.whatsapp_drops_per_day,
+    templateDropsPerDay: rules.whatsapp_template_drops_per_day,
     messagesPerDay: rules.whatsapp_messages_per_user_per_day,
     quietHours: rules.whatsapp_quiet_hours,
     minGapMinutes: rules.whatsapp_min_gap_minutes,

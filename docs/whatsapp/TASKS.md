@@ -51,6 +51,14 @@ Design: [4.14 The conversational agent](TDD.md#414-the-conversational-agent-y6-o
 Done 3 Dec: `whatsapp-test` PASS (335 checks, 49 new); `whatsapp-agent-eval` on Vertex gemini-2.5-flash PASS 29/30 (five runs 28-30; miss: "hi" shown jobs), median 1.1-1.4 s, ~1,900 tokens in a message; `whatsapp-report` one line. Not checked: a real WhatsApp conversation (no linked phone).
 `agent.ts`, `agent-context.ts`, `agent-prompt.ts`; `state.ts` history and filter; `chat.ts`, `worker.ts`, `copy.ts`, `openAsk`; rule `whatsapp_model_calls_per_user_per_day`; funnel `whatsapp_agent`; `scripts/whatsapp-agent-eval.ts`, `scripts/whatsapp-report.ts`; no `intent.ts` existed.
 
+<a id="y9"></a>
+### [x] Y9 — Fresh drops: a job the moment it comes in (owner, 3 Dec)
+Do: `nudge.ts` drops triggered by new jobs (`loadFresh`, `newestJobAt`) in place of random times; `schedule.ts` (`dropCheck` holds instead of giving up, no drawn times, `plan.sentJobs`, `plan.scannedAt`, `plan.sentTemplates`); `worker.ts` binds `loadFresh` to `rankedFeed`; rules `whatsapp_drops_per_day` 6, `whatsapp_template_drops_per_day` 2, `whatsapp_quiet_hours` 23:00–08:00, `whatsapp_min_gap_minutes` 30; `dropsPerDay` default 6 (migration); copy and the agent prompt without "tomorrow".
+Design: [4.15 Fresh drops](TDD.md#415-fresh-drops-a-job-the-moment-it-comes-in-y9-owner-3-dec) · [4.8 Checks, refusals and pace](TDD.md#48-checks-refusals-and-pace).
+**Done when:** `whatsapp-test` PASS for a seeded week with jobs arriving hourly: each fitting new job dropped once, the first within one tick of its arrival when the pace allows; none in quiet hours (held to 08:00), none under 30 minutes after the last message, never above 6 drops or 2 paid templates a day; the back-off, ask mode, pause and stop hold; a tick with no new job calls `loadFresh` for nobody.
+Done 3 Dec (offline and eval; not yet on a phone): `whatsapp-test` PASS 338 checks: a week, a job an hour, 7 users, 83 messages, no job twice, a 15:17 job sent at 15:20, the night's held to 08:00, 6 a day for an engaged user, 2 paid a day, a quiet tick reads no feed; `whatsapp-agent-eval` PASS 29/30, median 1.3 s ("I need an answer from you").
+`nudge.ts`, `schedule.ts`, `state.ts`, `worker.ts` (`loadFresh`, `newestJobAt`, `freshJob`), `agent-context.ts`, `agent-prompt.ts`, `copy.ts`, `conversation.ts`, rules, Account card, migration `20261203120000_whatsapp_fresh_drops`.
+
 <a id="y7"></a>
 ### [ ] Y7 — The real number, end to end, switch-on
 Do: the SwipeApply number registered (new SIM), business verification, display name, the three templates approved on the real number, `WHATSAPP_*` set in production, the webhook subscribed on the production host, `GET /api/health` with the whatsapp line, `WHATSAPP_ENABLED=1`; `docs/DEPLOY.md` gets the steps; PRD §8 moves WhatsApp into scope.

@@ -27,6 +27,8 @@ export type DayCounts = { started: number; sent: number };
 export type FactsDeps = {
   /** The user's first name (User.name's first word), or null. Nothing else about the user. */
   firstName(userId: string): Promise<string | null>;
+  /** Y9: a job dropped to the user as it came in (not in today's set), when it is still in their ranked list and unswiped. */
+  freshJob?(userId: string, jobId: string): Promise<CardJob | null>;
   /** The user's latest applications, newest first. */
   applications(userId: string, limit: number): Promise<ApplicationRow[]>;
   /** Applications started and sent today and yesterday, in the user's zone. */
@@ -128,7 +130,8 @@ export async function buildFacts(input: FactsInput, conversation: Pick<Conversat
   const open = view?.jobs ?? [];
   // The card on screen first (it is the one "this" means), then the deck's order, then the rest of what is open.
   const onScreenId = input.deck ? input.deck.jobIds[input.deck.at] ?? null : null;
-  const onScreenJob = onScreenId ? open.find((job) => job.id === onScreenId) : undefined;
+  // A drop (Y9) puts a new job on screen that today's set does not hold: "apply to this" still means it.
+  const onScreenJob = onScreenId ? (open.find((job) => job.id === onScreenId) ?? (await deps.freshJob?.(userId, onScreenId)) ?? undefined) : undefined;
   if (onScreenJob) add(onScreenJob, false);
   for (const id of input.deck?.jobIds ?? []) {
     const job = open.find((candidate) => candidate.id === id);

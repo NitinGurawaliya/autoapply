@@ -121,20 +121,25 @@ export function remember(history: HistoryEntry[], entries: Array<{ role: History
 }
 
 /**
- * WhatsAppLink.plan (§4.3): the day's times, drawn once a day (Y3, Y5). `drops` are the day's random drop times in order;
- * `nextDrop` is the first one not yet handled (sent or given up), `sentDrops` the drops actually sent today.
+ * WhatsAppLink.plan (§4.3): the day's morning, drawn once a day (Y3), and the drops sent today (Y9, TDD 4.15: a drop is a
+ * new job, sent when it comes in). `sentJobs` and `scannedAt` carry over from one day's plan to the next. A plan stored
+ * before Y9 (with `drops` and `nextDrop`) still reads: unknown keys are dropped.
  */
 export const dayPlanSchema = z.object({
   day: z.string(),
   morning: isoString,
-  drops: z.array(isoString),
   sentMorning: z.boolean(),
   sentDrops: z.number().int().min(0),
-  /** Y5: the index in `drops` of the next drop to consider. */
-  nextDrop: z.number().int().min(0).optional(),
+  /** Y9: of `sentDrops`, the ones sent as the paid template (the window was closed). */
+  sentTemplates: z.number().int().min(0).optional(),
+  /** Y9: the jobs already dropped, newest last, the last SENT_JOBS_KEPT: a job is never dropped twice. */
+  sentJobs: z.array(z.string()).optional(),
+  /** Y9: the newest `Job.firstSeenAt` already looked at with nothing left to send: no new job since, no feed is read. */
+  scannedAt: isoString.optional(),
   /** Y3: failed attempts at the morning digest today; three and the day's digest is given up. */
   morningTries: z.number().int().min(0).optional(),
 });
+export const SENT_JOBS_KEPT = 200;
 export type DayPlan = z.infer<typeof dayPlanSchema>;
 
 /** A stored value read back: the parsed shape, or null when the column is empty or does not fit (the conversation then starts idle). */
