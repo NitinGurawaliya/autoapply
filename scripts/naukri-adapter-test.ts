@@ -19,7 +19,7 @@ import { NeedsAnswerError } from "../src/modules/apply/adapter";
 import { SUBMIT_ATTEMPT } from "../src/modules/apply/outcome";
 import { runGate, swipeRefusal } from "../src/modules/apply/sites/gate";
 import { answer, ApplyWatch, drawerSnapshot, pressApply, readJobPage, type NaukriStep } from "../src/modules/apply/sites/naukriApply";
-import { dobParts, jobPageState, optionFor, optionsFor, questionOf, readApplyReply, type DrawerSnapshot } from "../src/modules/apply/sites/naukriChat";
+import { dobParts, jobPageState, monthYear, optionFor, optionsFor, questionOf, readApplyReply, type DrawerSnapshot } from "../src/modules/apply/sites/naukriChat";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail = "") {
@@ -63,6 +63,14 @@ function pure() {
   check("question: date of birth", dob?.control === "dob" && dob.field.type === "date");
   check("question: only thanks is no question", questionOf(snap({ botTexts: ["Thank you for your responses."], textBox: true }), 8) === null);
   check("question: a closed drawer is no question", questionOf(snap({ open: false, botTexts: ["Q?"], textBox: true }), 8) === null);
+  // 2 Dec: "Nice!" was asked as the question, with the calendar under it.
+  check("question: \"Nice!\" alone is no question", questionOf(snap({ botTexts: ["Nice!"], calendar: true }), 9) === null);
+  const started = questionOf(snap({ botTexts: ["Nice!", "When did you start your job as a Software Engineer at WorkHub?", "Please tell me the month and year. For example July 2018."], calendar: true }), 9);
+  check("question: a hint after the question goes with it", started?.control === "calendar" && started.field.label === "When did you start your job as a Software Engineer at WorkHub? Please tell me the month and year. For example July 2018.", started?.field.label);
+  check("month/year: ISO", monthYear("2024-07-15") === "07/2024");
+  check("month/year: named", monthYear("July 2018") === "07/2018" && monthYear("Sep, 2021") === "09/2021");
+  check("month/year: MM/YYYY and DD/MM/YYYY", monthYear("7/2023") === "07/2023" && monthYear("01/03/2022") === "03/2022");
+  check("month/year: not a date", monthYear("soon") === null && monthYear("13/2020") === null);
 
   check("options: case and spacing aside", optionFor(["Yes", "No"], " yes ") === "Yes");
   check("options: none fits", optionFor(["Yes", "No"], "Maybe") === null);

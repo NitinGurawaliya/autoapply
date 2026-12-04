@@ -110,7 +110,8 @@ export type DrawerQuestion = { field: FormField; control: DrawerControl; skip: s
 const clean = (text: string) => text.replace(/\s+/g, " ").trim();
 const SKIP = /^skip( this( question)?)?$/i;
 // Greetings and asides the bot sends before the question itself.
-const ASIDE = /^(hi|hello|hey)\b|^thank you|^thanks\b|^great\b|^kindly answer|^please answer (the|a few)|recruiter('s)? questions?/i;
+// 2 Dec: "Nice!" came before "When did you start your job ...?" and was asked as the question.
+const ASIDE = /^(hi|hello|hey)\b|^thank you|^thanks\b|^great\b|^(nice|awesome|perfect|cool|okay|ok|got it|noted|alright|wonderful)[\s!.,]*$|^kindly answer|^please answer (the|a few)|recruiter('s)? questions?/i;
 
 /**
  * The question on screen as a field for the answering chain (resolveForm): its wording, its kind and options, and whether
@@ -123,7 +124,10 @@ export function questionOf(snapshot: DrawerSnapshot, step: number): DrawerQuesti
   // Only thanks or greetings since the last answer (the drawer closing after the last one): no question.
   const asked = [...texts].reverse().find((text) => !ASIDE.test(text) || /\?$/.test(text));
   if (!asked) return null;
-  const label = asked.slice(0, 500);
+  // A hint after the question ("Please tell me the month and year. For example July 2018.") goes with it.
+  const at = texts.lastIndexOf(asked);
+  const lastQuestion = texts.slice(0, at).findLastIndex((text) => /\?$/.test(text) && !ASIDE.test(text));
+  const label = (/\?$/.test(asked) || lastQuestion < 0 ? asked : texts.slice(lastQuestion, at + 1).join(" ")).slice(0, 500);
   const selector = `naukri-chat-${step}`;
   const choices = (options: string[]) => options.map(clean).filter((option) => option && !SKIP.test(option));
   const skipOf = (options: string[]) => options.map(clean).find((option) => SKIP.test(option)) ?? null;
@@ -181,6 +185,20 @@ export function optionsFor(options: string[], value: string): string[] | null {
     if (!picked.includes(option)) picked.push(option);
   }
   return picked;
+}
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/** A month and year as Naukri's MM/YYYY box wants it, from 2024-07-01, 07/2024, 01/07/2024 or July 2024. */
+export function monthYear(value: string): string | null {
+  const text = value.trim().toLowerCase();
+  const iso = text.match(/^(\d{4})-(\d{1,2})(?:-\d{1,2})?/);
+  const my = text.match(/^(\d{1,2})[/.-](\d{4})$/);
+  const dmy = text.match(/^\d{1,2}[/.-](\d{1,2})[/.-](\d{4})$/);
+  const named = text.match(/^([a-z]{3})[a-z]*\.?,?\s+(\d{4})$/);
+  const [month, year] = iso ? [Number(iso[2]), iso[1]] : my ? [Number(my[1]), my[2]] : dmy ? [Number(dmy[1]), dmy[2]] : named ? [MONTHS.indexOf(named[1]) + 1, named[2]] : [0, ""];
+  if (!year || month < 1 || month > 12) return null;
+  return `${String(month).padStart(2, "0")}/${year}`;
 }
 
 /** A date of birth as Naukri's three boxes want it (DD, MM, YYYY), from 1990-04-07, 07/04/1990 or 7-4-1990. */

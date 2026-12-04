@@ -3,7 +3,7 @@ import { customQuestionKey } from "@/modules/answers";
 import { NeedsAnswerError, NotSentError } from "../adapter";
 import { pageStop, type PageStop } from "./naukri";
 import type { JobPageRead } from "./siteApply";
-import { APPLY_CALL, dobParts, jobPageState, optionFor, optionsFor, questionOf, readApplyReply, RESPOND_CALL, type ApplyReply, type DrawerQuestion, type DrawerSnapshot, type JobPageSignals, type JobPageState } from "./naukriChat";
+import { APPLY_CALL, dobParts, jobPageState, monthYear, optionFor, optionsFor, questionOf, readApplyReply, RESPOND_CALL, type ApplyReply, type DrawerQuestion, type DrawerSnapshot, type JobPageSignals, type JobPageState } from "./naukriChat";
 
 // Naukri's own Apply in the user's signed-in window (K4, docs/naukri/TDD.md 4.7): the only Playwright code that presses
 // anything on Naukri. Reads the job page, presses Apply, and answers the chat drawer one question at a time; whether it
@@ -20,7 +20,12 @@ export type { JobPageRead } from "./siteApply";
 /** What the job page offers, signed in, before anything is pressed. Waits for one of its buttons to render. */
 export async function readJobPage(page: Page): Promise<JobPageRead> {
   const buttons = "#apply-button, #company-site-button, #already-applied, #already-shared-interest";
-  await page.locator(buttons).first().waitFor({ state: "attached", timeout: 20_000 }).catch(() => undefined);
+  const rendered = await page.locator(buttons).first().waitFor({ state: "attached", timeout: 20_000 }).then(() => true, () => false);
+  // 2 Dec, Dhruv Technology: the page was still its loading placeholders after 20 s, twice ("no Apply button"); once more.
+  if (!rendered && !(await page.locator("#login_Layer").isVisible().catch(() => false))) {
+    await page.reload({ waitUntil: "domcontentloaded", timeout: 45_000 }).catch(() => undefined);
+    await page.locator(buttons).first().waitFor({ state: "attached", timeout: 30_000 }).catch(() => undefined);
+  }
   // Signed out, Naukri still shows Apply, which then asks to sign in; its header's Login link says so first.
   if (await page.locator("#login_Layer").isVisible().catch(() => false)) return { kind: "stop", stop: "needs_signin", detail: "Naukri showed the job signed out" };
   const signals = (await page.evaluate(READ_JOB_PAGE)) as JobPageSignals;
@@ -242,6 +247,31 @@ async function tickOption(page: Page, option: string) {
   }
 }
 
+// The drawer's radio for `option`, picked with the input's own click (the page's handlers run).
+const RADIO_PICK = `((drawer, option) => {
+  const root = document.querySelector(drawer);
+  if (!root) return "none";
+  const want = option.replace(/\\s+/g, " ").trim().toLowerCase();
+  const labels = Array.from(root.querySelectorAll("label.ssrc__label")).filter((l) => (l.innerText || l.textContent || "").replace(/\\s+/g, " ").trim().toLowerCase() === want);
+  const label = labels[labels.length - 1];
+  if (!label) return "none";
+  const radio = (label.htmlFor && document.getElementById(label.htmlFor)) || (label.parentElement && label.parentElement.querySelector("input[type=radio]"));
+  if (!radio) return "none";
+  if (!radio.checked) radio.click();
+  return radio.checked ? "picked" : "not_picked";
+})`;
+
+/**
+ * Picks the drawer's radio `option`: its label, then the radio itself when the label took no click (25 Nov: "Skip this
+ * question" took no click for 30 s, twice). Where no radio input is found, the label's click is the only proof.
+ */
+async function pickRadio(page: Page, option: string) {
+  const clicked = await page.locator(DRAWER).locator("label.ssrc__label").filter({ hasText: exact(option) }).last().click({ timeout: 5_000 }).then(() => true, () => false);
+  const state = (await page.evaluate(`${RADIO_PICK}(${JSON.stringify(DRAWER)}, ${JSON.stringify(option)})`).catch(() => "none")) as string;
+  if (state === "picked" || (state === "none" && clicked)) return;
+  throw new NotSentError(`Naukri's question did not take the press on "${option.slice(0, 40)}"; nothing was sent`);
+}
+
 async function save(page: Page) {
   const button = page.locator(`${DRAWER} .sendMsg`).last();
   await button.click({ timeout: 10_000 });
@@ -268,7 +298,7 @@ export async function answer(page: Page, watch: ApplyWatch, current: { question:
       await tickOption(page, question.skip);
       await save(page);
     } else if (question.control === "radio") {
-      await drawer.locator("label.ssrc__label").filter({ hasText: exact(question.skip) }).last().click({ timeout: 10_000 });
+      await pickRadio(page, question.skip);
       await save(page);
     } else {
       await pressChip(page, question.skip, question.field.label);
@@ -281,7 +311,7 @@ export async function answer(page: Page, watch: ApplyWatch, current: { question:
     case "radio": {
       const option = optionFor(options, value);
       if (!option) throw new NeedsAnswerError(pending());
-      await drawer.locator("label.ssrc__label").filter({ hasText: exact(option) }).last().click();
+      await pickRadio(page, option);
       await save(page);
       break;
     }
@@ -326,8 +356,21 @@ export async function answer(page: Page, watch: ApplyWatch, current: { question:
       await save(page);
       break;
     }
-    case "calendar":
-      throw new NotSentError(`Naukri asked "${question.field.label.slice(0, 80)}" with a calendar your agent cannot fill yet; nothing was sent`);
+    case "calendar": {
+      // 2 Dec: the calendar is a box that takes "MM/YYYY" typed in ("When did you start your job ...?").
+      const when = monthYear(value);
+      if (!when) throw new NeedsAnswerError(pending());
+      const box = drawer.locator(".calendar-container input").last();
+      const before = (await drawerSnapshot(page).catch(() => null))?.messages ?? current.messages;
+      await box.click({ timeout: 10_000 });
+      await box.fill(when);
+      await page.keyboard.press("Escape").catch(() => undefined);
+      await save(page);
+      // Nothing is sent until the last answer is saved: a box that did not take the date leaves the question open.
+      const moved = await page.waitForFunction(`${READ_DRAWER}(${JSON.stringify(DRAWER)}).messages > ${before}`, undefined, { timeout: 10_000 }).then(() => true, () => false);
+      if (!moved) throw new NotSentError(`Naukri's "${question.field.label.slice(0, 80)}" did not take "${when}"; nothing was sent`);
+      break;
+    }
     default: {
       const box = drawer.locator(".chatbot_InputContainer .textArea, .textAreaWrapper .textArea").last();
       await box.click();

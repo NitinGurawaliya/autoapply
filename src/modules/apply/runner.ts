@@ -453,7 +453,9 @@ async function execute(applicationId: string, options: { person?: boolean }) {
       })),
     });
 
-    const screenshot = await session.page.screenshot(SHOT);
+    // The whole page: a Workday Review lists every section (work experience, education), not only what fits on screen.
+    const shotPage = session.page;
+    const screenshot = await shotPage.screenshot({ ...SHOT, fullPage: true, timeout: 10000 }).catch(() => shotPage.screenshot(SHOT));
     const screenshotKey = `screenshots/${applicationId}/${attempt}.jpg`;
     await storage.put(screenshotKey, new Uint8Array(screenshot), "image/jpeg", application.userId);
     await Promise.all([setApp(applicationId, { screenshotKey }), writeEvent(applicationId, "screenshot", screenshotKey)]);

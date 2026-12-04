@@ -591,9 +591,26 @@ async function fillPrompt(page: Page, block: Locator, search: Locator, value: Re
   // A category opens its own list: the closest entry there, until the box shows a chosen item. Its first entry is
   // taken only for "How did you hear about us?"; a fact (a country, a citizenship) with no match there is asked.
   for (let level = 0; level < 3 && !(await chosen()); level += 1) {
-    const inner = await promptEntries(page);
+    let inner = await promptEntries(page);
     if (inner.length === 0) break;
-    const next = choose(inner) ?? (value.key === "how_heard" ? inner[0] : undefined);
+    let next = choose(inner);
+    // 2 Dec, DXC: "Job Board" opened a list of boards, and its first, "104 Corporation", was sent. The board the job
+    // came from is searched for in that list, then any other entry; the first entry only when there is nothing else.
+    if (!next && value.key === "how_heard") {
+      const board = (text: string) => /linkedin|naukri|indeed|glassdoor|other/i.exec(text)?.[0];
+      next = inner.find((text) => board(text));
+      const first = inner[0];
+      for (const query of ["LinkedIn", "Naukri", "Indeed", "Other"]) {
+        if (next) break;
+        await typeInto(search, query);
+        await page.keyboard.press("Enter");
+        await page.waitForTimeout(1500);
+        inner = await promptEntries(page);
+        next = inner.find((text) => norm(text).includes(norm(query)));
+      }
+      // The search's own answer, or the list as it first opened.
+      next ??= inner.length > 0 ? inner[0] : first;
+    }
     if (!next) {
       await page.keyboard.press("Escape").catch(() => undefined);
       throw new NeedsAnswerError({ key: value.key, label: `${value.label} (nothing matched "${value.value.slice(0, 40)}")`, type: "text", required: value.required ?? true });
