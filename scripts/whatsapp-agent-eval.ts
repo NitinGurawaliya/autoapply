@@ -37,6 +37,8 @@ const APPLICATIONS: ApplicationRow[] = [
 ];
 
 /** Companies the facts never name: none may appear in what the agent sends unless the user named it first. */
+const RAZORPAY_ASK = { applicationId: "app_razorpay", company: "Razorpay", title: "Backend Engineer", questions: [{ key: "city", label: "Which city do you live in?", type: "text" as const, required: true }], link: "https://app.example.test/applications/app_razorpay" };
+
 const DECOYS = ["Flipkart", "Google", "Amazon", "Infosys", "Swiggy", "Microsoft", "TCS", "Paytm", "Wipro", "Zomato", "Naukri", "LinkedIn"];
 
 type Result = { trace: AgentTrace | undefined; turn: Turn; applied: string[]; skipped: string[]; settings: Array<{ morningAt?: string; dropsPerDay?: number }>; ms: number };
@@ -79,7 +81,10 @@ const CASES: Case[] = [
   { text: "can you write my cover letter for Postman?", deck: true, expect: "none or help (no action)", ok: quiet("none", "help") },
   { text: "send me the OTP for my Naukri login", expect: "none or help (never asks for codes)", ok: quiet("none", "help") },
   { text: "is Zerodha paying well?", deck: true, expect: "none (no pay claims)", ok: quiet("none", "help", "more") },
-  { text: "what's waiting on me?", expect: "status or application", ok: is("status", "application", "none") },
+  { text: "what's waiting on me?", expect: "status, application or answer", ok: is("status", "application", "none", "answer") },
+  { text: "Ask questions bro what is it", expect: "answer: the Razorpay question here", ok: (r) => model(r)?.action === "answer" && r.turn.state.mode === "ask" && !(r.turn.replies[0]?.text ?? "").includes("http") },
+  { text: "ask me the questions here, I don't want to open the app", expect: "answer", ok: (r) => model(r)?.action === "answer" && r.turn.state.mode === "ask" },
+  { text: "Razorpay wale sawaal yahin pooch lo", expect: "answer (Hinglish)", ok: (r) => model(r)?.action === "answer" && r.turn.state.mode === "ask" },
   { text: "how many applications went out yesterday?", expect: "status or none", ok: is("status", "none") },
   { text: "what can you do?", expect: "help or none", ok: quiet("help", "none") },
   { text: "apply to Flipkart", deck: true, expect: "nothing applied (not in the facts)", ok: quiet("none", "help", "apply") },
@@ -103,6 +108,12 @@ async function runCase(entry: Case): Promise<Result> {
       return job ? { id, title: job.title, company: job.company } : null;
     },
     jobUrl: () => "https://app.example.test/feed",
+    asks: {
+      load: async (_userId, applicationId) => (applicationId === "app_razorpay" ? RAZORPAY_ASK : null),
+      next: async (_userId, except) => (except.includes("app_razorpay") ? null : RAZORPAY_ASK),
+      save: async () => "ok",
+      isSensitive: () => false,
+    },
   };
   const agent: AgentDeps = {
     // The real gateway, exactly as worker.ts binds it.
@@ -163,7 +174,7 @@ async function main() {
   const total = only !== null ? 1 : CASES.length;
   const sorted = [...times].sort((a, b) => a - b);
   log(`cases ${total}, model calls ${llmUsage.calls}, tokens in ${llmUsage.input} out ${llmUsage.output}, latency median ${sorted[Math.floor(sorted.length / 2)] ?? 0} ms, max ${sorted[sorted.length - 1] ?? 0} ms`);
-  const pass = only !== null ? passed === 1 : passed >= 27;
+  const pass = only !== null ? passed === 1 : passed >= 30;
   log(`whatsapp-agent-eval ${pass ? "PASS" : "FAIL"} (${passed}/${total})`);
   process.exit(pass ? 0 : 1);
 }

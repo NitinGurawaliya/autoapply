@@ -65,6 +65,8 @@ export const copy = {
   skipped: () => "Left empty.",
   /** The application was answered, finished or cancelled in the app meanwhile (TDD 4.4). */
   doneInApp: () => "Done in the app, thanks.",
+  /** The agent's "answer" with no application waiting on the user. */
+  nothingWaiting: () => "Nothing is waiting on you right now.",
   /** "later": the question stays waiting in the app. */
   later: (link: string) => `It waits in the app: ${link}`,
   /** An answer taken. Sensitive keys (pay, notice, authorization, sponsorship, relocation) only ever get `saved`. */

@@ -2,7 +2,7 @@ import { buildFacts, type BuiltFacts, type FactsDeps } from "./agent-context";
 import { AGENT_SYSTEM_PROMPT, agentOutputSchema, agentUserPrompt, type AgentAction, type AgentActionType, type AgentOutput } from "./agent-prompt";
 import { buttonId, jobCard, type CardJob } from "./cards";
 import { consentStep, dayWords, readConsentWord } from "./consent";
-import { converse, DECK_IDLE_MS, interpret, type ConversationDeps, type ConverseInput, type FunnelNote, type Incoming, type Reply, type Turn, type View } from "./conversation";
+import { converse, DECK_IDLE_MS, interpret, openAsk, type ConversationDeps, type ConverseInput, type FunnelNote, type Incoming, type Reply, type Turn, type View } from "./conversation";
 import { copy } from "./copy";
 import { isMorningTime, MAX_PAUSE_DAYS } from "./schedule";
 import { liveHistory, remember, type ConversationState, type DeckFilter, type HistoryEntry } from "./state";
@@ -204,6 +204,19 @@ function unref(reply: string, built: BuiltFacts) {
   });
 }
 
+/**
+ * The agent speaks as "I" (5 Dec: the model copied the app's "Your agent needs an answer from you" from the facts). "Your
+ * agent needs / has / is / will" becomes "I need / have / am / will"; any other "your agent" or "the agent" becomes "I".
+ */
+export function firstPerson(reply: string) {
+  const verbs: Record<string, string> = { needs: "need", has: "have", is: "am", was: "was", will: "will", can: "can", applies: "apply", sends: "send", "can't": "can't", "couldn't": "couldn't" };
+  return reply
+    .replace(/\b(your|the) agent's\b/gi, "my")
+    .replace(/\b(your|the) agent (needs|has|is|was|will|can|applies|sends|can't|couldn't)\b/gi, (_whole, _who: string, verb: string) => `I ${verbs[verb.toLowerCase()] ?? verb}`)
+    .replace(/\b(your|the) agent\b/gi, "I")
+    .replace(/(^|[.!?]\s+)(i|my)\b/g, (_whole, lead: string, word: string) => `${lead}${word === "i" ? "I" : "My"}`);
+}
+
 async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -300,7 +313,7 @@ export async function respond(input: AgentInput, conversation: ConversationDeps,
   }
 
   const action = output.action;
-  const reply = unref(output.reply.trim(), built);
+  const reply = firstPerson(unref(output.reply.trim(), built));
   const sources = [JSON.stringify(built.facts), text, ...history.map((entry) => entry.text), JSON.stringify(action)];
   const offending = reply.length > 0 ? ungrounded(reply, sources) : null;
   const replaced = offending !== null;
@@ -374,6 +387,19 @@ export async function respond(input: AgentInput, conversation: ConversationDeps,
       case "application": {
         if (action.applicationId && !built.applications.has(action.applicationId.trim().toUpperCase())) return refuse("unknown_application");
         return { turn: say([]), applicationId: action.applicationId ? built.applications.get(action.applicationId.trim().toUpperCase())?.id : undefined };
+      }
+
+      case "answer": {
+        // The questions of a waiting application, asked here one by one (the same ask the "Answer here" tap opens).
+        const asks = conversation.asks;
+        if (!asks) return { turn: say([]) };
+        const ref = action.applicationId?.trim().toUpperCase();
+        if (ref && !built.applications.has(ref)) return refuse("unknown_application");
+        const id = ref ? built.applications.get(ref)?.id : undefined;
+        const info = (id ? await asks.load(userId, id) : null) ?? (await asks.next(userId, []));
+        if (!info) return { turn: say([copy.nothingWaiting()]) };
+        const opened = openAsk(info, input.state, now);
+        return { turn: { replies: [opened.reply], state: opened.state ?? keep(), funnel: [] }, applicationId: info.applicationId };
       }
 
       case "filter": {

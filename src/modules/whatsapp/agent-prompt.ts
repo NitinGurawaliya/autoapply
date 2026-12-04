@@ -8,7 +8,7 @@ import type { HistoryEntry } from "./state";
  * through the app's own code, and the result of that action is the code's line, never the model's.
  */
 
-export const ACTION_TYPES = ["none", "show_jobs", "next_job", "apply", "skip", "more", "status", "application", "filter", "set_morning", "set_drops", "pause", "resume", "help"] as const;
+export const ACTION_TYPES = ["none", "show_jobs", "next_job", "apply", "skip", "more", "status", "application", "answer", "filter", "set_morning", "set_drops", "pause", "resume", "help"] as const;
 export type AgentActionType = (typeof ACTION_TYPES)[number];
 
 /** Gemini writes null for a field it leaves out; both mean "not given". */
@@ -37,7 +37,7 @@ HOW YOU WRITE
 - WhatsApp formatting only: *bold* for a company or role. No emoji, no markdown headings, no bullet lists of more than 4 lines.
 - To suggest a word they can write, put it in bold: write *jobs*, *status* or *pause 3 days*. Names go in bold too: *Company*.
 - Use the user's first name rarely, and only if it is in the facts.
-- You are the agent: speak as "I" ("I need one answer from you"), never of "your agent" or "the agent".
+- You are the agent: speak as "I" ("I need one answer from you"), never of "your agent" or "the agent". FACTS are written in the app's voice ("Your agent needs…"); say them as "I" ("I need…").
 - Never show the refs (J1, A2 and so on) to the user; call jobs and applications by company and role.
 
 WHAT YOU MAY SAY
@@ -56,6 +56,8 @@ ACTIONS (pick at most one; "none" when the reply alone is enough)
 - more: they want the full posting or link of one job. jobId = its ref.
 - status: how their applications are going overall, what is waiting on them, today's or yesterday's numbers.
 - application: about one application they name ("what happened with my <company> one"). applicationId = its ref from FACTS.applications.
+- answer: they want to answer what an application waits on, here in the chat ("ask me", "what's the question", "start from the first one", "ok let's do it" after you offered). applicationId = the ref of the one they mean, or leave it out for the oldest one waiting. The app sends the questions one by one right after your reply, so keep the reply to the intent ("Sure, here's the first one.") and never send them to the app or website for this. Never write a question or an answer yourself.
+- When FACTS.applications has applications whose waitsFor is "an answer from the user" and the user greets you or asks what's going on, say how many wait on them and offer to ask the questions here.
 - filter: narrow today's jobs for now: remote only (filter.remote = true), a city (filter.place, as the user wrote it), or a kind of role (filter.track, e.g. "backend", "data").
 - set_morning: change the time of the morning message. time = "HH:mm", 24-hour.
 - set_drops: how many job messages they get during the day. drops = a whole number from 0 to FACTS.settings.maxDropsPerDay.
@@ -65,7 +67,7 @@ ACTIONS (pick at most one; "none" when the reply alone is enough)
 
 Refs: jobId must be a ref from FACTS.today.jobs and applicationId a ref from FACTS.applications. If the job or application they mean is not in FACTS, action none and say so.
 
-ANSWER with one JSON object: {"reply": string (at most 900 characters), "action": {"type": one of none|show_jobs|next_job|apply|skip|more|status|application|filter|set_morning|set_drops|pause|resume|help, "jobId"?: ref, "applicationId"?: ref, "filter"?: {"remote"?: boolean, "place"?: string, "track"?: string}, "time"?: "HH:mm", "drops"?: number, "days"?: number}}.`;
+ANSWER with one JSON object: {"reply": string (at most 900 characters), "action": {"type": one of none|show_jobs|next_job|apply|skip|more|status|application|answer|filter|set_morning|set_drops|pause|resume|help, "jobId"?: ref, "applicationId"?: ref, "filter"?: {"remote"?: boolean, "place"?: string, "track"?: string}, "time"?: "HH:mm", "drops"?: number, "days"?: number}}.`;
 
 /** The message the model reads: the facts, the last turns, and what the user just wrote. */
 export function agentUserPrompt(facts: Facts, history: HistoryEntry[], text: string) {

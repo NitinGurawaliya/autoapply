@@ -32,7 +32,7 @@ import { runNudge } from "../src/modules/whatsapp/nudge";
 import { deliver, resultText, type ResultFacts } from "../src/modules/whatsapp/outbox";
 import { changeSettings, drawPlan, dropCheck, dropLimit, due, inQuietHours, localDay, planFor, zonedInstant } from "../src/modules/whatsapp/schedule";
 import { HISTORY_TURNS, liveHistory, maskDigits, maskPhone, normalizePhone, phoneKey, readPlan, readState, whatsappEnabled, type ConversationState, type DayPlan } from "../src/modules/whatsapp/state";
-import { agentTimeoutMs, respond, type AgentDeps, type AgentTrace } from "../src/modules/whatsapp/agent";
+import { agentTimeoutMs, firstPerson, respond, type AgentDeps, type AgentTrace } from "../src/modules/whatsapp/agent";
 import type { CodeRow, LinkRow, MessageRow, Store } from "../src/modules/whatsapp/store";
 import { parseEvents, processWebhook, sign, verifyChallenge, verifySignature, type InboundJob, type InboundMessage } from "../src/modules/whatsapp/webhook";
 
@@ -731,6 +731,42 @@ async function y6Checks() {
     skip.answer("No problem.", { type: "skip", jobId: "J1" });
     const skipTurn = await skip.send("not interested in this one", skip.deckOn(0));
     check("agent: skip goes through the left-swipe path and the next card follows", skip.record.skipped.join() === "x1" && texts(skipTurn)[0] === "No problem." && /Nimbus/.test(texts(skipTurn)[1] ?? ""));
+  }
+
+  // 5 Dec: "ask questions bro what is it" opens the waiting application's questions here, not a link to the app.
+  {
+    const s = y6Setup();
+    const stubbed = s.conversation.asks!;
+    s.conversation.asks = { ...stubbed, next: async (userId, except) => (except.includes("app_r1") ? null : stubbed.load(userId, "app_r1")) };
+    s.answer("Sure, here's the first one.", { type: "answer" });
+    const turn = await s.send("Ask questions bro what is it", null);
+    check(
+      "agent: 'answer' with no ref opens the oldest waiting ask here: the reply, then its first question, ask mode on screen",
+      texts(turn)[0] === "Sure, here's the first one." && /Which city do you live in/.test(texts(turn)[1] ?? "") && turn.state.mode === "ask" && turn.state.ask?.applicationId === "app_r1" && s.traces.at(-1)?.applicationId === "app_r1",
+      texts(turn).join(" | "),
+    );
+    const typed = await s.send("Hubli", turn.state);
+    check("agent: the next message is the answer, saved without the model", s.record.saved.join() === "Hubli" && s.calls.length === 1, texts(typed).join(" | "));
+
+    const named = y6Setup();
+    named.answer("Okay.", { type: "answer", applicationId: "A1" });
+    const parked = await named.send("start from the first one", named.deckOn(1));
+    check("agent: 'answer' with a ref opens that one and parks the deck beside it", parked.state.mode === "ask" && parked.state.deck?.at === 1 && named.record.asked.includes("app_r1"));
+    named.answer("Okay.", { type: "answer", applicationId: "A4" });
+    await named.send("answer the other one", null);
+    check("agent: an invented application ref for 'answer' is refused", named.traces.at(-1)?.refused === "unknown_application");
+
+    const none = y6Setup();
+    none.conversation.asks = { ...none.conversation.asks!, load: async () => null, next: async () => null };
+    none.answer("Sure.", { type: "answer" });
+    const nothing = await none.send("any questions for me?", null);
+    check("agent: 'answer' with nothing waiting says so", texts(nothing).at(-1) === copy.nothingWaiting() && nothing.state.mode === "idle");
+
+    check(
+      "agent: the app's 'Your agent needs…' is said as 'I need…'",
+      firstPerson("Your agent needs an answer from you. Your agent's question is short; the agent is on it.") === "I need an answer from you. My question is short; I am on it.",
+      firstPerson("Your agent needs an answer from you. Your agent's question is short; the agent is on it."),
+    );
   }
 
   // The fast path: ask mode, STOP, pause and taps never reach the model.
