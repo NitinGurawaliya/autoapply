@@ -121,9 +121,44 @@ export function pendingFrom(value: unknown): AskQuestion[] {
 
 /** The key the runner asks an emailed code under (modules/answers ONE_TIME_CODE_KEY); the employer-account check (Phase V). */
 export const CODE_KEY = "security_code";
-const EMPLOYER_VERIFIED_KEY = "employer_account_verified";
-/** Asked only in the app: a file to upload, a date with a picker, a confirmation the chat cannot see. */
-const APP_ONLY_TYPES = new Set(["file", "date", "datetime", "datetime-local", "month", "week", "time", "multiselect", "multi_select"]);
+/**
+ * 5 Dec (owner: "the user can do most things via WhatsApp that they can do via the site"): the chat asks every kind of
+ * question the app's sheet asks. Dates and times are written (the adapters read a written date, e.g. "15 Nov 2026"); a
+ * "select all that apply" is answered with the numbers of the choices; a lone checkbox is Yes or No; the employer-account
+ * email check is a Done button. Only a file to upload (a photo, a certificate) cannot be given here, nor in the app's sheet.
+ */
+const DATE_TYPES = new Set(["date", "datetime", "datetime-local", "month", "week"]);
+const MULTI_TYPES = new Set(["checkbox-group", "multiselect", "multi_select", "multi"]);
+/** A required cover letter asked as a file: its text is sent as a PDF (modules/apply/letter.ts), so it is written here. */
+const LETTER_KEY = "cover_letter";
+
+export const isMulti = (question: Pick<AskQuestion, "type">) => MULTI_TYPES.has(question.type.toLowerCase());
+
+/** The choices the chat offers for a question: its options, or Yes and No for a lone checkbox. */
+export function choicesOf(question: AskQuestion): string[] {
+  const options = (question.options ?? []).map((option) => option.trim()).filter(Boolean);
+  if (options.length === 0 && question.type.toLowerCase() === "checkbox") return ["Yes", "No"];
+  return options;
+}
+
+/**
+ * A typed "select all that apply": every choice it names, by number or words, separated by commas, "and" or new lines;
+ * stored one per line (lib/choices.ts, as the app's sheet stores it). Null when one part names no choice.
+ */
+export function matchChoices(options: string[], reply: string): string[] | null {
+  const parts = reply
+    .split(/[,;\n]|\band\b|&/i)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return null;
+  const picked: string[] = [];
+  for (const part of parts) {
+    const option = matchOption(options, part);
+    if (!option) return null;
+    if (!picked.includes(option)) picked.push(option);
+  }
+  return picked;
+}
 
 /** Ids of the answer buttons and rows: the application and the option's place, never the option's text. */
 export const askId = {
@@ -154,12 +189,9 @@ const BUTTON_TITLE = 20;
 const ROW_TITLE = 24;
 const ROW_TEXT = ROW_TITLE + 72;
 
-/** Whether the chat can ask this question; a file, a date picker or a confirmation goes to the app. */
+/** Whether the chat can ask this question: everything but a file to upload (a cover letter is written, so it is asked). */
 export function askable(question: AskQuestion) {
-  if (question.key === EMPLOYER_VERIFIED_KEY || APP_ONLY_TYPES.has(question.type.toLowerCase())) return false;
-  // A checkbox with no options is a tick the form wants; the app shows what it confirms.
-  if (question.type.toLowerCase() === "checkbox" && !(question.options?.length)) return false;
-  return true;
+  return question.type.toLowerCase() !== "file" || question.key === LETTER_KEY;
 }
 
 /**
@@ -169,14 +201,23 @@ export function askable(question: AskQuestion) {
  */
 export function question(pending: AskQuestion, context: QuestionContext): QuestionMessage {
   if (pending.key === CODE_KEY) return { kind: "code", text: copy.codeAsk(plain(context.company, 60)) };
-  if (!askable(pending)) return { kind: "app", text: copy.needsApp(context.link) };
+  if (!askable(pending)) return { kind: "app", text: copy.fileNeeded(plain(context.company, 60), plain(pending.label || "a file", 60)) };
 
   const head = copy.asks(plain(context.company, 60), plain(context.role, 90));
   // WhatsApp's body is 1024 characters; the label is the form's own words, bounded here.
   const label = plain(pending.label || pending.key, 700);
   const footer = context.of > 1 ? `Question ${context.at + 1} of ${context.of}` : undefined;
-  const options = (pending.options ?? []).map((option) => option.trim()).filter(Boolean);
+  const options = choicesOf(pending);
   const optional = !pending.required;
+  const type = pending.type.toLowerCase();
+
+  // Select all that apply: the numbered choices, answered with their numbers.
+  if (isMulti(pending) && options.length > 0) {
+    const lines = [head, "", label, "", ...options.slice(0, 30).map((option, index) => `${index + 1}. ${plain(option, 80)}`), "", copy.writeNumbers()];
+    if (optional) lines.push(copy.optional());
+    if (footer) lines.push(`${footer}.`);
+    return { kind: "text", text: lines.join("\n").slice(0, 1000) };
+  }
 
   if (options.length > 0 && options.length <= 3 && options.every((option) => option.length <= BUTTON_TITLE) && (!optional || options.length <= 2)) {
     const buttons = options.map((option, index) => ({ id: askId.option(context.applicationId, index), title: option }));
@@ -196,6 +237,8 @@ export function question(pending: AskQuestion, context: QuestionContext): Questi
   }
   const lines = [head, "", label, ""];
   if (options.length > 0) lines.push(options.length <= 20 ? copy.writeOneOf(options.map((option) => plain(option, 60))) : copy.writeAsListed());
+  else if (DATE_TYPES.has(type)) lines.push(copy.writeDate());
+  else if (type === "time") lines.push(copy.writeTime());
   else lines.push(copy.writeIt());
   if (optional) lines.push(copy.optional());
   if (footer) lines.push(`${footer}.`);

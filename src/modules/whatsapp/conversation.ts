@@ -1,5 +1,6 @@
+import { joinChoices, splitChoices } from "@/lib/choices";
 import { explainOutcome } from "@/lib/explain";
-import { CODE_KEY, jobCard, matchOption, parseAskId, parseButtonId, plain, question, readCode, type AskQuestion, type CardJob, type QuestionMessage } from "./cards";
+import { askable, choicesOf, CODE_KEY, isMulti, jobCard, matchChoices, matchOption, parseAskId, parseButtonId, plain, question, readCode, type AskQuestion, type CardJob, type QuestionMessage } from "./cards";
 import type { ListRow, ReplyButton } from "./client";
 import { consentStep } from "./consent";
 import { copy } from "./copy";
@@ -136,6 +137,25 @@ export function openAsk(info: AskInfo, prior: ConversationState | null, now: Dat
   };
 }
 
+/**
+ * The application to ask next: `first` if given, else the oldest waiting one not in `except`, passing over any whose first
+ * question the chat cannot ask (a file to upload), each named in `notes` so the user knows why it stays paused. At most 5
+ * are looked at. 5 Dec (owner): a photo question first in line no longer stops every other question behind it.
+ */
+export async function nextAskable(asks: AskDeps, userId: string, first: AskInfo | null, except: string[]): Promise<{ info: AskInfo | null; notes: Reply[] }> {
+  const seen = [...except];
+  const notes: Reply[] = [];
+  let info = first ?? (await asks.next(userId, seen));
+  for (let looked = 0; info && looked < 5; looked += 1) {
+    const head = info.questions[0];
+    if (head && askable(head)) return { info, notes };
+    if (head) notes.push({ text: copy.fileNeeded(plain(info.company, 60), plain(head.label || "a file", 60)), applicationId: info.applicationId });
+    seen.push(info.applicationId);
+    info = await asks.next(userId, seen);
+  }
+  return { info: null, notes };
+}
+
 const sameKeys = (a: string[], b: string[]) => a.length === b.length && a.every((key, index) => key === b[index]);
 /** Words that skip a question, and words that leave it for later (it stays waiting in the app). */
 const SKIP = /^(skip|skip it|skip this|pass|i dont know|i don t know|dont know|don t know|idk|no idea|not sure)$/;
@@ -248,10 +268,11 @@ async function flow(input: ConverseInput, deps: ConversationDeps): Promise<Turn>
 
     /** The ask is over (answered, done in the app, sent to the app): the next waiting application's question, else the parked deck, else idle. */
     const finish = async (applicationId: string, lead: Reply[], funnel: FunnelNote[] = [], nextAsk = true): Promise<Turn> => {
-      const next = nextAsk ? await asks.next(userId, [applicationId]) : null;
-      if (next) return begin(next, lead, parked ? { mode: "deck", deck: parked, updatedAt: stamp } : null, funnel);
-      if (parked) return resumeDeck(parked, lead, funnel);
-      return { replies: lead, state: idle(), funnel };
+      const found = nextAsk ? await nextAskable(asks, userId, null, [applicationId]) : { info: null, notes: [] };
+      const said = [...lead, ...found.notes];
+      if (found.info) return begin(found.info, said, parked ? { mode: "deck", deck: parked, updatedAt: stamp } : null, funnel);
+      if (parked) return resumeDeck(parked, said, funnel);
+      return { replies: said, state: idle(), funnel };
     };
 
     // The template's "Answer here", or an answer tapped on an older message while no ask is open: that application's ask.
@@ -277,7 +298,8 @@ async function flow(input: ConverseInput, deps: ConversationDeps): Promise<Turn>
       const current = info.questions[ask.index];
       const company = plain(info.company, 60);
       const isCode = current.key === CODE_KEY;
-      const options = (current.options ?? []).map((option) => option.trim()).filter(Boolean);
+      const options = choicesOf(current);
+      const multi = isMulti(current) && options.length > 0;
       const typed = message.kind === "text" ? (message.text ?? "").trim() : "";
       const folded = words(typed);
 
@@ -323,13 +345,18 @@ async function flow(input: ConverseInput, deps: ConversationDeps): Promise<Turn>
       let answer: string | null = null;
       if (tap?.type === "option") answer = options[tap.index] ?? null;
       else if (message.kind === "text" && typed) {
-        if (options.length > 0) answer = matchOption(options, typed);
+        // Select all that apply: every choice named, stored one per line (lib/choices.ts).
+        if (multi) {
+          const picked = matchChoices(options, typed);
+          answer = picked ? joinChoices(picked) : null;
+        }
+        else if (options.length > 0) answer = matchOption(options, typed);
         else if (typed.length > 2000) return miss(copy.tooLong(), false);
         else answer = typed;
       }
-      if (!answer) return miss(options.length > 0 ? copy.pickOne() : copy.writeIt(), true);
+      if (!answer) return miss(multi ? copy.writeNumbers() : options.length > 0 ? copy.pickOne() : copy.writeIt(), true);
       // Never echoed back in full: a sensitive answer is only "Saved."; an option is named (the form's own words), typed text is not.
-      const ack = asks.isSensitive(current.key) ? copy.saved() : options.length > 0 ? copy.gotIt(plain(answer, 40)) : copy.gotIt();
+      const ack = asks.isSensitive(current.key) ? copy.saved() : options.length > 0 ? copy.gotIt(plain(splitChoices(answer).join(", "), 60)) : copy.gotIt();
       return take(answer, ack);
     }
   }

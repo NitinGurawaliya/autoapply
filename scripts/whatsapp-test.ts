@@ -25,7 +25,7 @@ import { explainOutcome } from "../src/lib/explain";
 import { FUNNEL_STEPS, WHATSAPP_STEPS } from "../src/lib/funnel";
 import { handleInbound } from "../src/modules/whatsapp/inbound";
 import { claimLink, createLinkCode, makeCode, parseJoin, unlink } from "../src/modules/whatsapp/link";
-import { askId, CODE_KEY, dropParams, jobCard, matchOption, parseAskId, parseButtonId, pendingFrom, plain, question, readCode, type AskQuestion, type CardJob } from "../src/modules/whatsapp/cards";
+import { askId, CODE_KEY, dropParams, jobCard, matchChoices, matchOption, parseAskId, parseButtonId, pendingFrom, plain, question, readCode, type AskQuestion, type CardJob } from "../src/modules/whatsapp/cards";
 import { handleLinkedMessage } from "../src/modules/whatsapp/chat";
 import { converse, DECK_IDLE_MS, openAsk, type ApplyOutcome, type AskDeps, type AskInfo, type ConversationDeps, type Turn, type View } from "../src/modules/whatsapp/conversation";
 import { runNudge } from "../src/modules/whatsapp/nudge";
@@ -755,6 +755,18 @@ async function y6Checks() {
     named.answer("Okay.", { type: "answer", applicationId: "A4" });
     await named.send("answer the other one", null);
     check("agent: an invented application ref for 'answer' is refused", named.traces.at(-1)?.refused === "unknown_application");
+
+    const photo = y6Setup();
+    const photoAsk: AskInfo = { applicationId: "app_photo", company: "TIAA", title: "Analyst", questions: [{ key: "q_photo", label: "Photo", type: "file", required: true }], link: "https://app.example.test/applications/app_photo" };
+    const base = photo.conversation.asks!;
+    photo.conversation.asks = { ...base, load: async (userId, id) => (id === "app_photo" ? photoAsk : base.load(userId, id)), next: async (userId, except) => (!except.includes("app_photo") ? photoAsk : except.includes("app_r1") ? null : base.load(userId, "app_r1")) };
+    photo.answer("Sure.", { type: "answer" });
+    const passed = await photo.send("Ask", null);
+    check(
+      "agent: a photo-only application first in line is named (no link) and the next one's question opens",
+      /TIAA\*'s form wants a file uploaded \(Photo\)/.test(texts(passed)[1] ?? "") && /Which city do you live in/.test(texts(passed)[2] ?? "") && passed.state.ask?.applicationId === "app_r1" && !texts(passed).join(" ").includes("http"),
+      texts(passed).join(" | "),
+    );
 
     const none = y6Setup();
     none.conversation.asks = { ...none.conversation.asks!, load: async () => null, next: async () => null };
@@ -1575,7 +1587,16 @@ async function main() {
     const upload = question(q("cover_letter_file", { type: "file" }), ctx());
     const picker = question(q("start_date", { type: "date" }), ctx());
     const tick = question(q("ack", { type: "checkbox" }), ctx());
-    check("question: a file upload, a date picker and a bare tick are not asked here: 'One question needs the app' with the link", upload.kind === "app" && upload.text === `One question needs the app: ${LINK("app_q")}` && picker.kind === "app" && tick.kind === "app");
+    check("question: a file to upload is the one thing not asked here, said plainly, no link", upload.kind === "app" && upload.text.startsWith("*Ledgerly*'s form wants a file uploaded") && !upload.text.includes("http"));
+    check("question: a date is asked as text with an example", picker.kind === "text" && picker.text.includes(copy.writeDate()));
+    check("question: a bare tick is Yes or No buttons", tick.kind === "buttons" && tick.buttons.map((b) => b.title).join() === "Yes,No");
+    const letter = question(q("cover_letter", { type: "file", label: "Cover letter" }), ctx());
+    check("question: a cover letter asked as a file is written here", letter.kind === "text" && letter.text.includes(copy.writeIt()));
+    const verify = question(q("employer_account_verified", { type: "select", label: "Verify your email for Acme, then press Done", options: ["Done"] }), ctx());
+    check("question: the employer email check is a Done button here", verify.kind === "buttons" && verify.buttons[0].title === "Done" && verify.buttons[0].id === "opt:app_q:0");
+    const many = question(q("stack", { type: "checkbox-group", label: "Which do you use?", options: ["Java", "Go", "Python"] }), ctx());
+    check("question: select all that apply lists numbered choices and asks for the numbers", many.kind === "text" && many.text.includes("1. Java") && many.text.includes("3. Python") && many.text.includes(copy.writeNumbers()));
+    check("question: matchChoices reads numbers and words, and refuses a part that names nothing", matchChoices(["Java", "Go", "Python"], "1, 3")?.join("|") === "Java|Python" && matchChoices(["Java", "Go", "Python"], "go and python")?.join("|") === "Go|Python" && matchChoices(["Java", "Go", "Python"], "1, Rust") === null);
     const optionalTwo = question(q("newsletter_pref", { type: "radio", options: ["Email", "Phone"], required: false }), ctx());
     const optionalThree = question(q("shift", { type: "radio", options: ["Day", "Night", "Any"], required: false }), ctx());
     const optionalText = question(q("portfolio", { required: false }), ctx());
@@ -1834,7 +1855,7 @@ async function main() {
 
       const o5 = outboxWorld();
       o5.waiting.set("app_f", asking("app_f", [q("resume_file", { type: "file" })]));
-      check("outbox: a first question the chat cannot ask sends 'One question needs the app' and enters no ask", (await deliver("alice", { type: "question", applicationId: "app_f" }, o5.deps)) === "to_app" && o5.sent[0].text === copy.needsApp(LINK("app_f")) && o5.state() === null);
+      check("outbox: a first question the chat cannot ask (a file) says so plainly and enters no ask", (await deliver("alice", { type: "question", applicationId: "app_f" }, o5.deps)) === "to_app" && (o5.sent[0]?.text ?? "").startsWith("*Ledgerly*'s form wants a file uploaded") && !(o5.sent[0]?.text ?? "").includes("http") && o5.state() === null, o5.sent[0]?.text);
       check("outbox: nothing for an application no longer waiting, or a user who stopped", (await deliver("alice", { type: "question", applicationId: "app_gone" }, o5.deps)) === "not_waiting" && (await deliver("alice", { type: "question", applicationId: "app_f" }, outboxWorld({ optedOut: true }).deps)) === "no_link");
 
       const facts = (status: string, error: string | null = null, withPerson = false): ResultFacts => ({ status, error, company: "Ledgerly", title: "Backend Engineer", withPerson, link: LINK("app_r") });

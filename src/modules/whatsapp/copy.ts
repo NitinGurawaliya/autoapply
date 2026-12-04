@@ -60,6 +60,11 @@ export const copy = {
   missToApp: (link: string) => `Let's do this one in the app: ${link}`,
   /** A question the chat cannot ask (a file, a date picker). */
   needsApp: (link: string) => `One question needs the app: ${link}`,
+  /** A file the form wants uploaded (a photo, a certificate): neither the chat nor the app's sheet can give one yet. */
+  fileNeeded: (company: string, what: string) => `*${company}*'s form wants a file uploaded (${what}). I can't attach that yet, so that one stays paused.`,
+  writeDate: () => "Write the date, for example 15 Nov 2026.",
+  writeTime: () => "Write the time, for example 10:30 am.",
+  writeNumbers: () => "Write the numbers of all that apply, for example 1, 3.",
   /** Skip on a required question (TDD 4.4). */
   skipRequired: (link: string) => `The form needs this one. You can also answer in the app: ${link}`,
   skipped: () => "Left empty.",
@@ -67,6 +72,8 @@ export const copy = {
   doneInApp: () => "Done in the app, thanks.",
   /** The agent's "answer" with no application waiting on the user. */
   nothingWaiting: () => "Nothing is waiting on you right now.",
+  /** After naming the file-only ones: nothing else waits on the user. */
+  nothingElse: () => "Nothing else is waiting on you.",
   /** "later": the question stays waiting in the app. */
   later: (link: string) => `It waits in the app: ${link}`,
   /** An answer taken. Sensitive keys (pay, notice, authorization, sponsorship, relocation) only ever get `saved`. */

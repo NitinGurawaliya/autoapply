@@ -2,7 +2,7 @@ import { buildFacts, type BuiltFacts, type FactsDeps } from "./agent-context";
 import { AGENT_SYSTEM_PROMPT, agentOutputSchema, agentUserPrompt, type AgentAction, type AgentActionType, type AgentOutput } from "./agent-prompt";
 import { buttonId, jobCard, type CardJob } from "./cards";
 import { consentStep, dayWords, readConsentWord } from "./consent";
-import { converse, DECK_IDLE_MS, interpret, openAsk, type ConversationDeps, type ConverseInput, type FunnelNote, type Incoming, type Reply, type Turn, type View } from "./conversation";
+import { converse, DECK_IDLE_MS, interpret, nextAskable, openAsk, type ConversationDeps, type ConverseInput, type FunnelNote, type Incoming, type Reply, type Turn, type View } from "./conversation";
 import { copy } from "./copy";
 import { isMorningTime, MAX_PAUSE_DAYS } from "./schedule";
 import { liveHistory, remember, type ConversationState, type DeckFilter, type HistoryEntry } from "./state";
@@ -396,10 +396,11 @@ export async function respond(input: AgentInput, conversation: ConversationDeps,
         const ref = action.applicationId?.trim().toUpperCase();
         if (ref && !built.applications.has(ref)) return refuse("unknown_application");
         const id = ref ? built.applications.get(ref)?.id : undefined;
-        const info = (id ? await asks.load(userId, id) : null) ?? (await asks.next(userId, []));
-        if (!info) return { turn: say([copy.nothingWaiting()]) };
+        // A file-only one (a photo to upload) is named and passed over; the next one the chat can ask opens.
+        const { info, notes } = await nextAskable(asks, userId, id ? await asks.load(userId, id) : null, []);
+        if (!info) return { turn: { replies: [...notes, { text: notes.length > 0 ? copy.nothingElse() : copy.nothingWaiting() }], state: keep(), funnel: [] } };
         const opened = openAsk(info, input.state, now);
-        return { turn: { replies: [opened.reply], state: opened.state ?? keep(), funnel: [] }, applicationId: info.applicationId };
+        return { turn: { replies: [...notes, opened.reply], state: opened.state ?? keep(), funnel: [] }, applicationId: info.applicationId };
       }
 
       case "filter": {
