@@ -19,6 +19,7 @@ import { APPLY_BOARDS } from "./pool";
 import { formatSalary } from "./salary";
 import { judgeJobs, type Judgement, type JudgementStore, profileVector } from "./semantic";
 import { candidateShows, compareSkills, jobSkills } from "./skills";
+import { offStack, STACK_GATED_SOURCES } from "./stack";
 import { requiredYears } from "./tagging";
 
 export { daysAgoLabel };
@@ -990,7 +991,10 @@ async function scoreFeed(userId: string, filters: FeedFilters, view: FeedView, e
       readingGate: gateOn,
       // "Never show me" (P4): contract, intern, commission-only.
       avoid: gateOn ? (profile?.avoid ?? []) : [],
-    }).then((rows) => (evaluation?.gate ? rows.filter((row) => row.source === "mock" || evaluation.gate!.keep(row, shown)) : rows)),
+    })
+      .then((rows) => (evaluation?.gate ? rows.filter((row) => row.source === "mock" || evaluation.gate!.keep(row, shown)) : rows))
+      // The exact-stack gate (stack.ts, owner 4 Dec): a Naukri card is the candidate's own stack, never a nearby one.
+      .then((rows) => (evaluation || !profile ? rows : rows.filter((row) => !STACK_GATED_SOURCES.has(row.source) || !offStack(row, shows)))),
     feedHistory(userId, loadRules().max_per_company_per_week),
     companyResultsById().catch(() => new Map<string, never>()),
   ]);

@@ -5,6 +5,7 @@ import type { SiteListing } from "@/modules/jobs/fetchers/siteListing";
 import { classifyTitle, tracksOf } from "@/modules/jobs/functions";
 import { storeSiteListings } from "@/modules/jobs/ingest";
 import { embedPendingJobs } from "@/modules/jobs/semantic";
+import { candidateShows } from "@/modules/jobs/skills";
 import { tagPosting } from "@/modules/jobs/tagging";
 import { getConnection, markStopped, recordIngest, runsToday, SITE_INFO, usableConnection, type Site } from "@/modules/sources";
 import { openBrowser } from "../browser";
@@ -39,7 +40,7 @@ export async function runSourceIngest(userId: string, site: Site, options: { log
   if (!rules) return { status: "skipped", reason: "no_rules" };
   if (!(await usableConnection(userId, site))) return { status: "skipped", reason: "not_connected" };
   if ((await runsToday(userId, site)) >= rules.runs_per_day) return { status: "skipped", reason: "daily_budget" };
-  const profile = await db.profile.findUnique({ where: { userId }, select: { tracks: true, currentTitle: true, city: true, yearsExperience: true, skills: true, experience: true, isTest: true } });
+  const profile = await db.profile.findUnique({ where: { userId }, select: { tracks: true, currentTitle: true, city: true, yearsExperience: true, skills: true, experience: true, resumeText: true, isTest: true } });
   if (!profile || profile.isTest) return { status: "skipped", reason: "no_profile" };
 
   const run = await db.sourceRun.create({ data: { userId, site } });
@@ -62,7 +63,7 @@ export async function runSourceIngest(userId: string, site: Site, options: { log
       return await finish();
     }
 
-    const searches = driver.reader.searchesFor({ tracks: tracksOf(profile), currentTitle: profile.currentTitle, city: profile.city, yearsExperience: profile.yearsExperience }, rules.searches_per_run);
+    const searches = driver.reader.searchesFor({ tracks: tracksOf(profile), currentTitle: profile.currentTitle, city: profile.city, yearsExperience: profile.yearsExperience, skills: [...candidateShows(profile)] }, rules.searches_per_run);
     const found = new Map<string, SiteListing>();
     for (const search of searches) {
       counts.searches += 1;

@@ -11,7 +11,7 @@ import type { SearchPlanner } from "./siteSearches";
 export const EXPERIENCE_BANDS = [1, 3, 6, 10] as const;
 
 export type Bucket = { key: string; keyword: string; location: string | null; experience: number | null };
-export type BucketInput = { tracks: string[]; currentTitle: string | null; city: string | null; yearsExperience: number | null };
+export type BucketInput = { tracks: string[]; currentTitle: string | null; city: string | null; yearsExperience: number | null; skills?: readonly string[] };
 export type PlannedBucket = Bucket & { users: number };
 
 /** The band a number of years belongs to; null (years unknown) stays null, a search with no experience filter. */

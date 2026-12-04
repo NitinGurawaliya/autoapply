@@ -187,25 +187,89 @@ export const slugPart = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+
 export const EXTRA_LOCATIONS = ["bengaluru", "pune", "hyderabad", "remote"] as const;
 
 /**
- * The searches one run makes for a user, from what they already told us: their tracks' phrases, then their current
- * title; in their city, then EXTRA_LOCATIONS; their years. Field first: each phrase in every place before the next
- * phrase, so a small budget still covers the user's main field everywhere. At most `limit`.
+ * The phrase Naukri is searched with for a stack the candidate shows (owner, 4 Dec: "bring the exact same jobs for the
+ * skills the user has"): a field phrase ("full stack developer") brings every stack of the field, Java and .NET
+ * included. `when`: alternatives, each a set of vocabulary skills (skills.ts) the candidate must all show. `tracks`:
+ * the fields it serves; it is searched only for a user in one of them, and those fields' own phrase is then left out.
+ * Naukri's own page names ("mern-stack-developer-jobs", "nodejs-developer-jobs").
  */
-export function planSearches(input: { tracks: string[]; currentTitle: string | null; city: string | null; yearsExperience: number | null }, limit: number): NaukriSearch[] {
-  const keywords: string[] = [];
-  for (const track of input.tracks) {
-    const phrase = TRACK_SEARCH[track];
-    if (phrase && !keywords.includes(phrase)) keywords.push(phrase);
+export const STACK_SEARCH: ReadonlyArray<{ phrase: string; when: readonly (readonly string[])[]; tracks: readonly string[] }> = [
+  { phrase: "generative ai engineer", when: [["LLM"], ["Generative AI"], ["LangChain"], ["LangGraph"], ["RAG"], ["AI agents"], ["LlamaIndex"], ["OpenAI API"]], tracks: ["ml_ai"] },
+  { phrase: "machine learning engineer", when: [["Machine learning"], ["Deep learning"], ["PyTorch"], ["TensorFlow"]], tracks: ["ml_ai"] },
+  { phrase: "mern stack developer", when: [["React", "Node.js", "MongoDB"], ["React", "Node.js", "Express"]], tracks: ["fullstack"] },
+  { phrase: "nextjs developer", when: [["Next.js"]], tracks: ["fullstack", "frontend"] },
+  { phrase: "react developer", when: [["React"]], tracks: ["frontend"] },
+  { phrase: "nodejs developer", when: [["Node.js"]], tracks: ["backend"] },
+  { phrase: "python developer", when: [["Python", "FastAPI"], ["Python", "Django"], ["Python", "Flask"]], tracks: ["backend"] },
+  { phrase: "java developer", when: [["Java", "Spring Boot"], ["Java", "Spring"], ["Java", "Hibernate"]], tracks: ["backend", "fullstack"] },
+  { phrase: "dotnet developer", when: [[".NET"], ["ASP.NET"], ["C#"]], tracks: ["backend", "fullstack"] },
+  { phrase: "angular developer", when: [["Angular"]], tracks: ["frontend"] },
+  { phrase: "golang developer", when: [["Go"]], tracks: ["backend"] },
+  { phrase: "php developer", when: [["PHP"], ["Laravel"]], tracks: ["backend", "fullstack"] },
+  { phrase: "ruby on rails developer", when: [["Ruby on Rails"]], tracks: ["backend", "fullstack"] },
+  { phrase: "react native developer", when: [["React Native"]], tracks: ["mobile"] },
+  { phrase: "flutter developer", when: [["Flutter"]], tracks: ["mobile"] },
+  { phrase: "android developer", when: [["Android"], ["Kotlin"], ["Jetpack Compose"]], tracks: ["mobile"] },
+  { phrase: "ios developer", when: [["iOS"], ["Swift"], ["SwiftUI"]], tracks: ["mobile"] },
+  { phrase: "data engineer", when: [["PySpark"], ["Apache Spark"], ["Databricks"], ["Airflow"], ["Snowflake"]], tracks: ["data_engineering"] },
+];
+
+/** At most this many stack phrases a user (the most prominent first): a budget for the field's other searches. */
+const MAX_STACK_PHRASES = 6;
+
+/**
+ * The stack phrases for a candidate's skills, the most prominent first: ordered by where the earliest skill a phrase
+ * needs appears in `skills` (skills.ts candidateShows: the resume's order, then the skills list). Only phrases for the
+ * user's own tracks (any track when they have none). Also the tracks those phrases cover.
+ */
+export function stackPhrases(skills: readonly string[], tracks: readonly string[]): { phrases: string[]; covered: Set<string> } {
+  const at = new Map(skills.map((skill, index) => [skill, index] as const));
+  const found: Array<{ phrase: string; rank: number; tracks: readonly string[] }> = [];
+  for (const search of STACK_SEARCH) {
+    if (tracks.length > 0 && !search.tracks.some((track) => tracks.includes(track))) continue;
+    const ranks = search.when.filter((set) => set.every((skill) => at.has(skill))).map((set) => Math.min(...set.map((skill) => at.get(skill)!)));
+    if (ranks.length > 0) found.push({ phrase: search.phrase, rank: Math.min(...ranks), tracks: search.tracks });
   }
-  const title = input.currentTitle?.trim().toLowerCase().replace(/[^a-z0-9+#. ]+/g, " ").replace(/\s+/g, " ").trim();
-  if (title && title.length <= 60 && !keywords.includes(title)) keywords.push(title);
-  if (keywords.length === 0) keywords.push(TRACK_SEARCH.software);
+  const chosen = found.sort((a, b) => a.rank - b.rank).slice(0, MAX_STACK_PHRASES);
+  return { phrases: chosen.map((item) => item.phrase), covered: new Set(chosen.flatMap((item) => item.tracks.filter((track) => tracks.includes(track)))) };
+}
+
+/**
+ * The searches one run makes for a user, from what they already told us. With `skills` (the candidate's skills,
+ * skills.ts candidateShows) that name a stack (owner, 4 Dec): their current title, then their stacks' phrases
+ * (stackPhrases), then the phrase of each track no stack covers ("software engineer" only with no stack at all); each
+ * phrase across India first (no place: one search covers every city), then in their city, then EXTRA_LOCATIONS.
+ * Without: their tracks' phrases, then their current title; in their city, then EXTRA_LOCATIONS; field first, each
+ * phrase in every place before the next phrase, so a small budget still covers the user's main field everywhere.
+ * Their years either way. At most `limit`.
+ */
+export function planSearches(input: { tracks: string[]; currentTitle: string | null; city: string | null; yearsExperience: number | null; skills?: readonly string[] }, limit: number): NaukriSearch[] {
   const city = input.city?.trim() ? input.city.trim() : null;
   const experience = input.yearsExperience != null && Number.isFinite(input.yearsExperience) ? Math.max(0, Math.round(input.yearsExperience)) : null;
   const places: string[] = [];
   for (const place of [city, ...EXTRA_LOCATIONS]) {
     if (place && !places.some((known) => slugPart(known) === slugPart(place))) places.push(place);
   }
+  const title = input.currentTitle?.trim().toLowerCase().replace(/[^a-z0-9+#. ]+/g, " ").replace(/\s+/g, " ").trim();
+  const stack = stackPhrases(input.skills ?? [], input.tracks);
+  if (stack.phrases.length > 0) {
+    const keywords: string[] = [];
+    const add = (phrase: string | undefined) => {
+      if (phrase && !keywords.some((known) => slugPart(known) === slugPart(phrase))) keywords.push(phrase);
+    };
+    if (title && title.length <= 60) add(title);
+    stack.phrases.forEach(add);
+    for (const track of input.tracks) if (track !== "software" && !stack.covered.has(track)) add(TRACK_SEARCH[track]);
+    const searches = [null, ...places].flatMap((location) => keywords.map((keyword) => ({ keyword, location, experience })));
+    return searches.slice(0, Math.max(0, limit));
+  }
+  const keywords: string[] = [];
+  for (const track of input.tracks) {
+    const phrase = TRACK_SEARCH[track];
+    if (phrase && !keywords.includes(phrase)) keywords.push(phrase);
+  }
+  if (title && title.length <= 60 && !keywords.includes(title)) keywords.push(title);
+  if (keywords.length === 0) keywords.push(TRACK_SEARCH.software);
   const searches = keywords.flatMap((keyword) => places.map((location) => ({ keyword, location, experience })));
   return searches.slice(0, Math.max(0, limit));
 }

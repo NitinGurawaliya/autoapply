@@ -7,7 +7,8 @@ import type { SiteSearch } from "./siteListing";
  * (modules/sources/reader.ts) and a site's driver (modules/apply/sites/drivers.ts) share it without the planner ever
  * loading a browser. A check's own site ("naukri-smoke") plans as its site.
  */
-export type SearchInput = { tracks: string[]; currentTitle: string | null; city: string | null; yearsExperience: number | null };
+// `skills`: the candidate's skills (skills.ts candidateShows), for a site that searches by stack (naukri.ts planSearches).
+export type SearchInput = { tracks: string[]; currentTitle: string | null; city: string | null; yearsExperience: number | null; skills?: readonly string[] };
 export type SearchPlanner = (input: SearchInput, limit: number) => SiteSearch[];
 
 const PLANNERS: Record<string, SearchPlanner> = { naukri: planSearches, hirist: hiristPlan };

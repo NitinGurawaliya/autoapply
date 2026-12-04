@@ -5,6 +5,7 @@ import type { ReaderRules } from "@/modules/governance";
 import { tracksOf } from "@/modules/jobs/functions";
 import { companyBucket, everyHours, planBuckets, type BucketInput } from "@/modules/jobs/fetchers/naukriBuckets";
 import { plannerOf } from "@/modules/jobs/fetchers/siteSearches";
+import { candidateShows } from "@/modules/jobs/skills";
 
 /**
  * The shared reader's bookkeeping (K14, docs/naukri/TDD.md 13.17): which search buckets exist, which are due, what each
@@ -33,9 +34,10 @@ export async function planReaderBuckets(site: string, rules: ReaderRules, now = 
   const connections = await db.siteConnection.findMany({ where: { site, status: { in: CONNECTED }, ...(only ? { userId: { in: only.userIds } } : {}) }, select: { userId: true } });
   const profiles = await db.profile.findMany({
     where: { userId: { in: connections.map((row) => row.userId) }, isTest: false },
-    select: { tracks: true, currentTitle: true, city: true, yearsExperience: true, skills: true, experience: true },
+    select: { tracks: true, currentTitle: true, city: true, yearsExperience: true, skills: true, experience: true, resumeText: true },
   });
-  const inputs: BucketInput[] = profiles.map((profile) => ({ tracks: tracksOf(profile), currentTitle: profile.currentTitle, city: profile.city, yearsExperience: profile.yearsExperience }));
+  // Their skills too (owner, 4 Dec): a site that searches by stack (naukri.ts planSearches) searches theirs.
+  const inputs: BucketInput[] = profiles.map((profile) => ({ tracks: tracksOf(profile), currentTitle: profile.currentTitle, city: profile.city, yearsExperience: profile.yearsExperience, skills: [...candidateShows(profile)] }));
   const planned = planBuckets(inputs, { perUser: rules.buckets_per_user, max: rules.max_buckets, plan: plannerOf(site) });
   // Only the searches users want: a company's bucket comes from a list (seedCompanyBuckets) and is never retired here.
   const existing = new Set((await db.readerBucket.findMany({ where: { site, kind: "search" }, select: { key: true } })).map((row) => row.key));
