@@ -80,6 +80,8 @@ export type PrepareContext = {
   announceHandoff?(message: string): Promise<void>;
   /** An event on the application's story (never with a password in it). */
   log(type: string, message: string): Promise<void>;
+  /** The profile's work history (Profile.experience / education JSON), for boards that add one entry per job and school. */
+  history?: { experience: unknown; education: unknown };
 };
 
 export interface AtsAdapter {

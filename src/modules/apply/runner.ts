@@ -336,6 +336,7 @@ async function execute(applicationId: string, options: { person?: boolean }) {
         log: async (type, message) => {
           await writeEvent(applicationId, type, message);
         },
+        history: { experience: profile.experience, education: profile.education },
       });
       await stopIfCancelled();
     }

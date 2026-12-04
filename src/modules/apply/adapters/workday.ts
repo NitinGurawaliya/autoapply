@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "playwright";
 import { runAccountStep, type AccountOutcome, type AccountPage } from "../accountStep";
 import { MaybeSentError, NeedsAnswerError, RefusedError, type AtsAdapter, type FilledField, type FormField, type ResolvedValue } from "../adapter";
+import { degreeEntry, degreeLevel, workdayHistory, type WorkdayHistory, type WorkdayJob, type WorkdaySchool } from "./workdayHistory";
 
 /**
  * Workday (Phase V, V4; docs/accounts/TDD.md 4.6). "Apply Manually" is a wizard behind an employer account: Create
@@ -171,6 +172,7 @@ const IDENTITY_UPLOAD = /national id|passport|aadha?ar|\bpan card\b|identity (do
 async function readPage(page: Page): Promise<FormField[]> {
   // The footer shows before the page's questions are drawn (23 Nov dry run: My Information read as 0 fields).
   await page.locator('[data-automation-id^="formField-"], input[data-automation-id="file-upload-input-ref"]').first().waitFor({ state: "visible", timeout: 20000 }).catch(() => undefined);
+  const step = await activeStep(page);
   // Workday draws a page in stages (23 Nov: the radio group came after the first read): read once the number of
   // question blocks has held for a moment.
   let last = -1;
@@ -180,9 +182,20 @@ async function readPage(page: Page): Promise<FormField[]> {
     if (count === last && count > 0) break;
     last = count;
   }
-  const raw = await page.evaluate((attr) => {
+  // Work Experience and Education with profile entries to add are the adapter's own (fillHistory): held back until it
+  // has filled them, after the resume upload; then only a required box it left empty goes to the resolver.
+  const history = HISTORY.get(page);
+  const hold = { work: (history?.jobs.length ?? 0) > 0, education: (history?.schools.length ?? 0) > 0, before: HISTORY_DONE.get(page) !== step };
+  const raw = await page.evaluate(({ attr, hold }) => {
     // Each page has its own container (applyFlowMyInfoPage, ...): the whole body is read, the footer has no fields.
     const root = document.querySelector('[data-automation-id^="applyFlow"][data-automation-id$="Page"]') ?? document.body;
+    const held = [...root.querySelectorAll("h2, h3, h4")]
+      .filter((head) => {
+        const title = (head.textContent ?? "").replace(/\s+/g, " ").trim();
+        return (hold.work && /^(work experience|employment( history)?|work history)$/i.test(title)) || (hold.education && /^education$/i.test(title));
+      })
+      .map((head) => head.closest('[role="group"]') ?? head.parentElement)
+      .filter((section): section is HTMLElement => Boolean(section));
     const blocks = [...root.querySelectorAll<HTMLElement>('[data-automation-id^="formField-"]')].filter((el) => !el.parentElement?.closest('[data-automation-id^="formField-"]') && el.getClientRects().length > 0); // offsetParent is null for a display:contents fieldset (23 Nov: the radio group was dropped)
     // No named helpers in here: the bundler wraps them in __name, which the page does not have (23 Nov).
     const out: Array<{ index: number; label: string; type: string; required: boolean; options: string[]; auto: string; context: string }> = [];
@@ -192,6 +205,7 @@ async function readPage(page: Page): Promise<FormField[]> {
       const label = (labelEl?.textContent ?? el.getAttribute("aria-label") ?? "").replace(/\s+/g, " ").trim();
       const required = /\*/.test(label) || Boolean(el.querySelector('[aria-required="true"], [required]')) || /required/i.test(el.querySelector("button[aria-label]")?.getAttribute("aria-label") ?? "");
       const auto = el.getAttribute("data-automation-id") ?? "";
+      if (held.some((section) => section.contains(el)) && (hold.before || !required)) return;
       const listbox = el.querySelector<HTMLElement>('button[aria-haspopup="listbox"]');
       const text = el.querySelector<HTMLInputElement>('input[type="text"], input:not([type]), input[type="email"], input[type="tel"]');
       let type = "text";
@@ -246,7 +260,7 @@ async function readPage(page: Page): Promise<FormField[]> {
       out.push({ index: -1, label: "Resume/CV", type: "file", required: false, options: [], auto: "file-upload-input-ref", context: "Resume/CV" });
     }
     return out;
-  }, FIELD);
+  }, { attr: FIELD, hold });
 
   const fields: FormField[] = [];
   for (const field of raw) {
@@ -267,7 +281,6 @@ async function readPage(page: Page): Promise<FormField[]> {
     }
     fields.push({ selector, label: field.label.replace(/\*/g, "").trim(), type: field.type === "search" ? "text" : field.type, required: field.required, options, hintKey });
   }
-  const step = await activeStep(page);
   const seen = SEEN.get(page);
   if (!seen || seen.step !== step) SEEN.set(page, { step, labels: new Set(fields.map((field) => field.label)), retried: new Set() });
   else for (const field of fields) seen.labels.add(field.label);
@@ -294,6 +307,174 @@ async function leftOnPage(page: Page): Promise<FormField[]> {
     retried.add(field.label);
     return true;
   });
+}
+
+/**
+ * Work history (4 Dec: 10 of 12 Workday applications carried no job, most no school). My Experience shows Work
+ * Experience and Education as sections under their own headings (`h4`, inside a `role="group"`), each entry a panel
+ * of its own; many tenants show a section closed behind "Add" (Cisco), some with one empty entry drawn (Fractal's
+ * Education). The resolver maps by label and repeated entries share theirs (Job Title, From, To), so the adapter adds
+ * and fills one entry per profile job and school itself, after the resume upload: a section Workday filled from the
+ * resume is left as it is.
+ */
+const HISTORY = new WeakMap<Page, WorkdayHistory>();
+/** The step whose work history was filled (readPage holds those sections back until then). */
+const HISTORY_DONE = new WeakMap<Page, string>();
+/** Entries filled while moving between pages (a page with no other question), reported with the next fill. */
+const HISTORY_LATER = new WeakMap<Page, FilledField[]>();
+
+type HistoryKind = "work" | "education";
+const SECTION: Record<HistoryKind, { name: string; key: string }> = { work: { name: "Work Experience", key: "work_experience" }, education: { name: "Education", key: "education" } };
+
+/** Tags the section (`data-swipe-section`) and its entries (`data-swipe-panel="work-0"`); for each entry, whether it holds one. Null: no section. */
+async function historyPanels(page: Page, kind: HistoryKind): Promise<boolean[] | null> {
+  return page.evaluate((kind) => {
+    const heading = [...document.querySelectorAll("h2, h3, h4")].find((head) => {
+      const title = (head.textContent ?? "").replace(/\s+/g, " ").trim();
+      return kind === "work" ? /^(work experience|employment( history)?|work history)$/i.test(title) : /^education$/i.test(title);
+    });
+    const section = heading ? (heading.closest('[role="group"]') ?? heading.parentElement) : null;
+    if (!section) return null;
+    section.setAttribute("data-swipe-section", kind);
+    // An entry is a group of question blocks (`Work-Experience-1-panel`); a date's own group sits inside a block.
+    const panels = [...section.querySelectorAll<HTMLElement>('[role="group"]')].filter((group) => group !== section && !group.closest('[data-automation-id^="formField-"]') && group.querySelector('[data-automation-id^="formField-"]'));
+    return panels.map((panel, at) => {
+      panel.setAttribute("data-swipe-panel", `${kind}-${at}`);
+      const key = [...panel.querySelectorAll('[data-automation-id^="formField-"]')].find((block) => /jobTitle|school/i.test(block.getAttribute("data-automation-id") ?? "") || /job title|school|university/i.test(block.querySelector("label, legend")?.textContent ?? ""));
+      const input = key?.querySelector<HTMLInputElement>('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"])');
+      return Boolean(key && ((input && input.value.trim() !== "") || key.querySelector('[data-automation-id="selectedItem"]')));
+    });
+  }, kind);
+}
+
+/** Presses the section's Add (or Add Another) and waits for the new entry. */
+async function addPanel(page: Page, kind: HistoryKind, count: number) {
+  const section = page.locator(`[data-swipe-section="${kind}"]`).first();
+  let add = section.locator(id("add-button")).last();
+  if ((await add.count()) === 0) add = section.getByRole("button", { name: /^add( another)?$/i }).last();
+  if ((await add.count()) === 0) return false;
+  await add.scrollIntoViewIfNeeded().catch(() => undefined);
+  await add.click();
+  for (let look = 0; look < 12; look += 1) {
+    await page.waitForTimeout(500);
+    if (((await historyPanels(page, kind)) ?? []).length > count) return true;
+  }
+  return false;
+}
+
+/** An entry's boxes by what they ask, by Workday's own ids or their labels; each tagged `data-swipe-history`. */
+async function panelFields(page: Page, kind: HistoryKind, at: number) {
+  return page.evaluate(
+    ({ kind, panel }) => {
+      const out: Array<{ role: string; label: string; type: string; required: boolean; selector: string }> = [];
+      document.querySelector(panel)?.querySelectorAll<HTMLElement>('[data-automation-id^="formField-"]').forEach((block) => {
+        if (block.parentElement?.closest('[data-automation-id^="formField-"]')) return;
+        const auto = block.getAttribute("data-automation-id") ?? "";
+        const label = (block.querySelector("legend, label")?.textContent ?? "").replace(/\s+/g, " ").trim();
+        const both = `${auto} ${label}`;
+        let role = "";
+        if (kind === "work") {
+          if (/jobTitle|job title|position|designation/i.test(both)) role = "title";
+          else if (/company|employer|organi[sz]ation/i.test(both)) role = "company";
+          else if (/location/i.test(both)) role = "location";
+          else if (/currentlyWork|currently work/i.test(both)) role = "current";
+          else if (/startDate/i.test(auto) || /^from\b/i.test(label)) role = "from";
+          else if (/endDate/i.test(auto) || /^to\b/i.test(label)) role = "to";
+          else if (/description/i.test(both)) role = "description";
+        } else if (/fieldOfStudy|field of study|major|discipline|speciali[sz]ation/i.test(both)) role = "field";
+        else if (/degree/i.test(both)) role = "degree";
+        else if (/school|university|institut|college/i.test(both)) role = "school";
+        else if (/firstYear|startDate/i.test(auto) || /^from\b/i.test(label)) role = "from";
+        else if (/lastYear|endDate/i.test(auto) || /^to\b/i.test(label)) role = "to";
+        if (!role) return;
+        let type = "text";
+        if (block.querySelector('button[aria-haspopup="listbox"]')) type = "select";
+        else if (block.querySelector('[data-automation-id^="dateSection"]')) type = "date";
+        else if (block.querySelector("textarea")) type = "textarea";
+        else if (block.querySelector('input[type="checkbox"]')) type = "checkbox";
+        const tag = `${document.querySelector(panel)?.getAttribute("data-swipe-panel")}-${role}`;
+        block.setAttribute("data-swipe-history", tag);
+        const required = /\*/.test(label) || Boolean(block.querySelector('[aria-required="true"], [required]'));
+        out.push({ role, label: label.replace(/\*/g, "").trim(), type, required, selector: `[data-swipe-history="${tag}"]` });
+      });
+      return out;
+    },
+    { kind, panel: `[data-swipe-panel="${kind}-${at}"]` },
+  );
+}
+
+/** A Degree list's entry for the degree as written: the degree itself ("B.Tech"), else its level ("Bachelor's Degree"). */
+function degreeOption(options: string[], degree: string) {
+  const level = degreeLevel(degree);
+  return bestOption(options, degree) ?? degreeEntry(options, degree) ?? (level ?(bestOption(options, level) ?? options.find((option) => norm(option).startsWith(norm(level))) ?? closestByWords(options, level)) : undefined);
+}
+
+async function fillPanel(page: Page, kind: HistoryKind, at: number, item: WorkdayJob | WorkdaySchool): Promise<FilledField[]> {
+  const fields = await panelFields(page, kind, at);
+  const job = kind === "work" ? (item as WorkdayJob) : null;
+  const school = kind === "education" ? (item as WorkdaySchool) : null;
+  const wanted: Array<[string, string]> = job
+    ? [["title", job.title], ["company", job.company], ["location", job.location], ["current", job.current ? "Yes" : ""], ["from", job.from], ["to", job.current ? "" : job.to], ["description", job.description]]
+    : [["school", school!.school], ["degree", school!.degree], ["field", school!.field], ["from", school!.from], ["to", school!.to]];
+  const entry = `${SECTION[kind].name} ${at + 1}`;
+  const done: FilledField[] = [];
+  for (const [role, text] of wanted) {
+    const field = fields.find((candidate) => candidate.role === role);
+    if (!field || !text) continue;
+    let answer = text;
+    if (role === "degree" && field.type === "select") {
+      const pick = degreeOption(await listboxOptions(page, field.selector).catch(() => [] as string[]), text);
+      if (!pick) {
+        console.log(`workday: ${entry}: no Degree entry fits; left to the form's questions`);
+        continue;
+      }
+      answer = pick;
+    }
+    const value: ResolvedValue = { key: `${SECTION[kind].key}_${at + 1}_${role}`, label: `${field.label} (${entry})`, value: answer, source: "resume", selector: field.selector, type: field.type, required: field.required };
+    try {
+      await fillOne(page, value);
+      done.push({ key: value.key, label: value.label, value: value.value, source: value.source, selector: value.selector });
+    } catch (error) {
+      // Left empty: a required box comes back to the resolver when the page is read again (leftOnPage). Never the value.
+      console.log(`workday: ${entry}: "${field.label.slice(0, 40)}" not filled (${error instanceof NeedsAnswerError ? "no matching entry" : "the page did not take it"})`);
+      await page.keyboard.press("Escape").catch(() => undefined);
+    }
+  }
+  return done;
+}
+
+/** One entry per profile job and school, newest first (workdayHistory caps them), once per page. */
+async function fillHistory(page: Page): Promise<FilledField[]> {
+  const history = HISTORY.get(page);
+  const step = await activeStep(page);
+  if (!history || HISTORY_DONE.get(page) === step) return [];
+  HISTORY_DONE.set(page, step);
+  const filled: FilledField[] = [];
+  for (const kind of ["work", "education"] as const) {
+    const items: Array<WorkdayJob | WorkdaySchool> = kind === "work" ? history.jobs : history.schools;
+    if (items.length === 0) continue;
+    // Workday may still be drawing what it read from the resume just uploaded.
+    if (filled.length === 0) await page.waitForTimeout(1500);
+    const panels = await historyPanels(page, kind);
+    if (!panels) continue;
+    if (panels.some(Boolean)) {
+      console.log(`workday: ${SECTION[kind].name} already holds ${panels.filter(Boolean).length} entries (from the resume); left as it is`);
+      continue;
+    }
+    let count = panels.length;
+    for (let at = 0; at < items.length; at += 1) {
+      if (at >= count) {
+        if (!(await addPanel(page, kind, count))) {
+          console.log(`workday: ${SECTION[kind].name}: could not add entry ${at + 1}`);
+          break;
+        }
+        count += 1;
+      }
+      filled.push(...(await fillPanel(page, kind, at, items[at])));
+    }
+    console.log(`workday: ${SECTION[kind].name}: ${Math.min(items.length, count)} entries`);
+  }
+  return filled;
 }
 
 /** Standard keys from Workday's own field ids, so name, contact and resume map without the model. */
@@ -566,7 +747,7 @@ async function promptEntries(page: Page) {
 
 /** Words shared with the answer, for a list whose wording differs ("Computer Science" for "Computer Science and Engineering"). */
 function closestByWords(options: string[], value: string) {
-  const want = new Set(norm(value).split(/[^a-z0-9]+/).filter((word) => word.length > 2));
+  const want = new Set(norm(value).split(/[^a-z0-9]+/).filter((word) => word.length > 2 && !/^(and|the|for|with)$/.test(word)));
   let best: string | undefined;
   let score = 0;
   // A negating option ("Non-citizen (…)") never wins on shared words for an answer that does not negate.
@@ -626,7 +807,10 @@ async function fillPrompt(page: Page, block: Locator, search: Locator, value: Re
   });
   await page.waitForTimeout(1500);
   let texts = await promptEntries(page);
-  let pick = choose(texts);
+  // A work history entry (fillHistory) takes from the list as opened only the answer itself: 4 Dec, Fractal's Field of
+  // Study opens on the first 100 subjects by alphabet, and "Computer Science and Engineering" took "Agricultural/
+  // Biological Engineering and Bioengineering" by shared words; the words are searched for first.
+  let pick = /^(work_experience|education)_\d/.test(value.key) ? bestOption(texts, value.value) : choose(texts);
   if (!pick) {
     const words = value.value.split(/\s+/).filter(Boolean);
     for (const query of [...new Set([value.value, words.slice(0, 2).join(" "), words[0]].filter(Boolean))]) {
@@ -716,6 +900,7 @@ export const workdayAdapter: AtsAdapter = {
       if (/doesn.t exist|no longer (available|accepting)|job (is )?(closed|filled)|not available/i.test(text)) throw new Error("This job is no longer open on Workday");
       throw new Error("Workday's application page did not load");
     }
+    if (ctx.history) HISTORY.set(page, workdayHistory(ctx.history));
     await runAccountStep(ctx, "workday", workdayTenant(page.url()), workdayAccountPage(page));
     await page.locator(id("pageFooterNextButton")).first().waitFor({ state: "visible", timeout: 30000 });
   },
@@ -738,7 +923,8 @@ export const workdayAdapter: AtsAdapter = {
   attachesBySelector: true,
 
   async fill(page, values) {
-    const filled: FilledField[] = [];
+    const filled: FilledField[] = HISTORY_LATER.get(page) ?? [];
+    HISTORY_LATER.delete(page);
     for (const value of values) {
       if (value.type === "file") continue;
       try {
@@ -753,6 +939,8 @@ export const workdayAdapter: AtsAdapter = {
       }
       filled.push({ key: value.key, label: value.label, value: value.value, source: value.source, selector: value.selector });
     }
+    // Work history last: the runner uploads the resume before this fill, and Workday may fill the sections from it.
+    filled.push(...(await fillHistory(page)));
     return filled;
   },
 
@@ -788,7 +976,15 @@ export const workdayAdapter: AtsAdapter = {
       if (!moved) throw new Error(`Workday stayed on "${before || "this page"}" after Save and Continue`);
       await page.waitForTimeout(1500);
       if (/submit/i.test(await footerText(page))) return null;
-      const fields = await readPage(page);
+      let fields = await readPage(page);
+      // A page whose only questions were the work history sections: filled here, and what they left is answered.
+      if (fields.length === 0) {
+        const history = await fillHistory(page);
+        if (history.length > 0) {
+          HISTORY_LATER.set(page, [...(HISTORY_LATER.get(page) ?? []), ...history]);
+          fields = await readPage(page);
+        }
+      }
       if (fields.length > 0) return fields;
     }
     return null;
