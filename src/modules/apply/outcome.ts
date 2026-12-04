@@ -1,4 +1,4 @@
-import { NotSentError, RefusedError, WindowClosedError } from "./adapter";
+import { NotRecordedError, NotSentError, RefusedError, WindowClosedError } from "./adapter";
 
 // What a run does after an error, once a submission may have left (21 Oct: handoff windows that went away after Submit
 // were recorded "not sent" and retried, and Techtorch was sent twice). Pure, so scripts/submit-guard-test.ts checks it.
@@ -57,6 +57,8 @@ export function decideAfterError(input: {
   if (input.handoff && attempted) return error instanceof RefusedError ? "failed" : "pending_verification";
   const closedBeforeSubmit = error instanceof WindowClosedError || (!attempted && !input.submitStage && input.windowGone);
   if (input.handoff && closedBeforeSubmit) return input.reopenedBefore ? "skip" : "reopen";
+  // The site's page proved it was not recorded (NotRecordedError): pressing again cannot send it twice.
+  if (attempted && error instanceof NotRecordedError) return input.attempt < input.maxAttempts ? "retry" : "failed";
   if (attempted) return error instanceof NotSentError ? "failed" : "pending_verification";
   return input.retryable && input.attempt < input.maxAttempts ? "retry" : "failed";
 }

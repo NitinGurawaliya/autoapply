@@ -41,7 +41,8 @@ const READ_JOB_PAGE = `(() => {
     apply: shown("#apply-button"),
     companySite: shown("#company-site-button"),
     applied: shown("#already-applied"),
-    interest: shown("#already-shared-interest"),
+    // A walk-in shows "I am interested" in place of Apply (4 Dec: Elektra Cloud Forge, read as "no Apply button").
+    interest: shown("#already-shared-interest") || Array.from(document.querySelectorAll("button")).some((button) => /^\\s*i am interested\\s*$/i.test(button.textContent || "") && button.getClientRects().length > 0),
     text: ((document.body && document.body.innerText) || "").slice(0, 6000),
   };
 })()`;
@@ -141,6 +142,8 @@ export type NaukriStep =
   | { kind: "stopped"; stop: PageStop; detail: string }
   | { kind: "unclear"; detail: string };
 
+const CHAT_ERROR = /something went wrong|please try again later|unable to process/i;
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -159,6 +162,9 @@ async function nextStep(page: Page, watch: ApplyWatch, since: { replies: number;
     if (!awaitingApply && Date.now() - watch.lastActivity >= SETTLE_MS) {
       const snapshot = await drawerSnapshot(page).catch(() => null);
       if (snapshot?.open && snapshot.messages > since.messages) {
+        // 4 Dec: the bot said "Something went wrong. Please Try again later" and it was answered as a question.
+        const broke = snapshot.botTexts.find((text) => CHAT_ERROR.test(text));
+        if (broke) return { kind: "unclear", detail: `Naukri's chat said "${broke.replace(/\s+/g, " ").trim().slice(0, 80)}"` };
         const question = questionOf(snapshot, step);
         if (question) return { kind: "question", question, messages: snapshot.messages };
       }

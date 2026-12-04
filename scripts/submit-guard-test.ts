@@ -5,7 +5,7 @@
 import { db } from "../src/lib/db";
 import { APPLY_QUEUE, APPLY_QUEUES, HANDOFF_BOARDS, LEGACY_APPLY_QUEUES } from "../src/lib/queue";
 import { APPLY_BOARDS } from "../src/modules/jobs/match";
-import { CaptchaRejectedError, MaybeSentError, NoRetryError, NotSentError, RefusedError, WindowClosedError } from "../src/modules/apply/adapter";
+import { CaptchaRejectedError, MaybeSentError, NoRetryError, NotRecordedError, NotSentError, RefusedError, WindowClosedError } from "../src/modules/apply/adapter";
 import { retryApplication, resolveVerification } from "../src/modules/apply/lifecycle";
 import { decideAfterError, lastRunMaySendTwice, rerunsInRow, SUBMIT_ATTEMPT } from "../src/modules/apply/outcome";
 import { recordAfterSubmit } from "../src/modules/apply/runner";
@@ -36,6 +36,10 @@ check("after Submit, a generic no-retry error is still pending_verification", de
 // After Submit, the board showed nothing was sent.
 check("after Submit, a CAPTCHA (NotSentError) fails so the user may retry", decide({ error: new NotSentError("Ashby showed a CAPTCHA."), attempted: true }) === "failed");
 check("after Submit, a spam refusal (NotSentError) fails", decide({ error: new NotSentError("Ashby refused the application as possible spam."), attempted: true, retryable: false }) === "failed");
+
+// After Apply, the site's own job page still offers Apply (Naukri, 4 Dec): nothing was recorded, so it runs again once.
+check("after Apply, not recorded (NotRecordedError) is retried while attempts remain", decide({ error: new NotRecordedError("Naukri did not record it."), attempted: true, retryable: false }) === "retry");
+check("after Apply, not recorded on the last attempt fails, never pending_verification", decide({ error: new NotRecordedError("Naukri did not record it."), attempted: true, attempt: 2 }) === "failed");
 
 // A CAPTCHA the board refused (Keka): once the reruns are used up it fails, never pending_verification, even after Submit.
 check("a refused CAPTCHA after Submit fails, never pending_verification", decide({ error: new CaptchaRejectedError("Keka did not accept the CAPTCHA."), attempted: true, handoff: true, submitStage: true, retryable: false }) === "failed");

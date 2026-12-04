@@ -6,7 +6,7 @@ import { storage } from "@/lib/storage";
 import { notifyNeedsInput } from "@/lib/notify";
 import { customQuestionKey, EMPLOYER_VERIFIED_KEY, ONE_TIME_CODE_KEY, upsert } from "@/modules/answers";
 import { check, loadRules, sourceRules, writeEvent } from "@/modules/governance";
-import { AccountVerificationError, BotCheckError, CaptchaRejectedError, MaybeSentError, NeedsAnswerError, NoRetryError, NotSentError, RefusedError, type FilledField, type PendingQuestion, type ResolvedValue } from "./adapter";
+import { AccountVerificationError, BotCheckError, CaptchaRejectedError, MaybeSentError, NeedsAnswerError, NoRetryError, NotRecordedError, NotSentError, RefusedError, type FilledField, type PendingQuestion, type ResolvedValue } from "./adapter";
 import { isLetterFile, LETTER_FILE, letterPdf } from "./letter";
 import { guessable, guessAnswers } from "./guess";
 import { ACKNOWLEDGEMENT_KEY } from "./acknowledgement";
@@ -881,14 +881,24 @@ async function runOnSite({ application, job, profile, answers, site, mock }: Sit
     }
     if (step.kind === "company_site") throw new NotSentError(`${label} sends this job's applications to the company's own site. Apply there.`);
     if (step.kind === "stopped") throw await stopSite(step.stop, step.detail);
-    if (step.kind === "unclear" && asked > 0) {
-      // After its questions Naukri's apply answer can come with no body (25 Nov: 2 of 2 such applies, both applied on
-      // Naukri). Its own job page then says whether it recorded the application: "Applied" is the proof.
-      await page.waitForTimeout(2500);
-      await page.goto(job.applyUrl, { waitUntil: "domcontentloaded", timeout: 45_000 }).catch(() => undefined);
-      const after = await apply.readJobPage(page).catch(() => null);
+    if (step.kind === "unclear") {
+      // Naukri's apply answer can come with no body (25 Nov: 2 of 2 such applies after questions, both applied on
+      // Naukri), or not at all (4 Dec: an Apply press that did nothing; a chat that said "Something went wrong"). Its own
+      // job page then says whether it recorded the application: "Applied" is the proof it was sent; Apply still offered,
+      // twice, a few seconds apart, is the proof it was not, so the run is tried again (NotRecordedError) instead of
+      // asking the user to check (4 Dec: 4 of 4 such applies had not been sent).
+      let after: Awaited<ReturnType<typeof apply.readJobPage>> | null = null;
+      for (const waitMs of [4000, 8000]) {
+        await page.waitForTimeout(waitMs);
+        await page.goto(job.applyUrl, { waitUntil: "domcontentloaded", timeout: 45_000 }).catch(() => undefined);
+        after = await apply.readJobPage(page).catch(() => null);
+        if (!(after?.kind === "state" && after.state === "apply")) break;
+      }
       if (after?.kind === "state" && after.state === "already_applied") {
-        step = { kind: "sent", evidence: `${label} shows this job as applied (its answer after the questions said nothing)` };
+        step = { kind: "sent", evidence: `${label} shows this job as applied (its own answer said nothing)` };
+      } else if (after?.kind === "state" && after.state === "apply") {
+        await writeEvent(applicationId, "diagnostic", `${label} did not confirm it (${step.detail}); its job page still offers Apply, so it was not recorded`.slice(0, 300));
+        throw new NotRecordedError(`${label} did not record the application (${step.detail}): its job page still offers Apply, so nothing was sent.`);
       }
     }
     if (step.kind === "unclear") throw new MaybeSentError(`${label} did not confirm it (${step.detail}). Check ${label}'s "Applied" list or your email before applying again.`);
@@ -914,6 +924,13 @@ async function runOnSite({ application, job, profile, answers, site, mock }: Sit
     }
     const message = error instanceof Error ? error.message : "apply failed";
     await captureFailure(session, applicationId, attempt, userId, error);
+    // The site's job page proved nothing was recorded: pressing Apply again cannot send it twice (outcome.ts).
+    if (error instanceof NotRecordedError && decideAfterError({ error, attempted: true, handoff: false, submitStage: true, windowGone: false, reopenedBefore: false, retryable: true, attempt, maxAttempts: rules.max_attempts }) === "retry") {
+      await writeEvent(applicationId, "retry", message);
+      await setApp(applicationId, { status: "queued", error: message });
+      await enqueueApply(applicationId, 20 * attempt);
+      return;
+    }
     if (error instanceof NotSentError || (!maySent && error instanceof NoRetryError)) {
       await writeEvent(applicationId, "error", message);
       await setApp(applicationId, { status: "failed", error: message });

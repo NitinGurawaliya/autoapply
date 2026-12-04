@@ -140,6 +140,13 @@ export class NoRetryError extends Error {}
  */
 export class NotSentError extends NoRetryError {}
 
+/**
+ * After Apply was pressed, the site's own page proves nothing was recorded: its job page, opened again, still offers
+ * Apply (4 Dec, Naukri: 4 of 4 "did not confirm" applies were not sent, and each waited for the user to check). Safe
+ * to run again, so the run is retried while attempts remain (outcome.ts), then fails as NotSentError does.
+ */
+export class NotRecordedError extends NotSentError {}
+
 /** After Submit may have gone out, nothing confirms either way. The runner marks it pending_verification. */
 export class MaybeSentError extends NoRetryError {}
 

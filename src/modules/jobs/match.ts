@@ -823,6 +823,8 @@ export async function feedRows(input: {
         AND (${onlyIds}::text[] IS NULL OR j.id = ANY(${onlyIds}::text[]))
         AND (${onlyIds}::text[] IS NOT NULL OR j."postedAt" >= ${input.cutoff})
         AND (${onlyIds}::text[] IS NOT NULL OR j."closedAt" IS NULL)
+        -- A Naukri walk-in takes "I am interested", not an application, so the agent cannot apply to it (4 Dec).
+        AND (${onlyIds}::text[] IS NOT NULL OR j.source <> 'naukri' OR coalesce(j.raw->>'walkinJob', '') <> 'true')
         AND (${input.expMax}::int IS NULL OR j."experienceMin" IS NULL OR j."experienceMin" <= ${input.expMax}::int)
         -- A swiped job never comes back to the feed, left or right; the skipped view is the left ones alone.
         AND (${onlyIds}::text[] IS NOT NULL OR CASE WHEN ${input.skippedOnly ?? false}::boolean
