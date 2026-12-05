@@ -86,6 +86,34 @@ export type AddNumberDeps = {
 
 export type AddNumberResult = { ok: true; phone: string } | { ok: false; reason: "invalid_number" | "number_in_use" | "test_number" | "no_user" };
 
+/** Y16 (TDD 4.5 S6): Change number's reads and its one write. */
+export type ChangeNumberDeps = Pick<AddNumberDeps, "findLinkByPhone" | "userIsTest"> & {
+  findLinkByUser: (userId: string) => Promise<{ phone: string } | null>;
+  /** The link's number replaced: no window opened, the old number's conversation dropped, settings and consent kept. False when another user took the number meanwhile. */
+  moveLink: (userId: string, phone: string) => Promise<boolean>;
+};
+export type ChangeNumberResult = AddNumberResult | { ok: false; reason: "no_link" };
+
+/**
+ * Y16: the signed-in user's number becomes another one, already proven theirs by a code (purpose change). The same checks
+ * as adding one (another account's number is number_in_use; a test profile needs a test number); a user with no number
+ * adds one instead (no_link). The old number then finds no account.
+ */
+export async function changeNumber(userId: string, phoneInput: string, deps: ChangeNumberDeps): Promise<ChangeNumberResult> {
+  const phone = normalizePhone(phoneInput);
+  if (!phone) return { ok: false, reason: "invalid_number" };
+  const link = await deps.findLinkByUser(userId);
+  if (!link) return { ok: false, reason: "no_link" };
+  if (link.phone === phone) return { ok: true, phone };
+  const holder = await deps.findLinkByPhone(phone);
+  if (holder && holder.userId !== userId) return { ok: false, reason: "number_in_use" };
+  const isTest = await deps.userIsTest(userId);
+  if (isTest === null) return { ok: false, reason: "no_user" };
+  if (isTest && !testNumbers().includes(phone)) return { ok: false, reason: "test_number" };
+  if (!(await deps.moveLink(userId, phone))) return { ok: false, reason: "number_in_use" };
+  return { ok: true, phone };
+}
+
 /**
  * Y12 (TDD 4.5 S4): after a verified `link` code, the signed-in user's number, with Join's checks (`link.ts claimLink`):
  * a number another account holds is refused, a phone-made account's included (the owner joins such a pair by hand), and

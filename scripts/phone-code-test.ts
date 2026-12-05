@@ -9,7 +9,10 @@ import { db } from "../src/lib/db";
 import { createSession, sessionCookieName } from "../src/lib/phone-session";
 import { asksForApp, handleLinkedMessage, type ChatDeps } from "../src/modules/whatsapp/chat";
 import { WhatsAppSendError } from "../src/modules/whatsapp/client";
-import { issueChatLink, issueCode, spendChatLink, userForPhone, verifyCode, type PhoneCodeDeps, type PhoneCodeRow, type PhoneCodeStore } from "../src/modules/whatsapp/phone-code";
+import { changeNumberWithCode, issueChatLink, issueCode, spendChatLink, userForPhone, verifyCode, type PhoneCodeDeps, type PhoneCodeRow, type PhoneCodeStore } from "../src/modules/whatsapp/phone-code";
+import { changeNumber } from "../src/modules/whatsapp/identity";
+import { prismaChangeNumberDeps } from "../src/modules/whatsapp/store";
+import { deleteAccount } from "../src/modules/account";
 import { phoneKey } from "../src/modules/whatsapp/state";
 
 let failed = 0;
@@ -227,9 +230,53 @@ async function database() {
   }
 }
 
+/**
+ * Y16 (TDD 4.5 S6): Change number. A code to the new number (purpose change, made for this user) moves the link; the old
+ * number then finds no account; a new number another account holds is number_in_use; a wrong or expired code, or one made
+ * for another user, changes nothing. Against the database with synthetic numbers; the users are removed at the end.
+ */
+async function changeNumberChecks() {
+  const stamp = Date.now();
+  const fake = () => `+1555${String(Math.floor(Math.random() * 1e7)).padStart(7, "0")}`;
+  const [oldPhone, newPhone, takenPhone] = [fake(), fake(), fake()];
+  const a = await db.user.create({ data: { email: `change-a-${stamp}@swipeapply.local` } });
+  const b = await db.user.create({ data: { email: `change-b-${stamp}@swipeapply.local` } });
+  const c = await db.user.create({ data: { email: `change-c-${stamp}@swipeapply.local` } });
+  try {
+    const at = new Date("2026-12-05T10:00:00Z");
+    await db.whatsAppLink.create({ data: { userId: a.id, phone: oldPhone, source: "phone_code", consentAt: at, lastInboundAt: at } });
+    await db.whatsAppLink.create({ data: { userId: b.id, phone: takenPhone, source: "phone_code", consentAt: at } });
+    const change = (userId: string, phone: string) => changeNumber(userId, phone, prismaChangeNumberDeps);
+    const verified = (userId: string | null, phone = newPhone) => async () => ({ ok: true as const, phone, userId });
+
+    const wrong = await changeNumberWithCode(a.id, newPhone, "000000", { verify: async () => ({ ok: false, error: "wrong", triesLeft: 4 }), change });
+    const expired = await changeNumberWithCode(a.id, newPhone, "111111", { verify: async () => ({ ok: false, error: "expired" }), change });
+    const others = await changeNumberWithCode(a.id, newPhone, "222222", { verify: verified(b.id), change });
+    const still = await db.whatsAppLink.findUnique({ where: { userId: a.id } });
+    check("a wrong code, an expired one, or one made for another user changes nothing", !wrong.ok && wrong.error === "wrong" && wrong.triesLeft === 4 && !expired.ok && expired.error === "expired" && !others.ok && others.error === "expired" && still?.phone === oldPhone);
+
+    const taken = await changeNumberWithCode(a.id, takenPhone, "333333", { verify: verified(a.id, takenPhone), change });
+    check("a new number another account holds is refused with number_in_use", !taken.ok && taken.error === "number_in_use" && (await db.whatsAppLink.findUnique({ where: { userId: a.id } }))?.phone === oldPhone);
+
+    const noLink = await changeNumberWithCode(c.id, fake(), "444444", { verify: async () => ({ ok: true, phone: fake(), userId: c.id }), change });
+    check("a user with no number can't change it (they add one)", !noLink.ok && noLink.error === "no_link");
+
+    const moved = await changeNumberWithCode(a.id, newPhone, "555555", { verify: verified(a.id), change });
+    const row = await db.whatsAppLink.findUnique({ where: { userId: a.id } });
+    check("the right code moves the link to the new number", moved.ok && row?.phone === newPhone);
+    check("the new number has opened no window (lastInboundAt cleared)", row?.lastInboundAt === null);
+    const { userForVerifiedPhone } = await import("../src/modules/whatsapp");
+    check("the new number signs in to the same account", (await userForVerifiedPhone(newPhone))?.userId === a.id);
+    check("the old number no longer finds the account", (await db.whatsAppLink.findUnique({ where: { phone: oldPhone } })) === null);
+  } finally {
+    for (const id of [a.id, b.id, c.id]) if (await db.user.count({ where: { id } })) await deleteAccount(id);
+  }
+}
+
 async function main() {
   await offline();
   await chat();
+  if (process.env.DATABASE_URL) await changeNumberChecks();
   if (process.env.DATABASE_URL) await database();
   else console.log("skip the session checks (no DATABASE_URL)");
   console.log(failed ? `FAIL phone-code (${failed})` : "PASS phone-code");

@@ -6,9 +6,9 @@ import { createClient } from "./client";
 import { chatUrl, createLinkCode as createLinkCodeWith, unlink as unlinkWith } from "./link";
 import { changeSettings, type SettingsPatch } from "./schedule";
 import { appBase, maskPhone, phoneKey, whatsappEnabled } from "./state";
-import { addNumber, createPhoneUser as createPhoneUserWith, deletePhoneUser as deletePhoneUserWith, normalizedHolder, numberIsAccount as numberIsAccountWith, phoneUserIsTest as phoneUserIsTestWith, type NewPhoneUser } from "./identity";
-import { issueChatLink, issueCode, linkNumberWithCode, spendChatLink, userForPhone, verifyCode, type IssueResult, type PhoneCodeDeps, type PhoneCodePurpose } from "./phone-code";
-import { prismaAddNumberDeps, prismaIdentityStore, prismaPhoneCodeStore, prismaStore } from "./store";
+import { addNumber, changeNumber, createPhoneUser as createPhoneUserWith, deletePhoneUser as deletePhoneUserWith, normalizedHolder, numberIsAccount as numberIsAccountWith, phoneUserIsTest as phoneUserIsTestWith, type NewPhoneUser } from "./identity";
+import { changeNumberWithCode, issueChatLink, issueCode, linkNumberWithCode, spendChatLink, userForPhone, verifyCode, type IssueResult, type PhoneCodeDeps, type PhoneCodePurpose } from "./phone-code";
+import { prismaAddNumberDeps, prismaChangeNumberDeps, prismaIdentityStore, prismaPhoneCodeStore, prismaStore } from "./store";
 import { processWebhook } from "./webhook";
 
 /**
@@ -141,6 +141,15 @@ export async function sendLinkCode(userId: string, phone: string, ip: string | n
   if (holder && holder.userId !== userId) return { ok: false, error: "number_in_use" };
   return issueCode("link", phone, { userId, ip }, phoneCodeDeps());
 }
+/** Y16: Change number's code, to the new number (purpose change). Refused before sending: no number yet (no_link), or another account's (number_in_use). */
+export async function sendChangeCode(userId: string, phone: string, ip: string | null): Promise<IssueResult | { ok: false; error: "number_in_use" | "no_link" }> {
+  if (!(await prismaChangeNumberDeps.findLinkByUser(userId))) return { ok: false, error: "no_link" };
+  const holder = await normalizedHolder(phone, (number) => prismaStore.findLinkByPhone(number));
+  if (holder && holder.userId !== userId) return { ok: false, error: "number_in_use" };
+  return issueCode("change", phone, { userId, ip }, phoneCodeDeps());
+}
+export const verifyChangeCode = (userId: string, phone: string, code: string) =>
+  changeNumberWithCode(userId, phone, code, { verify: (number, typed) => verifyCode("change", number, typed, phoneCodeDeps()), change: (owner, number) => changeNumber(owner, number, prismaChangeNumberDeps) });
 export const verifyLinkCode = (userId: string, phone: string, code: string) =>
   linkNumberWithCode(userId, phone, code, { verify: (number, typed) => verifyCode("link", number, typed, phoneCodeDeps()), addNumber: (owner, number) => addNumber(owner, number, prismaAddNumberDeps) });
 /** Whether the user signs in with their number, so the card offers no Unlink (409 `number_is_account`). */

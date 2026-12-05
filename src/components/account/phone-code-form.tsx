@@ -15,11 +15,13 @@ import { LogoMark } from "@/components/patterns/opening";
  * expired, not on WhatsApp, rate limited, unavailable. The number and the code are never logged or stored here.
  */
 
-type Mode = "signin" | "add";
+type Mode = "signin" | "add" | "change";
 
 const ENDPOINTS: Record<Mode, { send: string; verify: string }> = {
   signin: { send: "/api/auth/phone/start", verify: "/api/auth/phone/verify" },
   add: { send: "/api/whatsapp/link/code", verify: "/api/whatsapp/link/verify" },
+  // Y16: Change number, one route for both steps (the code makes the second).
+  change: { send: "/api/whatsapp/number", verify: "/api/whatsapp/number" },
 };
 
 type Problem = { text: string; tone: "error" | "plain" } | null;
@@ -340,7 +342,7 @@ export function PhoneCodeForm({
               onClick={() => void verify(code)}
             >
               {busy ? <Spinner /> : null}
-              {busy ? "Checking" : mode === "signin" ? "Sign in" : "Add number"}
+              {busy ? "Checking" : mode === "signin" ? "Sign in" : mode === "change" ? "Use this number" : "Add number"}
             </Button>
           )}
         </div>

@@ -173,6 +173,23 @@ export async function userForPhone(
  * Y12 (TDD 4.5 S4, 6): `POST /api/whatsapp/link/verify`. The `link` code is checked; a code made for another user never
  * links (as expired, so nothing tells which); then the number is added to the signed-in user (identity.ts addNumber).
  */
+/** Y16 (TDD 4.5 S6): Change number's second step: the code (purpose change) made for this user, then the link moved. */
+export async function changeNumberWithCode(
+  userId: string,
+  phone: string,
+  code: string,
+  deps: {
+    verify: (phone: string, code: string) => Promise<VerifyResult>;
+    change: (userId: string, phone: string) => Promise<{ ok: true; phone: string } | { ok: false; reason: "invalid_number" | "number_in_use" | "test_number" | "no_user" | "no_link" }>;
+  },
+): Promise<{ ok: true; phone: string } | { ok: false; error: VerifyError | "number_in_use" | "test_number" | "no_user" | "no_link"; triesLeft?: number }> {
+  const verified = await deps.verify(phone, code);
+  if (!verified.ok) return verified;
+  if (verified.userId !== userId) return { ok: false, error: "expired" };
+  const changed = await deps.change(userId, verified.phone);
+  return changed.ok ? changed : { ok: false, error: changed.reason };
+}
+
 export async function linkNumberWithCode(
   userId: string,
   phone: string,

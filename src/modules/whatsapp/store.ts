@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import type { AddNumberDeps, IdentityStore } from "./identity";
+import type { AddNumberDeps, ChangeNumberDeps, IdentityStore } from "./identity";
 import type { PhoneCodeStore } from "./phone-code";
 import type { ConversationState, DayPlan } from "./state";
 
@@ -247,6 +247,21 @@ export const prismaPhoneCodeStore: PhoneCodeStore = {
 };
 
 /** Y12: adding a number with a code (identity.ts addNumber). */
+export const prismaChangeNumberDeps: ChangeNumberDeps = {
+  findLinkByPhone: (phone) => prismaStore.findLinkByPhone(phone),
+  userIsTest: (userId) => prismaStore.userIsTest(userId),
+  findLinkByUser: (userId) => db.whatsAppLink.findUnique({ where: { userId }, select: { phone: true } }),
+  async moveLink(userId, phone) {
+    try {
+      const moved = await db.whatsAppLink.updateMany({ where: { userId }, data: { phone, source: "phone_code", lastInboundAt: null, ignored: 0, state: Prisma.DbNull } });
+      return moved.count === 1;
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return false;
+      throw error;
+    }
+  },
+};
+
 export const prismaAddNumberDeps: AddNumberDeps = {
   findLinkByPhone: (phone) => prismaStore.findLinkByPhone(phone),
   userIsTest: (userId) => prismaStore.userIsTest(userId),

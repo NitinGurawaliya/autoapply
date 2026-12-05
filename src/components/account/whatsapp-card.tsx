@@ -288,6 +288,12 @@ export function WhatsAppCard() {
             {unlinkButton}
           </div>
         )}
+        {/* Y16 (TDD 4.5 S6): the number is the account, so it changes with a code to the new one, never by unlinking. */}
+        {status.numberIsAccount && status.addWithCode ? (
+          <a href="/change-number" className={cn(buttonVariants({ variant: "quiet", size: "text" }), "self-start")}>
+            Change number
+          </a>
+        ) : null}
       </section>
     );
   }

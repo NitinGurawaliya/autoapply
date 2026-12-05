@@ -394,4 +394,4 @@ Onboarding on WhatsApp and the phone number as the account (owner, 5 Dec): desig
 - [~] [Y13 — A resume from a WhatsApp document](whatsapp-onboarding/TASKS.md#y13)
 - [x] [Y14 — The onboarding conversation](whatsapp-onboarding/TASKS.md#y14)
 - [~] [Y15 — The first cards, timed end to end, switch-on](whatsapp-onboarding/TASKS.md#y15)
-- [ ] [Y16 — Google retired, and Change number](whatsapp-onboarding/TASKS.md#y16)
+- [~] [Y16 — Google retired, and Change number](whatsapp-onboarding/TASKS.md#y16)

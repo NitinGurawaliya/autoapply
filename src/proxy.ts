@@ -49,8 +49,8 @@ export default auth(async (req) => {
 
   // Account stays open without a profile, so someone who never finished onboarding can still export or delete their
   // data (16 Oct QA).
-  // Y12: /add-number too, where a Google sign-in during the move adds its number.
-  if (!profile && pathname !== "/onboarding/resume" && pathname !== "/account" && pathname !== "/add-number") {
+  // Y12: /add-number too, where a Google sign-in during the move adds its number; Y16: /change-number, an account page.
+  if (!profile && pathname !== "/onboarding/resume" && pathname !== "/account" && pathname !== "/add-number" && pathname !== "/change-number") {
     const url = req.nextUrl.clone();
     url.pathname = "/onboarding/resume";
     url.search = "";
