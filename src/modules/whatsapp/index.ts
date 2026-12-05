@@ -1,12 +1,14 @@
 import { db } from "@/lib/db";
 import { enqueueWhatsAppInbound, enqueueWhatsAppSend } from "@/lib/queue";
-import { whatsappRules } from "@/modules/governance";
+import { phoneCodeRules, whatsappRules } from "@/modules/governance";
+import { rateLimit } from "@/lib/rate-limit";
 import { createClient } from "./client";
 import { chatUrl, createLinkCode as createLinkCodeWith, unlink as unlinkWith } from "./link";
 import { changeSettings, type SettingsPatch } from "./schedule";
-import { maskPhone, phoneKey, whatsappEnabled } from "./state";
+import { appBase, maskPhone, phoneKey, whatsappEnabled } from "./state";
 import { createPhoneUser as createPhoneUserWith, deletePhoneUser as deletePhoneUserWith, phoneUserIsTest as phoneUserIsTestWith, type NewPhoneUser } from "./identity";
-import { prismaIdentityStore, prismaStore } from "./store";
+import { issueChatLink, issueCode, spendChatLink, userForPhone, verifyCode, type PhoneCodeDeps, type PhoneCodePurpose } from "./phone-code";
+import { prismaIdentityStore, prismaPhoneCodeStore, prismaStore } from "./store";
 import { processWebhook } from "./webhook";
 
 /**
@@ -92,6 +94,41 @@ export const forgetWhatsApp = (userId: string) => prismaStore.forgetUser(userId)
 export const createPhoneUser = (input: NewPhoneUser) => createPhoneUserWith(input, prismaIdentityStore);
 export const phoneUserIsTest = (userId: string) => phoneUserIsTestWith(userId, prismaIdentityStore);
 export const deletePhoneUser = (userId: string) => deletePhoneUserWith(userId, prismaIdentityStore);
+
+/**
+ * Y11 (docs/whatsapp-onboarding/TDD.md 4.5 S2): signing in with the number. Off unless PHONE_SIGNIN=1 (and WhatsApp on).
+ * The code goes out from the web route itself, one Graph call through this module's client (the only reader of the
+ * token): a queue would make the person wait for the worker, and no worker would mean nobody can sign in.
+ */
+export function phoneSignInEnabled() {
+  return whatsappEnabled() && process.env.PHONE_SIGNIN === "1";
+}
+
+function phoneCodeDeps(): PhoneCodeDeps {
+  const template = process.env.WHATSAPP_CODE_TEMPLATE || "swipeapply_code";
+  const language = process.env.WHATSAPP_CODE_TEMPLATE_LANG || "en";
+  return {
+    store: prismaPhoneCodeStore,
+    rules: phoneCodeRules(),
+    secret: process.env.PHONE_CODE_SECRET || undefined,
+    send: async (phone, code) => {
+      await whatsappClient.sendCodeTemplate({ to: phone, userId: null }, template, code, language);
+    },
+    allow: (key, max, windowSeconds) => rateLimit(key, max, windowSeconds),
+  };
+}
+
+export const sendPhoneCode = (purpose: PhoneCodePurpose, phone: string, context: { userId?: string | null; ip?: string | null }) => issueCode(purpose, phone, context, phoneCodeDeps());
+export const checkPhoneCode = (purpose: PhoneCodePurpose, phone: string, code: string) => verifyCode(purpose, phone, code, phoneCodeDeps());
+/** The user a verified sign-in code is for: the number's user, or a new phone_web user. */
+export const userForVerifiedPhone = (phone: string) => userForPhone(phone, { findLinkByPhone: (number) => prismaStore.findLinkByPhone(number), createPhoneUser });
+/** `app` in the chat: the one-time sign-in link's URL, or null when sign-in by number is off. */
+export async function chatSignInUrl(userId: string, phone: string): Promise<string | null> {
+  if (!phoneSignInEnabled()) return null;
+  const token = await issueChatLink(userId, phone, phoneCodeDeps());
+  return token ? `${appBase()}/sign-in?link=${token}` : null;
+}
+export const spendChatSignInLink = (token: string) => spendChatLink(token, phoneCodeDeps());
 
 export type LinkStatus = {
   linked: boolean;

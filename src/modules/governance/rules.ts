@@ -68,6 +68,11 @@ const rulesSchema = z.object({
   whatsapp_ignored_before_backoff: z.number().int().min(1).default(3),
   // Y6 (docs/whatsapp/TDD.md 4.14): the conversational agent's model calls per user a day; past it, rules only.
   whatsapp_model_calls_per_user_per_day: z.number().int().min(0).default(60),
+  // Y11 (docs/whatsapp-onboarding/TDD.md 4.7): sign-in codes sent on WhatsApp (each one a paid authentication message).
+  phone_codes_per_number: z.object({ per15min: z.number().int().min(1), perDay: z.number().int().min(1) }).default({ per15min: 3, perDay: 6 }),
+  phone_codes_per_ip_per_hour: z.number().int().min(1).default(20),
+  phone_code_attempts: z.number().int().min(1).default(5),
+  phone_signin_countries: z.array(z.string().regex(/^\d{1,4}$/)).default(["91"]),
 });
 
 export type Rules = z.infer<typeof rulesSchema>;
@@ -125,6 +130,20 @@ export function whatsappRules(): WhatsAppPace {
     minGapMinutes: rules.whatsapp_min_gap_minutes,
     ignoredBeforeBackoff: rules.whatsapp_ignored_before_backoff,
     modelCallsPerDay: rules.whatsapp_model_calls_per_user_per_day,
+  };
+}
+
+/** Y11: the limits on WhatsApp sign-in codes (modules/whatsapp/phone-code.ts). */
+export type PhoneCodeLimits = { per15min: number; perDay: number; perIpPerHour: number; attempts: number; countries: string[] };
+
+export function phoneCodeRules(): PhoneCodeLimits {
+  const rules = loadRules();
+  return {
+    per15min: rules.phone_codes_per_number.per15min,
+    perDay: rules.phone_codes_per_number.perDay,
+    perIpPerHour: rules.phone_codes_per_ip_per_hour,
+    attempts: rules.phone_code_attempts,
+    countries: rules.phone_signin_countries,
   };
 }
 

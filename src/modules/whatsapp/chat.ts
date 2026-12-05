@@ -1,6 +1,7 @@
 import { respond, type AgentDeps } from "./agent";
 import { WhatsAppSendError, type SendTarget, type WhatsAppClient } from "./client";
 import { converse, type ConversationDeps, type FunnelNote, type Reply } from "./conversation";
+import { copy } from "./copy";
 import { readState } from "./state";
 import type { LinkRow, Store } from "./store";
 import type { InboundMessage } from "./webhook";
@@ -19,7 +20,14 @@ export type ChatDeps = {
   warn?: (what: string) => void;
   /** Y6: the conversational agent (agent.ts). Left out (Y3 to Y5's tests), free text gets the rules alone. */
   agent?: AgentDeps;
+  /** Y11: `app` or `login` gets a one-time sign-in link (null while sign-in by number is off: the message goes on as before). */
+  signInUrl?: (userId: string, phone: string) => Promise<string | null>;
 };
+
+/** Y11: the words that ask for the web app. */
+export function asksForApp(message: InboundMessage) {
+  return message.kind === "text" && /^\s*(app|login|log in|sign in|signin|website|web app|open app|open the app)\s*[.!?]?\s*$/i.test(message.text ?? "");
+}
 
 /** One reply as the message type it needs: buttons, a list (Y4's questions) or text. */
 export function sendReply(client: Pick<WhatsAppClient, "sendText" | "sendButtons" | "sendList">, target: SendTarget, reply: Reply) {
@@ -32,7 +40,20 @@ export async function handleLinkedMessage(link: LinkRow, message: InboundMessage
   const { store, client } = deps;
   // The read receipt and the typing dots while the cards load and the agent's model answers (Y6): a courtesy, never an error.
   await client.markRead(message.wamid, { typing: true });
-  const input = { userId: link.userId, morningAt: link.morningAt, state: readState(link.state), message, optedOutAt: link.optedOutAt, pausedUntil: link.pausedUntil, timezone: link.timezone };
+  const state = readState(link.state);
+  // Y11: a sign-in link for the web, never while a question is open (there the text is the answer).
+  if (deps.signInUrl && state?.mode !== "ask" && asksForApp(message)) {
+    const url = await deps.signInUrl(link.userId, message.from);
+    if (url) {
+      try {
+        await client.sendText({ to: message.from, userId: link.userId }, copy.signInLink(url));
+      } catch (error) {
+        deps.warn?.(error instanceof WhatsAppSendError ? `reply_not_sent:${error.kind}` : "reply_not_sent");
+      }
+      return;
+    }
+  }
+  const input = { userId: link.userId, morningAt: link.morningAt, state, message, optedOutAt: link.optedOutAt, pausedUntil: link.pausedUntil, timezone: link.timezone };
   const turn = deps.agent ? await respond({ ...input, dropsPerDay: link.dropsPerDay }, deps.conversation, deps.agent) : await converse(input, deps.conversation);
   // Y5: stop confirmed, start (or any message after a stop), pause N days. Written before the replies go, so a reply that
   // fails to send never leaves the user stopped or paused against their word.

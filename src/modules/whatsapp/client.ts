@@ -117,6 +117,23 @@ export function createClient({ store, fetchImpl = fetch, now = () => new Date() 
         },
       }),
 
+    /**
+     * Y11: a one-time code in an authentication template (Meta's fixed body "<code> is your verification code." and a
+     * Copy code button, which carries the code too). The row records `template:<name>`, never the code.
+     */
+    sendCodeTemplate: (target: SendTarget, name: string, code: string, language = "en") =>
+      send(target, `template:${name}`, {
+        type: "template",
+        template: {
+          name,
+          language: { code: language },
+          components: [
+            { type: "body", parameters: [{ type: "text", text: code }] },
+            { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: code }] },
+          ],
+        },
+      }),
+
     /** Marks the user's message read and shows the typing indicator for up to 25 seconds. Best effort: never throws. */
     async markRead(wamid: string, options: { typing?: boolean } = {}) {
       try {

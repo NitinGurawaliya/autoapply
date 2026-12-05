@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { IdentityStore } from "./identity";
+import type { PhoneCodeStore } from "./phone-code";
 import type { ConversationState, DayPlan } from "./state";
 
 /**
@@ -218,5 +219,29 @@ export const prismaIdentityStore: IdentityStore = {
     // Imported here: the account module reaches back into this module for forgetWhatsApp.
     const { deleteAccount } = await import("@/modules/account");
     await deleteAccount(userId);
+  },
+};
+
+/** Y11 (phone-code.ts): one-time codes and chat sign-in tokens, hashes only. */
+export const prismaPhoneCodeStore: PhoneCodeStore = {
+  async insert(row) {
+    await db.phoneCode.create({ data: row });
+  },
+  async closeOpen(phoneKey, purpose, now) {
+    await db.phoneCode.updateMany({ where: { phoneKey, purpose, usedAt: null }, data: { usedAt: now } });
+  },
+  async newestOpen(phoneKey, purpose) {
+    return db.phoneCode.findFirst({ where: { phoneKey, purpose, usedAt: null }, orderBy: { createdAt: "desc" } });
+  },
+  async bumpAttempts(id) {
+    const row = await db.phoneCode.update({ where: { id }, data: { attempts: { increment: 1 } }, select: { attempts: true } });
+    return row.attempts;
+  },
+  async spend(id, now) {
+    const result = await db.phoneCode.updateMany({ where: { id, usedAt: null }, data: { usedAt: now } });
+    return result.count === 1;
+  },
+  async findByHash(codeHash, purpose) {
+    return db.phoneCode.findFirst({ where: { codeHash, purpose } });
   },
 };

@@ -15,6 +15,8 @@ export const copy = {
   /** One reply to a number nobody linked, once a day, nothing more (TDD 4.5 item 4; Y1 page, "A stranger's number"). */
   stranger: () => `This is SwipeApply's agent. Link your account from the app: ${appBase()}/account`,
   /** A "Join <code>" that was refused. Not on the Y1 page: new in Y2, for the owner's eye with the rest. */
+  /** Y11, W11 (docs/whatsapp-onboarding/TDD.md 5): `app` or `login`, the one-time sign-in link. */
+  signInLink: (url: string) => `Here's your sign-in link: ${url} (it works once, for 15 minutes). Next time you can also open ${appBase()}/sign-in and type this number; the code comes here.`,
   codeRefused: () => `That code didn't work. A code lasts 15 minutes and works once. Make a new one in the app: ${appBase()}/account`,
 
   /** The morning message sent free-form while the 24-hour window is open (the template's body with the same two numbers). Y1 page, "Today". */

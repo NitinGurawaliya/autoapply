@@ -25,7 +25,7 @@ import { localDay, zonedInstant } from "./schedule";
 import { appBase } from "./state";
 import { prismaStore } from "./store";
 import type { InboundMessage } from "./webhook";
-import { updateSettings, whatsappClient } from "./index";
+import { chatSignInUrl, updateSettings, whatsappClient } from "./index";
 
 /**
  * Phase Y, Y3: the worker's side of the module, bound to Postgres, the apply lifecycle and the feed. Only the worker's
@@ -226,6 +226,7 @@ export function handleInboundMessage(message: InboundMessage) {
         client: whatsappClient,
         conversation,
         agent,
+        signInUrl: chatSignInUrl,
         track: (note, userId) => track(note.step, { jobId: note.jobId, visitorId: null, userId, detail: note.detail }).then(() => undefined),
         warn: (what) => console.warn(`whatsapp chat: ${what}`),
       }),

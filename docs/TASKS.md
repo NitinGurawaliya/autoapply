@@ -389,7 +389,7 @@ Design: [docs/whatsapp/TDD.md](whatsapp/TDD.md) (v1, 26 Nov; the seven decisions
 Onboarding on WhatsApp and the phone number as the account (owner, 5 Dec): design [docs/whatsapp-onboarding/TDD.md](whatsapp-onboarding/TDD.md), tasks [docs/whatsapp-onboarding/TASKS.md](whatsapp-onboarding/TASKS.md), behind `PHONE_SIGNIN` and `WHATSAPP_ONBOARDING`. Y13 takes over Y8.
 
 - [x] [Y10 — Identity: a user made from a phone number, and the migration](whatsapp-onboarding/TASKS.md#y10)
-- [ ] [Y11 — Codes on WhatsApp and a session without Google](whatsapp-onboarding/TASKS.md#y11)
+- [~] [Y11 — Codes on WhatsApp and a session without Google](whatsapp-onboarding/TASKS.md#y11)
 - [ ] [Y12 — Sign in with your WhatsApp number, and the move off Google begins](whatsapp-onboarding/TASKS.md#y12)
 - [ ] [Y13 — A resume from a WhatsApp document](whatsapp-onboarding/TASKS.md#y13)
 - [ ] [Y14 — The onboarding conversation](whatsapp-onboarding/TASKS.md#y14)
