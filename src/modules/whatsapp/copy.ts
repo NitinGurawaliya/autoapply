@@ -16,6 +16,17 @@ export const copy = {
   stranger: () => `This is SwipeApply's agent. Link your account from the app: ${appBase()}/account`,
   /** A "Join <code>" that was refused. Not on the Y1 page: new in Y2, for the owner's eye with the rest. */
   /** Y11, W11 (docs/whatsapp-onboarding/TDD.md 5): `app` or `login`, the one-time sign-in link. */
+  // Y13 (docs/whatsapp-onboarding/TDD.md 5, W4 and W6a to W6d; 4.5 S3): a resume sent as a document.
+  resumeReceived: "Got it. I'm reading it now.",
+  resumeNotPdf: "Please send it as a PDF. Job forms take a PDF; Word files and photos don't go through.",
+  resumeTooBig: "That file is over 5 MB. Please send a smaller PDF.",
+  resumeUnreadable: "I couldn't read that PDF. If it's a scan or a photo, export your resume as a PDF from Word or Google Docs (or use LinkedIn's *Save to PDF*) and send it again.",
+  resumeNotReceived: "That file didn't come through. Please send it again.",
+  replaceResume: "Replace your resume with this one?",
+  replaceButton: { id: "resume_replace", title: "Replace" },
+  keepButton: { id: "resume_keep", title: "No" },
+  resumeKept: "Okay, I kept your current resume.",
+  resumeUpdated: "Updated your resume.",
   signInLink: (url: string) => `Here's your sign-in link: ${url} (it works once, for 15 minutes). Next time you can also open ${appBase()}/sign-in and type this number; the code comes here.`,
   codeRefused: () => `That code didn't work. A code lasts 15 minutes and works once. Make a new one in the app: ${appBase()}/account`,
 

@@ -20,6 +20,64 @@ export class WhatsAppSendError extends Error {
   }
 }
 
+/** Y13: why a document could not be fetched as a resume. Never carries a URL, a filename or a byte of the file. */
+export type MediaErrorKind = "too_big" | "not_pdf" | "download_failed";
+
+export class MediaError extends Error {
+  constructor(readonly kind: MediaErrorKind) {
+    super(`whatsapp media: ${kind}`);
+    this.name = "MediaError";
+  }
+}
+
+/** The web upload's limit (src/app/api/profile/resume/route.ts), kept for a resume sent on WhatsApp (TDD 2 fact 5). */
+export const MEDIA_MAX_BYTES = 5_000_000;
+
+/**
+ * Meta serves media from its own CDNs. The token goes only to graph.facebook.com and to a URL on one of these, over
+ * HTTPS (TDD 4.9): a second guard behind the webhook signature. `fbsbx.com` is where the Cloud API's media URLs point
+ * (lookaside.fbsbx.com), beside the `fbcdn.net` and `whatsapp.net` the TDD named.
+ */
+const MEDIA_HOSTS = ["fbsbx.com", "fbcdn.net", "whatsapp.net"];
+
+export function isMetaMediaUrl(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:") return false;
+    const host = url.hostname.toLowerCase();
+    return MEDIA_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`));
+  } catch {
+    return false;
+  }
+}
+
+/** Reads at most `max` bytes of a body; more is too_big (a body without a length can't make us hold more). */
+async function readCapped(response: Response, max: number): Promise<Uint8Array> {
+  const declared = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > max) throw new MediaError("too_big");
+  if (!response.body) return new Uint8Array(await response.arrayBuffer());
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    length += value.length;
+    if (length > max) {
+      await reader.cancel().catch(() => undefined);
+      throw new MediaError("too_big");
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return bytes;
+}
+
 /** Meta's error code to our kind. 131047: more than 24 hours since the user's last message. */
 export function classifyError(httpStatus: number, code: number | string | null | undefined): SendErrorKind {
   const value = code === null || code === undefined ? "" : String(code);
@@ -133,6 +191,41 @@ export function createClient({ store, fetchImpl = fetch, now = () => new Date() 
           ],
         },
       }),
+
+    /**
+     * Y13 (TDD 2 fact 5, 4.9, 4.10): a document's bytes, in memory only. The media id → Meta's short-lived URL (with our
+     * token) → the bytes (with our token, only on Meta's hosts). Over 5 MB is too_big, not starting with %PDF is not_pdf.
+     * A URL that fails is fetched once more from the media id (it lasts about 5 minutes); then download_failed.
+     */
+    async downloadMedia(mediaId: string): Promise<Uint8Array> {
+      const token = process.env.WHATSAPP_ACCESS_TOKEN;
+      if (!token || !/^\d{1,32}$/.test(mediaId)) throw new MediaError("download_failed");
+      const version = process.env.WHATSAPP_GRAPH_VERSION || "v25.0";
+      const auth = { Authorization: `Bearer ${token}` };
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        let meta: { url?: unknown; file_size?: unknown } | null;
+        try {
+          const response = await fetchImpl(`https://graph.facebook.com/${version}/${mediaId}`, { headers: auth, signal: AbortSignal.timeout(15_000) });
+          meta = response.ok ? ((await response.json().catch(() => null)) as typeof meta) : null;
+        } catch {
+          meta = null;
+        }
+        if (!meta || typeof meta.url !== "string") throw new MediaError("download_failed");
+        if (typeof meta.file_size === "number" && meta.file_size > MEDIA_MAX_BYTES) throw new MediaError("too_big");
+        if (!isMetaMediaUrl(meta.url)) throw new MediaError("download_failed");
+        let response: Response;
+        try {
+          response = await fetchImpl(meta.url, { headers: auth, redirect: "error", signal: AbortSignal.timeout(30_000) });
+        } catch {
+          continue;
+        }
+        if (!response.ok) continue;
+        const bytes = await readCapped(response, MEDIA_MAX_BYTES);
+        if (new TextDecoder().decode(bytes.subarray(0, 5)).startsWith("%PDF") === false) throw new MediaError("not_pdf");
+        return bytes;
+      }
+      throw new MediaError("download_failed");
+    },
 
     /** Marks the user's message read and shows the typing indicator for up to 25 seconds. Best effort: never throws. */
     async markRead(wamid: string, options: { typing?: boolean } = {}) {

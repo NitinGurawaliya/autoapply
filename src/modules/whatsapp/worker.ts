@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { callJson } from "@/lib/llm";
 import { dropFromFeed, forgetFeed } from "@/lib/feed-cache";
 import { jobPath } from "@/lib/job-slug";
-import { withPerson } from "@/lib/queue";
+import { enqueuePrescan, enqueueWhatsAppInbound, enqueueWhatsAppResume, withPerson } from "@/lib/queue";
 import { rateLimit } from "@/lib/rate-limit";
 import { shareLinksEnabled } from "@/lib/share-gate";
 import { track } from "@/lib/funnel";
@@ -11,7 +11,7 @@ import { swipeRight } from "@/modules/apply/lifecycle";
 import { dailyUsage, loadRules, whatsappRules } from "@/modules/governance";
 import { dailyView, rankedFeed, releaseMore } from "@/modules/jobs";
 import { trackOf } from "@/modules/jobs/gate";
-import { learnFromSwipes } from "@/modules/profile";
+import { ingestResume, learnFromSwipes } from "@/modules/profile";
 import type { AgentDeps } from "./agent";
 import type { ApplicationRow, FactsDeps } from "./agent-context";
 import { agentOutputSchema } from "./agent-prompt";
@@ -21,11 +21,12 @@ import type { AskDeps, AskInfo, ConversationDeps } from "./conversation";
 import { handleInbound } from "./inbound";
 import { runNudge } from "./nudge";
 import { deliver, type OutboxMessage } from "./outbox";
+import { readWhatsAppResume, resumeEventReply, type InternalEvent, type ResumeJob } from "./resume";
 import { localDay, zonedInstant } from "./schedule";
-import { appBase } from "./state";
+import { appBase, phoneKey } from "./state";
 import { prismaStore } from "./store";
 import type { InboundMessage } from "./webhook";
-import { chatSignInUrl, updateSettings, whatsappClient } from "./index";
+import { chatSignInUrl, phoneUserIsTest, updateSettings, whatsappClient } from "./index";
 
 /**
  * Phase Y, Y3: the worker's side of the module, bound to Postgres, the apply lifecycle and the feed. Only the worker's
@@ -227,11 +228,41 @@ export function handleInboundMessage(message: InboundMessage) {
         conversation,
         agent,
         signInUrl: chatSignInUrl,
+        // Y13 (TDD 4.5 S3): a linked user's Replace; the merge rules keep their own details and answers.
+        readResume: async (userId, mediaId, phone) => void (await enqueueWhatsAppResume({ userId, mediaId, group: phoneKey(phone), emailLater: false })),
         track: (note, userId) => track(note.step, { jobId: note.jobId, visitorId: null, userId, detail: note.detail }).then(() => undefined),
         warn: (what) => console.warn(`whatsapp chat: ${what}`),
       }),
     warn: (what) => console.warn(`whatsapp inbound: ${what}`),
   });
+}
+
+/** Y13: one `whatsapp-resume` job (resume.ts): the bytes in memory, read by the profile's own pipeline, then the event. */
+export function readResumeNow(job: ResumeJob) {
+  return readWhatsAppResume(job, {
+    download: (mediaId) => whatsappClient.downloadMedia(mediaId),
+    ingest: (userId, bytes, options) => ingestResume(userId, bytes, options),
+    nameOf: async (userId) => (await db.user.findUnique({ where: { id: userId }, select: { name: true } }))?.name ?? null,
+    isTest: (userId) => phoneUserIsTest(userId),
+    prescan: async (userId) => void (await enqueuePrescan(userId, "resume")),
+    notify: async (event, group) => void (await enqueueWhatsAppInbound(event, group)),
+  });
+}
+
+/**
+ * Y13: an internal event from the user's inbound group (TDD 4.2), for a linked user who is not onboarding: the resume's
+ * outcome as one line. The user wrote moments ago, so the window is open. Returns the outcome word for the log line.
+ */
+export async function handleInternalEvent(event: InternalEvent): Promise<string> {
+  const link = await prismaStore.findLinkByUser(event.userId);
+  if (!link) return "internal_no_link";
+  if (link.optedOutAt) return "internal_opted_out";
+  try {
+    await whatsappClient.sendText({ to: link.phone, userId: link.userId }, resumeEventReply(event));
+    return event.internal;
+  } catch {
+    return `${event.internal}_not_sent`;
+  }
 }
 
 /** The cron's step: today's plan for everyone, the morning digest where it is due, and new jobs as they come in (Y9). */

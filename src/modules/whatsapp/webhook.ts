@@ -22,6 +22,12 @@ export type InboundMessage = {
   payload?: string;
   /** Unix seconds, as Meta sends it. */
   timestamp: number;
+  /** Y13: a document's media id, mime type and size in bytes (when Meta gives it). The filename and caption are never kept. */
+  mediaId?: string;
+  mime?: string;
+  size?: number;
+  /** Y13: the sender's WhatsApp profile name (`contacts[].profile.name`), for the queue only: never stored or logged here. */
+  name?: string;
 };
 
 export type StatusEvent = { wamid: string; status: "sent" | "delivered" | "read" | "failed"; errorCode: string | null };
@@ -52,6 +58,7 @@ const messageSchema = z.object({
   timestamp: z.coerce.number().default(0),
   type: z.string(),
   text: z.object({ body: z.string() }).optional(),
+  document: z.object({ id: z.string().min(1), mime_type: z.string().optional(), file_size: z.coerce.number().optional() }).optional(),
   button: z.object({ payload: z.string().optional(), text: z.string().optional() }).optional(),
   interactive: z
     .object({
@@ -76,7 +83,11 @@ const bodySchema = z.object({
         changes: z.array(
           z.object({
             field: z.string().optional(),
-            value: z.object({ messages: z.array(z.unknown()).optional(), statuses: z.array(z.unknown()).optional() }),
+            value: z.object({
+              messages: z.array(z.unknown()).optional(),
+              statuses: z.array(z.unknown()).optional(),
+              contacts: z.array(z.unknown()).optional(),
+            }),
           }),
         ),
       }),
@@ -97,8 +108,25 @@ function toInbound(raw: z.infer<typeof messageSchema>): InboundMessage | null {
     if (type === "list_reply" && list_reply) return { ...base, kind: "list", text: list_reply.title, payload: list_reply.id };
     if (type === "nfm_reply") return { ...base, kind: "flow", payload: nfm_reply?.response_json };
   }
-  if (raw.type === "document") return { ...base, kind: "document" };
+  if (raw.type === "document") {
+    const doc = raw.document;
+    return { ...base, kind: "document", ...(doc ? { mediaId: doc.id } : {}), ...(doc?.mime_type ? { mime: doc.mime_type } : {}), ...(doc?.file_size !== undefined && Number.isFinite(doc.file_size) ? { size: doc.file_size } : {}) };
+  }
   return { ...base, kind: "other" };
+}
+
+const contactSchema = z.object({ wa_id: z.string().optional(), profile: z.object({ name: z.string().optional() }).optional() });
+
+/** The sender's WhatsApp names in one change, by number (Meta sends one contact per sender, beside the messages). */
+function contactNames(contacts: unknown[] | undefined) {
+  const names = new Map<string, string>();
+  for (const item of contacts ?? []) {
+    const contact = contactSchema.safeParse(item);
+    const phone = contact.success && contact.data.wa_id ? normalizePhone(contact.data.wa_id) : null;
+    const name = contact.success ? contact.data.profile?.name?.trim() : undefined;
+    if (phone && name) names.set(phone, name.slice(0, 120));
+  }
+  return names;
 }
 
 const STATUSES = new Set(["sent", "delivered", "read", "failed"]);
@@ -111,10 +139,13 @@ export function parseEvents(body: unknown): { messages: InboundMessage[]; status
   if (!parsed.success) return { messages, statuses };
   for (const entry of parsed.data.entry) {
     for (const change of entry.changes) {
+      const names = contactNames(change.value.contacts);
       for (const item of change.value.messages ?? []) {
         const raw = messageSchema.safeParse(item);
         const message = raw.success ? toInbound(raw.data) : null;
-        if (message) messages.push(message);
+        if (!message) continue;
+        const name = names.get(message.from);
+        messages.push(name ? { ...message, name } : message);
       }
       for (const item of change.value.statuses ?? []) {
         const raw = statusSchema.safeParse(item);

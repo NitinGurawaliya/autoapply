@@ -2,6 +2,7 @@ import { respond, type AgentDeps } from "./agent";
 import { WhatsAppSendError, type SendTarget, type WhatsAppClient } from "./client";
 import { converse, type ConversationDeps, type FunnelNote, type Reply } from "./conversation";
 import { copy } from "./copy";
+import { documentProblem, isMediaId } from "./resume";
 import { readState } from "./state";
 import type { LinkRow, Store } from "./store";
 import type { InboundMessage } from "./webhook";
@@ -22,7 +23,31 @@ export type ChatDeps = {
   agent?: AgentDeps;
   /** Y11: `app` or `login` gets a one-time sign-in link (null while sign-in by number is off: the message goes on as before). */
   signInUrl?: (userId: string, phone: string) => Promise<string | null>;
+  /** Y13: queues `whatsapp-resume` for this document (S3). Left out, a document goes to the conversation as before. */
+  readResume?: (userId: string, mediaId: string, phone: string) => Promise<void>;
 };
+
+/**
+ * Y13 (TDD 4.5 S3): a linked user's PDF asks Replace or No (the media id rides in the button id, so nothing is kept for
+ * the tap); Replace queues the job, whose reply comes later as an internal event. Null when the message is not about a
+ * resume. Never while a question is open: there the conversation answers.
+ */
+export function resumeTurn(message: InboundMessage): { reply: Reply; mediaId?: string } | null {
+  if (message.kind === "document") {
+    const problem = documentProblem(message);
+    if (problem === "not_pdf") return { reply: { text: copy.resumeNotPdf } };
+    if (problem === "too_big") return { reply: { text: copy.resumeTooBig } };
+    if (!message.mediaId || !isMediaId(message.mediaId)) return { reply: { text: copy.resumeNotReceived } };
+    return { reply: { text: copy.replaceResume, buttons: [{ id: `${copy.replaceButton.id}:${message.mediaId}`, title: copy.replaceButton.title }, copy.keepButton] } };
+  }
+  if (message.kind !== "button") return null;
+  if (message.payload === copy.keepButton.id) return { reply: { text: copy.resumeKept } };
+  const prefix = `${copy.replaceButton.id}:`;
+  if (!message.payload?.startsWith(prefix)) return null;
+  const mediaId = message.payload.slice(prefix.length);
+  if (!isMediaId(mediaId)) return { reply: { text: copy.resumeNotReceived } };
+  return { reply: { text: copy.resumeReceived }, mediaId };
+}
 
 /** Y11: the words that ask for the web app. */
 export function asksForApp(message: InboundMessage) {
@@ -52,6 +77,17 @@ export async function handleLinkedMessage(link: LinkRow, message: InboundMessage
       }
       return;
     }
+  }
+  // Y13: a resume sent as a document, and the Replace or No that follows it.
+  const resume = deps.readResume && state?.mode !== "ask" ? resumeTurn(message) : null;
+  if (resume && deps.readResume) {
+    try {
+      if (resume.mediaId) await deps.readResume(link.userId, resume.mediaId, message.from);
+      await sendReply(client, { to: message.from, userId: link.userId }, resume.reply);
+    } catch (error) {
+      deps.warn?.(error instanceof WhatsAppSendError ? `reply_not_sent:${error.kind}` : "resume_not_queued");
+    }
+    return;
   }
   const input = { userId: link.userId, morningAt: link.morningAt, state, message, optedOutAt: link.optedOutAt, pausedUntil: link.pausedUntil, timezone: link.timezone };
   const turn = deps.agent ? await respond({ ...input, dropsPerDay: link.dropsPerDay }, deps.conversation, deps.agent) : await converse(input, deps.conversation);

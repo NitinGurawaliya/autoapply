@@ -66,7 +66,7 @@ Design: [4.11 Observability](TDD.md#411-observability) · [8 Rollout](TDD.md#8-r
 **Done when:** the owner, from their own phone and real profile, with the app closed: receives the morning digest, taps Show me, applies to one real Greenhouse job, answers one question in the chat, and receives "Sent"; the application page shows the whole trail; `/api/health` shows the inbound and outbound times; the day's cost in the report matches the rate card; three testers linked without help.
 
 <a id="y8"></a>
-### [ ] Y8 — A resume sent as a document (only on numbers)
+### [-] Y8 — A resume sent as a document (only on numbers): replaced by Y13 ([docs/whatsapp-onboarding/TASKS.md#y13](../whatsapp-onboarding/TASKS.md#y13))
 Do: a PDF document message from a linked user → the resume upload path (`lib/storage.ts`, the same parse and profile rebuild as the app's upload), "Updated your resume" reply; refused above 10 MB or when not a PDF.
 Design: [1 Non-goals](TDD.md#1-goals-and-non-goals) · [11 item 7](TDD.md#11-decisions-closed-with-the-owner-26-nov).
 **Done when:** decided after Y7's first month: the share of linked users who never open the app, and how many asked for it.

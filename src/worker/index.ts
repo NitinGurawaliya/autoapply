@@ -1,6 +1,6 @@
 import { hostname } from "node:os";
 import { db } from "@/lib/db";
-import { APPLY_QUEUE, getBoss, INGEST_SOURCE_QUEUE, LEGACY_APPLY_QUEUES, READER_PLAN_QUEUE, READER_RUN_QUEUE, SITE_APPLY_QUEUE, SOURCE_CONNECT_QUEUE, SOURCE_INGEST_TICK, WHATSAPP_INBOUND_QUEUE, WHATSAPP_NUDGE_QUEUE, WHATSAPP_SEND_QUEUE } from "@/lib/queue";
+import { APPLY_QUEUE, getBoss, INGEST_SOURCE_QUEUE, LEGACY_APPLY_QUEUES, READER_PLAN_QUEUE, READER_RUN_QUEUE, SITE_APPLY_QUEUE, SOURCE_CONNECT_QUEUE, SOURCE_INGEST_TICK, WHATSAPP_INBOUND_QUEUE, WHATSAPP_NUDGE_QUEUE, WHATSAPP_RESUME_QUEUE, WHATSAPP_SEND_QUEUE } from "@/lib/queue";
 import { guardUndiciParserAssertions } from "@/lib/undici-guard";
 import { sealKeyReady } from "@/lib/sealed";
 import { sitesOn } from "@/lib/site-flags";
@@ -19,6 +19,7 @@ import { handleSourceConnect } from "./handlers/sourceConnect";
 import { handleSourceIngest, handleSourceIngestTick } from "./handlers/sourceIngest";
 import { handleReaderPlan, handleReaderRun } from "./handlers/reader";
 import { handleWhatsAppInbound } from "./handlers/whatsapp-inbound";
+import { handleWhatsAppResume } from "./handlers/whatsapp-resume";
 import { handleWhatsAppNudge } from "./handlers/whatsapp-nudge";
 import { handleWhatsAppSend } from "./handlers/whatsapp-send";
 import { expirePersonHandoffs, housekeeping, reapStaleRuns } from "./reaper";
@@ -134,6 +135,8 @@ async function main() {
   if (whatsappEnabled()) await boss.work(WHATSAPP_NUDGE_QUEUE, handleWhatsAppNudge);
   // Y4: questions and results for linked users (the runner's pauses and ends queue them); no screen needed either.
   if (whatsappEnabled()) await boss.work(WHATSAPP_SEND_QUEUE, { localConcurrency: 2, includeMetadata: true }, handleWhatsAppSend);
+  // Y13: a resume sent as a WhatsApp document (download, read, then an event into the user's inbound group).
+  if (whatsappEnabled()) await boss.work(WHATSAPP_RESUME_QUEUE, { localConcurrency: 2 }, handleWhatsAppResume);
 
   // Graceful stop (Ctrl+C, `docker stop -t 960`): take no new jobs and let the runs in progress finish, up to a handoff's
   // 15-minute wait, so a restart never cuts off a run after its Submit (21 Oct: a restart seconds after Rubrik's Submit

@@ -57,6 +57,8 @@ export const WHATSAPP_INBOUND_QUEUE = "whatsapp-inbound";
 export const WHATSAPP_NUDGE_QUEUE = "whatsapp-nudge";
 /** Phase Y, Y4: a question or a result for a linked user (modules/whatsapp outbox.ts, worker/handlers/whatsapp-send.ts). */
 export const WHATSAPP_SEND_QUEUE = "whatsapp-send";
+/** Y13: a resume sent as a WhatsApp document, downloaded and read (modules/whatsapp/resume.ts, worker/handlers/whatsapp-resume.ts). */
+export const WHATSAPP_RESUME_QUEUE = "whatsapp-resume";
 
 async function ensureQueue(boss: PgBoss, name: string, options?: Parameters<PgBoss["createQueue"]>[1]) {
   const existing = await boss.getQueue(name);
@@ -83,7 +85,7 @@ export function getBoss(role: "web" | "worker" = "web") {
     boss.on("error", (error: Error) => console.error(`queue: ${error.message.slice(0, 160)}`));
     const starting = boss.start().then(async (started) => {
       await Promise.all([
-        ...[...APPLY_QUEUES, INGEST_QUEUE, PRESCAN_QUEUE, DISCOVER_QUEUE, BOARD_DAY_QUEUE, INGEST_TICK_QUEUE, SOURCE_CONNECT_QUEUE, INGEST_SOURCE_QUEUE, SOURCE_INGEST_TICK, READER_PLAN_QUEUE, READER_RUN_QUEUE, WHATSAPP_INBOUND_QUEUE, WHATSAPP_NUDGE_QUEUE, WHATSAPP_SEND_QUEUE].map((name) => ensureQueue(started, name)),
+        ...[...APPLY_QUEUES, INGEST_QUEUE, PRESCAN_QUEUE, DISCOVER_QUEUE, BOARD_DAY_QUEUE, INGEST_TICK_QUEUE, SOURCE_CONNECT_QUEUE, INGEST_SOURCE_QUEUE, SOURCE_INGEST_TICK, READER_PLAN_QUEUE, READER_RUN_QUEUE, WHATSAPP_INBOUND_QUEUE, WHATSAPP_NUDGE_QUEUE, WHATSAPP_SEND_QUEUE, WHATSAPP_RESUME_QUEUE].map((name) => ensureQueue(started, name)),
         // One job per company at most, queued or running: a company still waiting is not sent again by the next tick.
         ensureQueue(started, INGEST_COMPANY_QUEUE, { policy: "exclusive" }),
       ]);
@@ -173,11 +175,22 @@ export async function enqueueIngestCompanies(companies: Array<{ id: string; sour
  * One inbound WhatsApp message (Y2). `group` is a key of the sender, not the number (modules/whatsapp phoneKey): the worker
  * takes one job per group at a time (groupConcurrency 1), so a user's messages are handled in order and none is dropped.
  * The job carries the sender and the text for the minutes it lives: it is deleted an hour after it completes (the only
- * place besides WhatsAppLink a number is held, ARCHITECTURE 6.25).
+ * place besides WhatsAppLink a number is held, ARCHITECTURE 6.25). Y13: the worker also puts internal events here (`resume_read`,
+ * `resume_failed`, ids only), so their replies are serialised with the user's own messages.
  */
-export async function enqueueWhatsAppInbound(data: Record<string, unknown>, group: string) {
+export async function enqueueWhatsAppInbound(data: object, group: string) {
   const boss = await getBoss();
   return boss.send(WHATSAPP_INBOUND_QUEUE, data, { group: { id: group }, expireInSeconds: 120, retryLimit: 2, retryDelay: 5, retentionSeconds: 3600, deleteAfterSeconds: 3600 });
+}
+
+/**
+ * Y13 (docs/whatsapp-onboarding/TDD.md 4.2): one resume sent as a document. Ids only: the media id, the user and the
+ * user's inbound group (a key, never the number). One per user at a time; 120 s, because Meta's media URL lasts about 5
+ * minutes and the job fetches a fresh one from the media id on its one retry.
+ */
+export async function enqueueWhatsAppResume(data: { userId: string; mediaId: string; group: string; emailLater: boolean }) {
+  const boss = await getBoss();
+  return boss.send(WHATSAPP_RESUME_QUEUE, data, { singletonKey: data.userId, retryLimit: 1, retryDelay: 5, expireInSeconds: 120, deleteAfterSeconds: 3600 });
 }
 
 /**

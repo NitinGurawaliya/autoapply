@@ -17,7 +17,8 @@ process.env.WHATSAPP_ACCESS_TOKEN = "test-token-not-real";
 process.env.WHATSAPP_PHONE_NUMBER_ID = "100200300";
 process.env.APP_URL = "https://app.example.test";
 
-import { createClient, classifyError, WhatsAppSendError, type SendTarget } from "../src/modules/whatsapp/client";
+import { createClient, classifyError, MediaError, WhatsAppSendError, type SendTarget } from "../src/modules/whatsapp/client";
+import { documentProblem, readWhatsAppResume, resumeEventReply } from "../src/modules/whatsapp/resume";
 import { consentStep, readConsentWord } from "../src/modules/whatsapp/consent";
 import { whatsappRules } from "../src/modules/governance/rules";
 import { copy, DROP_TEMPLATE, MORNING_TEMPLATE, NEEDS_YOU_TEMPLATE } from "../src/modules/whatsapp/copy";
@@ -934,6 +935,184 @@ async function y6Checks() {
     });
     check("chat: the typing dots go out before the model is called, the reply after", order.join() === "typing,model,send", order.join());
     check("chat: the agent's note is recorded (whatsapp_agent:none) and the state keeps the history", notes.includes("whatsapp_agent:none") && readState(memory.links.get("u6")?.state)?.history?.length === 2);
+  }
+}
+
+// ---- Y13: a resume from a WhatsApp document (docs/whatsapp-onboarding/TASKS.md#y13)
+
+const PDF = (size = 2000) => {
+  const bytes = new Uint8Array(size);
+  bytes.set(new TextEncoder().encode("%PDF-1.7\n"));
+  return bytes;
+};
+
+/** A fetch that answers Graph's media lookup and then the bytes, recording every URL and whether it carried our token. */
+function mediaFetch(script: { meta: Array<Record<string, unknown> | number>; bytes: Array<Uint8Array | number> }) {
+  const calls: Array<{ url: string; token: boolean }> = [];
+  let metaN = 0;
+  let bytesN = 0;
+  const impl = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    const headers = new Headers(init?.headers);
+    calls.push({ url, token: headers.get("authorization") === "Bearer test-token-not-real" });
+    if (url.startsWith("https://graph.facebook.com/")) {
+      const next = script.meta[Math.min(metaN++, script.meta.length - 1)];
+      return typeof next === "number" ? new Response("{}", { status: next }) : new Response(JSON.stringify(next), { status: 200 });
+    }
+    const next = script.bytes[Math.min(bytesN++, script.bytes.length - 1)];
+    return typeof next === "number" ? new Response("gone", { status: next }) : new Response(next as unknown as BodyInit, { status: 200 });
+  }) as typeof fetch;
+  return { impl, calls };
+}
+
+async function y13Checks() {
+  // 1. The webhook keeps what a document needs, and the sender's WhatsApp name, for the queue only.
+  {
+    const body = {
+      entry: [{ changes: [{ field: "messages", value: {
+        contacts: [{ wa_id: "919876543210", profile: { name: "Asha Rao" } }],
+        messages: [
+          { id: "wamid.D1", from: "919876543210", timestamp: "1700000000", type: "document", document: { id: "1234567890123456", mime_type: "application/pdf", sha256: "x", filename: "Asha Resume.pdf", caption: "my cv", file_size: 245000 } },
+          { id: "wamid.D2", from: "919876543210", timestamp: "1700000001", type: "text", text: { body: "hi" } },
+        ],
+      } }] }],
+    };
+    const [doc, text] = parseEvents(body).messages;
+    check("y13 webhook: a document parses to its media id, mime, size and the sender's name", doc?.kind === "document" && doc.mediaId === "1234567890123456" && doc.mime === "application/pdf" && doc.size === 245000 && doc.name === "Asha Rao", JSON.stringify(doc));
+    check("y13 webhook: the filename and caption are not kept", !JSON.stringify(doc).includes("Asha Resume") && !JSON.stringify(doc).includes("my cv"));
+    check("y13 webhook: a text from the same sender carries the name too", text?.kind === "text" && text.name === "Asha Rao");
+    const bare = parseEvents({ entry: [{ changes: [{ value: { messages: [{ id: "wamid.D3", from: "919876543210", type: "document", document: { id: "99" } }] } }] }] }).messages[0];
+    check("y13 webhook: a document with no mime, size or contact still parses", bare?.kind === "document" && bare.mediaId === "99" && bare.mime === undefined && bare.size === undefined && bare.name === undefined);
+  }
+
+  // 2. downloadMedia: two Graph calls with our token, only to Meta's hosts, 5 MB, a PDF, one retry on an expired URL.
+  {
+    const memory = memoryStore();
+    const good = "https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1&ext=1";
+    {
+      const f = mediaFetch({ meta: [{ url: good, mime_type: "application/pdf", file_size: 2000 }], bytes: [PDF()] });
+      const bytes = await createClient({ store: memory.store, fetchImpl: f.impl }).downloadMedia("1234567890123456");
+      check("y13 download: the media lookup then the bytes, both with the token", bytes.length === 2000 && f.calls.length === 2 && f.calls[0].url === "https://graph.facebook.com/v25.0/1234567890123456" && f.calls.every((c) => c.token), JSON.stringify(f.calls));
+    }
+    const failsWith = async (kind: string, script: Parameters<typeof mediaFetch>[0], mediaId = "1234567890123456") => {
+      const f = mediaFetch(script);
+      try {
+        await createClient({ store: memory.store, fetchImpl: f.impl }).downloadMedia(mediaId);
+        return { ok: false, calls: f.calls };
+      } catch (error) {
+        return { ok: error instanceof MediaError && error.kind === kind, calls: f.calls };
+      }
+    };
+    for (const host of ["https://evil.example.com/x.pdf", "https://fbcdn.net.evil.example/x", "http://media.fbcdn.net/x"]) {
+      const r = await failsWith("download_failed", { meta: [{ url: host, file_size: 10 }], bytes: [PDF()] });
+      check(`y13 download: ${host} is refused and never gets the token`, r.ok && r.calls.every((c) => c.url.startsWith("https://graph.facebook.com/")), JSON.stringify(r.calls));
+    }
+    for (const host of ["https://mmg.whatsapp.net/d/f/x.enc", "https://scontent.xx.fbcdn.net/x"]) {
+      const f = mediaFetch({ meta: [{ url: host, file_size: 2000 }], bytes: [PDF()] });
+      const bytes = await createClient({ store: memory.store, fetchImpl: f.impl }).downloadMedia("5");
+      check(`y13 download: Meta's own host ${new URL(host).hostname} is accepted`, bytes.length === 2000);
+    }
+    const sized = await failsWith("too_big", { meta: [{ url: good, file_size: 6_000_000 }], bytes: [PDF()] });
+    check("y13 download: a file Meta says is over 5 MB is refused before the bytes are fetched", sized.ok && sized.calls.length === 1);
+    const big = await failsWith("too_big", { meta: [{ url: good }], bytes: [PDF(5_000_001)] });
+    check("y13 download: a body over 5 MB is refused", big.ok);
+    const word = await failsWith("not_pdf", { meta: [{ url: good, file_size: 100 }], bytes: [new TextEncoder().encode("PK\u0003\u0004 word file")] });
+    check("y13 download: a body not starting with %PDF is refused", word.ok);
+    {
+      const f = mediaFetch({ meta: [{ url: good, file_size: 2000 }, { url: `${good}&fresh=1`, file_size: 2000 }], bytes: [404, PDF()] });
+      const bytes = await createClient({ store: memory.store, fetchImpl: f.impl }).downloadMedia("7");
+      check("y13 download: an expired URL is fetched again once from the media id", bytes.length === 2000 && f.calls.filter((c) => c.url.startsWith("https://graph.facebook.com/")).length === 2 && f.calls.length === 4);
+    }
+    const twice = await failsWith("download_failed", { meta: [{ url: good, file_size: 2000 }], bytes: [404, 404] });
+    check("y13 download: failing twice is download_failed, with no third try", twice.ok && twice.calls.length === 4);
+    const lookup = await failsWith("download_failed", { meta: [500], bytes: [PDF()] });
+    check("y13 download: a failed media lookup is download_failed", lookup.ok);
+    const odd = await failsWith("download_failed", { meta: [{ url: good }], bytes: [PDF()] }, "../me");
+    check("y13 download: a media id that is not digits is refused without a call", odd.ok && odd.calls.length === 0);
+  }
+
+  // 3. The webhook's mime and size, checked before anything is queued.
+  check("y13 document: a Word file is not_pdf", documentProblem({ mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", size: 1000 }) === "not_pdf");
+  check("y13 document: a PDF over 5 MB is too_big", documentProblem({ mime: "application/pdf", size: 5_000_001 }) === "too_big");
+  check("y13 document: a PDF of 1 MB, or with no size given, passes", documentProblem({ mime: "application/pdf", size: 1_000_000 }) === null && documentProblem({ mime: "application/pdf" }) === null);
+  check("y13 document: no mime at all is not_pdf", documentProblem({}) === "not_pdf");
+
+  // 4. The whatsapp-resume job: download, read, prescan, then one internal event into the user's inbound group.
+  {
+    const run = async (download: () => Promise<Uint8Array>, ingest: (bytes: Uint8Array) => { ok: true } | { ok: false; failure: string }) => {
+      const events: Array<{ event: Record<string, unknown>; group: string }> = [];
+      const ingested: Array<{ userId: string; size: number; options: Record<string, unknown> }> = [];
+      const prescans: string[] = [];
+      const outcome = await readWhatsAppResume({ userId: "asha", mediaId: "123", group: "grp-asha", emailLater: true }, {
+        download: async () => download(),
+        ingest: async (userId, bytes, options) => (ingested.push({ userId, size: bytes.length, options: { ...options } }), ingest(bytes)),
+        nameOf: async () => "Asha Rao",
+        isTest: async () => false,
+        prescan: async (userId) => void prescans.push(userId),
+        notify: async (event, group) => void events.push({ event: { ...event }, group }),
+      });
+      return { outcome, events, ingested, prescans };
+    };
+    const ok = await run(async () => PDF(), () => ({ ok: true }));
+    check("y13 job: a read resume is ingested with emailLater and the WhatsApp name, prescanned, then resume_read", ok.outcome === "resume_read" && ok.ingested[0]?.size === 2000 && ok.ingested[0].options.emailLater === true && ok.ingested[0].options.nameFallback === "Asha Rao" && ok.ingested[0].options.isTest === false && ok.prescans.join() === "asha" && ok.events.length === 1 && ok.events[0].event.internal === "resume_read" && ok.events[0].event.userId === "asha" && ok.events[0].group === "grp-asha", JSON.stringify(ok));
+    for (const kind of ["too_big", "not_pdf", "download_failed"] as const) {
+      const r = await run(async () => { throw new MediaError(kind); }, () => ({ ok: true }));
+      check(`y13 job: a download that is ${kind} sends resume_failed ${kind}, nothing ingested`, r.outcome === `resume_failed:${kind}` && r.ingested.length === 0 && r.prescans.length === 0 && r.events[0]?.event.internal === "resume_failed" && r.events[0].event.failure === kind);
+    }
+    const thrown = await run(async () => { throw new Error("socket hang up"); }, () => ({ ok: true }));
+    check("y13 job: any other download error is download_failed", thrown.events[0]?.event.failure === "download_failed");
+    for (const failure of ["no_text", "parse_failed", "nothing_found", "no_name", "read_failed"]) {
+      const r = await run(async () => PDF(), () => ({ ok: false, failure }));
+      check(`y13 job: a resume the reader fails on (${failure}) is resume_failed read_failed, no prescan`, r.events[0]?.event.failure === "read_failed" && r.prescans.length === 0);
+    }
+    const crash = await run(async () => PDF(), () => { throw new Error("model down"); });
+    check("y13 job: the reader throwing is read_failed too", crash.events[0]?.event.failure === "read_failed");
+  }
+
+  // 5. What each event says in the chat (TDD 5: W6a to W6d).
+  check("y13 copy: resume_read says the resume is updated", resumeEventReply({ internal: "resume_read", userId: "u" }) === copy.resumeUpdated);
+  check("y13 copy: each failure has its own line", resumeEventReply({ internal: "resume_failed", userId: "u", failure: "not_pdf" }) === copy.resumeNotPdf && resumeEventReply({ internal: "resume_failed", userId: "u", failure: "too_big" }) === copy.resumeTooBig && resumeEventReply({ internal: "resume_failed", userId: "u", failure: "read_failed" }) === copy.resumeUnreadable && resumeEventReply({ internal: "resume_failed", userId: "u", failure: "download_failed" }) === copy.resumeNotReceived);
+  check("y13 copy: the lines are the TDD's", copy.resumeNotPdf.startsWith("Please send it as a PDF.") && copy.resumeTooBig === "That file is over 5 MB. Please send a smaller PDF." && copy.resumeNotReceived === "That file didn't come through. Please send it again." && copy.resumeReceived === "Got it. I'm reading it now.");
+
+  // 6. A linked user sends a document (S3): Replace or No, then the job.
+  {
+    const memory = memoryStore();
+    const link: LinkRow = { userId: "asha", phone: "+919876543210", linkedAt: new Date(), optedOutAt: null, pausedUntil: null, timezone: "Asia/Kolkata", morningAt: "09:00", dropsPerDay: 3, lastInboundAt: new Date(), lastOutboundAt: null, ignored: 0, state: null, plan: null };
+    memory.links.set("asha", link);
+    const sent: Array<{ kind: string; text: string; ids: string[] }> = [];
+    const queued: Array<{ userId: string; mediaId: string; phone: string }> = [];
+    const record = { applied: [] as string[], skipped: [] as string[], asked: [] as string[] };
+    const client = {
+      markRead: async () => undefined,
+      sendText: async (_t: SendTarget, text: string) => (sent.push({ kind: "text", text, ids: [] }), "w"),
+      sendButtons: async (_t: SendTarget, text: string, buttons: Array<{ id: string; title: string }>) => (sent.push({ kind: "buttons", text, ids: buttons.map((b) => b.id) }), "w"),
+      sendList: async (_t: SendTarget, text: string) => (sent.push({ kind: "list", text, ids: [] }), "w"),
+    };
+    const chat = { store: memory.store, client, conversation: stubConversation(() => new Date(), record), track: async () => undefined, readResume: async (userId: string, mediaId: string, phone: string) => void queued.push({ userId, mediaId, phone }) };
+    const msg = (extra: Partial<InboundMessage>): InboundMessage => ({ wamid: `wamid.S3.${sent.length}`, from: "+919876543210", kind: "document", timestamp: 1, ...extra });
+
+    await handleLinkedMessage(link, msg({ mediaId: "555", mime: "application/pdf", size: 1000 }), chat);
+    check("y13 chat: a PDF from a linked user asks Replace or No", sent[0]?.kind === "buttons" && sent[0].text === copy.replaceResume && sent[0].ids.join() === "resume_replace:555,resume_keep" && queued.length === 0, JSON.stringify(sent));
+    sent.length = 0;
+    await handleLinkedMessage(link, msg({ kind: "button", payload: "resume_replace:555", text: "Replace" }), chat);
+    check("y13 chat: Replace queues the job for that media id and says it is reading", queued.length === 1 && queued[0].mediaId === "555" && queued[0].userId === "asha" && queued[0].phone === "+919876543210" && sent[0]?.text === copy.resumeReceived);
+    sent.length = 0;
+    await handleLinkedMessage(link, msg({ kind: "button", payload: "resume_keep", text: "No" }), chat);
+    check("y13 chat: No keeps the resume", sent[0]?.text === copy.resumeKept && queued.length === 1);
+    sent.length = 0;
+    await handleLinkedMessage(link, msg({ mediaId: "556", mime: "application/msword", size: 1000 }), chat);
+    check("y13 chat: a Word file gets W6a and asks nothing", sent.length === 1 && sent[0].text === copy.resumeNotPdf);
+    sent.length = 0;
+    await handleLinkedMessage(link, msg({ mediaId: "557", mime: "application/pdf", size: 9_000_000 }), chat);
+    check("y13 chat: a PDF over 5 MB gets W6b", sent.length === 1 && sent[0].text === copy.resumeTooBig);
+    sent.length = 0;
+    await handleLinkedMessage(link, msg({ kind: "button", payload: "resume_replace:../x", text: "Replace" }), chat);
+    check("y13 chat: a Replace with a media id that is not digits queues nothing", queued.length === 1);
+    sent.length = 0;
+    const { readResume: _off, ...without } = chat;
+    void _off;
+    await handleLinkedMessage(link, msg({ mediaId: "558", mime: "application/pdf", size: 1000 }), without);
+    check("y13 chat: without the resume queue (switched off) a document goes on to the conversation as before", !sent.some((s) => s.ids.includes("resume_keep")));
   }
 }
 
@@ -1933,6 +2112,7 @@ async function main() {
 
   await y5Checks();
   await y6Checks();
+  await y13Checks();
   await y5DatabaseChecks();
 
   console.log(failed === 0 ? `whatsapp-test PASS (${total} checks)` : `whatsapp-test FAIL (${failed} of ${total} checks)`);
