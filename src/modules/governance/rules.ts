@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { realEmail } from "@/lib/placeholder-email";
 import { z } from "zod";
 import { writeEvent } from "./audit";
 
@@ -83,6 +84,8 @@ export type GovernanceContext = {
   inFlight?: number;
   isTest?: boolean;
   adapterSource?: string;
+  /** Y10: the profile's email as the form will get it; empty or a placeholder blocks the start and the submit. Left out, not checked. */
+  profileEmail?: string | null;
 };
 
 let cached: Rules | null = null;
@@ -159,7 +162,13 @@ export async function check(stage: GovernanceStage, ctx: GovernanceContext) {
     }
   }
 
-  if (stage === "submit") {
+  // Y10 (docs/whatsapp-onboarding/TDD.md 4.3): a phone-made user's account email is a placeholder; a form never gets it,
+  // nor an empty one. Onboarding makes this impossible; the rule makes sure.
+  if ((stage === "start" || stage === "submit") && ctx.profileEmail !== undefined && !realEmail(ctx.profileEmail)) {
+    ok = false;
+    rule = "profile_email_missing";
+    message = "The profile has no email for the form yet";
+  } else if (stage === "submit") {
     if (rules.test_profile_mock_only && ctx.isTest && ctx.adapterSource !== "mock") {
       ok = false;
       rule = "test_profile_mock_only";

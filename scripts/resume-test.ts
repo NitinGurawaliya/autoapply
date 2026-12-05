@@ -5,6 +5,7 @@
 // project" draft is dropped, the changes are reported. Synthetic data, a throwaway user removed at the end.
 // npx tsx scripts/resume-test.ts
 import { db } from "../src/lib/db";
+import { placeholderEmail } from "../src/lib/placeholder-email";
 import { storage } from "../src/lib/storage";
 import { deleteAccount } from "../src/modules/account";
 import { mergeResumeProfile, parseResumePdf, saveParsedResume } from "../src/modules/profile/parseResume";
@@ -77,6 +78,24 @@ async function main() {
     check("the upload reports what changed", result.ok && result.changes.replaced && result.changes.skillsAdded.includes("Go"));
   } finally {
     await deleteAccount(user.id);
+  }
+
+  // 4. Y10: a phone-made user (no Google name or email, a placeholder User.email).
+  const phoneUser = await db.user.create({ data: { email: placeholderEmail(), name: null, createdVia: "whatsapp" } });
+  try {
+    const refused = await saveParsedResume(phoneUser.id, bytes, { profile: parsed({ email: "" }), resumeText: "phone resume", usedFallback: false });
+    check("without emailLater, a resume with no email is still refused (no_name)", !refused.ok && refused.failure === "no_name");
+    check("the placeholder is never taken as the profile's email", (await db.profile.count({ where: { userId: phoneUser.id } })) === 0);
+    const later = await saveParsedResume(phoneUser.id, bytes, { profile: parsed({ email: "", fullName: "" }), resumeText: "phone resume", usedFallback: false }, { emailLater: true, nameFallback: "Asha From WhatsApp", isTest: true });
+    const profile = await db.profile.findUnique({ where: { userId: phoneUser.id } });
+    check("with emailLater, it saves with an empty email for the chat to ask", later.ok && profile?.email === "", JSON.stringify({ ok: later.ok, email: profile?.email }));
+    check("nameFallback fills an empty name", profile?.fullName === "Asha From WhatsApp", profile?.fullName);
+    check("isTest marks a new profile as a test profile", profile?.isTest === true);
+    const again = await saveParsedResume(phoneUser.id, bytes, { profile: parsed({ email: "asha@example.test" }), resumeText: "phone resume 2", usedFallback: false }, { emailLater: true, isTest: false });
+    const after = await db.profile.findUnique({ where: { userId: phoneUser.id } });
+    check("a later resume fills the blank email and never clears isTest", again.ok && after?.email === "asha@example.test" && after?.isTest === true, JSON.stringify({ email: after?.email, isTest: after?.isTest }));
+  } finally {
+    await deleteAccount(phoneUser.id);
   }
 
   console.log(failed ? `FAIL resume (${failed})` : "PASS resume");

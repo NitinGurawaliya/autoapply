@@ -5,6 +5,7 @@ import type { DefaultSession } from "next-auth";
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import { db } from "@/lib/db";
+import { realEmail } from "@/lib/placeholder-email";
 
 declare module "next-auth" {
   interface Session {
@@ -65,10 +66,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   },
 });
 
-// Once per request: the layout and the page both ask. Pages need only the id, email and name, which the session
+// Once per request: the layout and the page both ask. A phone-made user's placeholder email (Y10) reads as "". Pages need only the id, email and name, which the session
 // read already returned, so this is no extra query.
 export const getCurrentUser = cache(async () => {
   const session = await auth();
   if (!session?.user?.id) return null;
-  return { id: session.user.id, email: session.user.email ?? "", name: session.user.name ?? null, hasProfile: Boolean(session.user.hasProfile) };
+  return { id: session.user.id, email: realEmail(session.user.email), name: session.user.name ?? null, hasProfile: Boolean(session.user.hasProfile) };
 });

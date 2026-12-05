@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import type { IdentityStore } from "./identity";
 import type { ConversationState, DayPlan } from "./state";
 
 /**
@@ -190,5 +191,32 @@ export const prismaStore: Store = {
   async recordFailedSend(row) {
     // Meta gave no message id, so the row gets one of ours (wamid is unique).
     await db.whatsAppMessage.create({ data: { wamid: `failed:${randomUUID()}`, userId: row.userId, direction: "out", kind: row.kind, applicationId: row.applicationId, status: "failed", error: row.error.slice(0, 60) } });
+  },
+};
+
+/** Y10 (identity.ts): phone-made users. The one other place in the module that touches Prisma, kept beside the Store. */
+export const prismaIdentityStore: IdentityStore = {
+  async createUserWithLink(row) {
+    try {
+      const user = await db.$transaction(async (tx) => {
+        const created = await tx.user.create({ data: { email: row.email, name: row.name, createdVia: row.createdVia }, select: { id: true } });
+        await tx.whatsAppLink.create({ data: { userId: created.id, phone: row.phone, source: row.source, consentAt: row.consentAt, linkedAt: row.consentAt, lastInboundAt: row.lastInboundAt } });
+        return created;
+      });
+      return { userId: user.id };
+    } catch (error) {
+      // The number got linked in the meantime (unique phone): the caller treats the message as that user's.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return null;
+      throw error;
+    }
+  },
+  async findIdentity(userId) {
+    const user = await db.user.findUnique({ where: { id: userId }, select: { createdVia: true, whatsapp: { select: { phone: true } } } });
+    return user ? { createdVia: user.createdVia, phone: user.whatsapp?.phone ?? null } : null;
+  },
+  async deleteUser(userId) {
+    // Imported here: the account module reaches back into this module for forgetWhatsApp.
+    const { deleteAccount } = await import("@/modules/account");
+    await deleteAccount(userId);
   },
 };

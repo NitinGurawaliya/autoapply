@@ -212,7 +212,7 @@ async function execute(applicationId: string, options: { person?: boolean }) {
     await block(applicationId, "unsafe_form_url", `Refused to open ${new URL(formUrl, "http://invalid").host} for a ${adapter.source} job`);
     return;
   }
-  const started = await check("start", { applicationId, profileExists: true, isTest: profile.isTest, adapterSource: adapter.source });
+  const started = await check("start", { applicationId, profileExists: true, isTest: profile.isTest, adapterSource: adapter.source, profileEmail: profile.email });
   if (!started.ok) {
     await setApp(applicationId, { status: "blocked", error: started.rule });
     return;
@@ -468,6 +468,7 @@ async function execute(applicationId: string, options: { person?: boolean }) {
         applicationId,
         isTest: profile.isTest,
         adapterSource: adapter.source,
+        profileEmail: profile.email,
       });
       if (!submitCheck.ok) {
         await setApp(applicationId, { status: "blocked", error: submitCheck.rule, fields: filled as Prisma.InputJsonValue });
@@ -725,7 +726,7 @@ async function executeOnSite(input: SiteRunInput) {
     await block(applicationId, "unsafe_form_url", `Refused to open ${new URL(job.applyUrl, "http://invalid").host} for a ${label} job`);
     return;
   }
-  const started = await check("start", { applicationId, profileExists: true, isTest: profile.isTest, adapterSource: source });
+  const started = await check("start", { applicationId, profileExists: true, isTest: profile.isTest, adapterSource: source, profileEmail: profile.email });
   if (!started.ok) {
     await setApp(applicationId, { status: "blocked", error: started.rule });
     return;
@@ -845,7 +846,7 @@ async function runOnSite({ application, job, profile, answers, site, mock }: Sit
     if (read.state !== "apply") throw new Error(`${label}'s job page showed no Apply button`);
 
     // The press may send it (a job with no questions applies at once): the submit rules first.
-    const submitCheck = await check("submit", { applicationId, isTest: profile.isTest, adapterSource: mock ? "mock" : site });
+    const submitCheck = await check("submit", { applicationId, isTest: profile.isTest, adapterSource: mock ? "mock" : site, profileEmail: profile.email });
     if (!submitCheck.ok) {
       await setApp(applicationId, { status: "blocked", error: submitCheck.rule });
       return;

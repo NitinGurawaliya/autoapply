@@ -22,6 +22,9 @@ model User {
   // boards that need one), AES-256-GCM with ACCOUNTS_KEY. Shown to the user in Account; never logged.
   applicationSecret   String?
   applicationSecretAt DateTime?
+  // Y10 (docs/whatsapp-onboarding/TDD.md 4.3): google | whatsapp (Get started in the chat) | phone_web (a code on
+  // /sign-in for a new number). A phone-made user's email is a placeholder in users.swipeapply.invalid (lib/placeholder-email.ts).
+  createdVia          String    @default("google")
 
   profile      Profile?
   answers      Answer[]
@@ -792,6 +795,10 @@ model WhatsAppLink {
   state          Json?
   // drops in a row with no reply; the back-off reads it (Y5)
   ignored        Int       @default(0)
+  // Y10: join (the Account card's code) | chat (Get started) | phone_code (a WhatsApp code on the web)
+  source         String    @default("join")
+  // Y10: the tap on Get started, or a web code verified under the consent line; null for a Join (the message is the consent)
+  consentAt      DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -825,4 +832,21 @@ model WhatsAppLinkCode {
   usedAt    DateTime?
 
   @@index([userId])
+}
+
+// Y11 (docs/whatsapp-onboarding/TDD.md 4.3, 4.9): a one-time code sent on WhatsApp (signin, link, change) or a one-time
+// chat sign-in token (chatlink). Never the number, never the code: phoneKey is the HMAC of the number (whatsapp/state.ts),
+// codeHash the HMAC of the code with PHONE_CODE_SECRET.
+model PhoneCode {
+  id        String    @id @default(cuid())
+  phoneKey  String
+  purpose   String
+  userId    String?
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int       @default(0)
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([phoneKey, createdAt])
 }

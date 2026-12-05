@@ -5,7 +5,8 @@ import { createClient } from "./client";
 import { chatUrl, createLinkCode as createLinkCodeWith, unlink as unlinkWith } from "./link";
 import { changeSettings, type SettingsPatch } from "./schedule";
 import { maskPhone, phoneKey, whatsappEnabled } from "./state";
-import { prismaStore } from "./store";
+import { createPhoneUser as createPhoneUserWith, deletePhoneUser as deletePhoneUserWith, phoneUserIsTest as phoneUserIsTestWith, type NewPhoneUser } from "./identity";
+import { prismaIdentityStore, prismaStore } from "./store";
 import { processWebhook } from "./webhook";
 
 /**
@@ -86,6 +87,11 @@ export const updateSettings = (userId: string, patch: SettingsPatch) => changeSe
  * WhatsAppLinkCode carry the user id without a foreign key, so they are deleted here, with the link, in one transaction.
  */
 export const forgetWhatsApp = (userId: string) => prismaStore.forgetUser(userId);
+
+/** Y10: a user made from a phone number (identity.ts), and whether a phone-made user is a test user (WHATSAPP_TEST_NUMBERS). */
+export const createPhoneUser = (input: NewPhoneUser) => createPhoneUserWith(input, prismaIdentityStore);
+export const phoneUserIsTest = (userId: string) => phoneUserIsTestWith(userId, prismaIdentityStore);
+export const deletePhoneUser = (userId: string) => deletePhoneUserWith(userId, prismaIdentityStore);
 
 export type LinkStatus = {
   linked: boolean;

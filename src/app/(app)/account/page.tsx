@@ -23,7 +23,7 @@ export default async function AccountPage() {
   const [rows, password, allowed] = await Promise.all([accountRows(user.id), hasApplicationPassword(user.id), employerAccountsPermission(user.id)]);
   return (
     <>
-      <TitleTopBar title="Account and data" sub={`Signed in as ${user.email}. Your data is yours: take a copy or remove it.`} />
+      <TitleTopBar title="Account and data" sub={`${user.email ? `Signed in as ${user.email}.` : "No email yet."} Your data is yours: take a copy or remove it.`} />
       <div className="px-5 pt-4">
         <ConnectedSites initial={sources} />
       </div>

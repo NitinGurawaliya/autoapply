@@ -5,6 +5,7 @@ import { upsert } from "@/modules/answers";
 import { callJson } from "@/lib/llm";
 import { db } from "@/lib/db";
 import { forgetFeed } from "@/lib/feed-cache";
+import { realEmail } from "@/lib/placeholder-email";
 import { storage } from "@/lib/storage";
 import { placeholder, profileSchema, type ParsedProfile } from "./profileSchema";
 import { sampleProfile } from "./sampleProfile";
@@ -185,24 +186,33 @@ export function mergeResumeProfile(existing: ExistingProfile | null, parsed: Par
   return { core, changes };
 }
 
-export async function ingestResume(userId: string, bytes: Uint8Array) {
+/**
+ * Y10 (docs/whatsapp-onboarding/TDD.md 4.3): how a phone-made user's resume is saved. `emailLater`: a resume without an
+ * email still saves, with an empty `Profile.email` the chat's email step fills (the runner refuses an empty one,
+ * `profile_email_missing`). `nameFallback`: the name when the resume has none (the WhatsApp profile name). `isTest`: a
+ * new profile is a test profile (a number in WHATSAPP_TEST_NUMBERS); an existing profile's flag is never changed here.
+ */
+export type SaveResumeOptions = { emailLater?: boolean; nameFallback?: string | null; isTest?: boolean };
+
+export async function ingestResume(userId: string, bytes: Uint8Array, options: SaveResumeOptions = {}) {
   const parsed = await parseResumePdf(bytes);
   // Nothing is saved for a resume that could not be read: the profile the user had stays as it was.
   if (!parsed.ok) return { ok: false as const, failure: parsed.failure };
-  return saveParsedResume(userId, bytes, parsed);
+  return saveParsedResume(userId, bytes, parsed, options);
 }
 
 /** Stores the file and what was read from it (the merge rules above); separate so it can be tested without the model. */
-export async function saveParsedResume(userId: string, bytes: Uint8Array, parsed: { profile: ParsedProfile; resumeText: string; usedFallback: boolean }) {
+export async function saveParsedResume(userId: string, bytes: Uint8Array, parsed: { profile: ParsedProfile; resumeText: string; usedFallback: boolean }, options: SaveResumeOptions = {}) {
   const key = `resumes/${userId}/resume.pdf`;
   // Never store an empty file: job forms cannot upload it (Greenhouse waits forever) and the run fails late.
   if (bytes.length === 0) return { ok: false as const, failure: "read_failed" as const };
   const [existing, account] = await Promise.all([db.profile.findUnique({ where: { userId } }), db.user.findUnique({ where: { id: userId }, select: { name: true, email: true } })]);
   const { core, changes } = mergeResumeProfile(existing, parsed.profile);
   // Not on the resume and no profile yet: the Google account's name and email, which the review screen shows to check.
-  core.fullName = core.fullName.trim() || account?.name?.trim() || "";
-  core.email = core.email.trim() || account?.email?.trim() || "";
-  if (!core.fullName || !core.email) return { ok: false as const, failure: "no_name" as const };
+  // A phone-made user's account email is a placeholder and is never taken (Y10); their name may come from WhatsApp.
+  core.fullName = core.fullName.trim() || account?.name?.trim() || options.nameFallback?.trim() || "";
+  core.email = realEmail(core.email) || realEmail(account?.email);
+  if (!core.fullName || (!core.email && !options.emailLater)) return { ok: false as const, failure: "no_name" as const };
   await storage.put(key, bytes, "application/pdf", userId);
   const data = {
     resumeKey: key,
@@ -218,7 +228,7 @@ export async function saveParsedResume(userId: string, bytes: Uint8Array, parsed
   };
   await db.profile.upsert({
     where: { userId },
-    create: { userId, ...data },
+    create: { userId, ...data, isTest: options.isTest ?? false },
     update: data,
   });
   forgetFeed(userId);
