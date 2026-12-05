@@ -1,8 +1,10 @@
 "use client";
 
 import { forgetVisitedPages } from "@/lib/forget-pages";
+import { cn } from "@/lib/utils";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { buttonVariants } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icons";
 import { ProgressBar } from "@/components/ui/segmented-progress";
@@ -28,7 +30,7 @@ const TYPICAL_MS = 20_000;
  * straight on to the profile screen, which shows what was found (no findings screen of its own). The wait shows the
  * page being read and a bar that fills with time, so it never looks stuck. The upload is POST /api/profile/resume.
  */
-export function ResumeUploadForm({ signOut, forJob = false }: { signOut: React.ReactNode; forJob?: boolean }) {
+export function ResumeUploadForm({ signOut, forJob = false, whatsappUrl = null }: { signOut: React.ReactNode; forJob?: boolean; whatsappUrl?: string | null }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState(false);
@@ -123,6 +125,11 @@ export function ResumeUploadForm({ signOut, forJob = false }: { signOut: React.R
           <span className="text-sm text-muted-foreground">PDF, up to 5 MB</span>
         </button>
         <InfoNote className="mt-4.5">Private to you. Used only for jobs you swipe right on.</InfoNote>
+        {whatsappUrl ? (
+          <a href={whatsappUrl} className={cn(buttonVariants({ variant: "underline", size: "text" }), "mt-4 self-center")}>
+            Or finish on WhatsApp
+          </a>
+        ) : null}
         {error ? <FieldError className="mt-4">{error}</FieldError> : null}
       </ScreenBody>
       <StickyFooter>

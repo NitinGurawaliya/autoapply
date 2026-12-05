@@ -1,6 +1,10 @@
 import { cookies } from "next/headers";
 import { signIn } from "@/lib/auth";
+import { googleMoveOpen } from "@/lib/google-move";
 import { Button } from "@/components/ui/button";
+import { PhoneCodeForm } from "@/components/account/phone-code-form";
+import { businessChatUrl, phoneSignInEnabled } from "@/modules/whatsapp";
+import { PhoneScreen } from "./phone-screen";
 import { SignInScreen } from "./sign-in-screen";
 import { SPLASH_COOKIE } from "./splash-cookie";
 
@@ -31,25 +35,67 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
     );
   }
   const linkMessage = typeof linkError === "string" ? (LINK_ERRORS[linkError] ?? LINK_ERRORS.unknown) : null;
+
+  // Y12 (design/sign-in-phone.html): the number and a code on WhatsApp; Google only as the move's one-time way back in.
+  if (phoneSignInEnabled()) {
+    const google = googleMoveOpen();
+    return (
+      <PhoneScreen showSplash={!seen && !linkMessage}>
+        {linkMessage ? (
+          <p className="m-0 mb-4 type-meta text-muted-foreground" role="alert">
+            {linkMessage}
+          </p>
+        ) : null}
+        <PhoneCodeForm
+          mode="signin"
+          heading="Sign in with your WhatsApp number"
+          lead="We send a 6-digit code to WhatsApp. No password."
+          whatsappAppUrl={businessChatUrl()}
+          below={
+            <>
+              <p className="m-0 mt-3.5 type-meta text-pretty text-muted-foreground">
+                We&apos;ll send a code on WhatsApp. By continuing you agree to the Terms and Privacy Policy and to messages from SwipeApply on WhatsApp.
+              </p>
+              {google ? (
+                <form
+                  className="mt-5 border-t border-line pt-3.5"
+                  action={async () => {
+                    "use server";
+                    await signIn("google", { redirectTo: "/add-number" });
+                  }}
+                >
+                  <p className="m-0 type-meta text-muted-foreground">Signed up with Google before?</p>
+                  <Button type="submit" variant="underline" size="text" className="-ml-1 px-1">
+                    Sign in once to add your number
+                  </Button>
+                </form>
+              ) : null}
+            </>
+          }
+        />
+      </PhoneScreen>
+    );
+  }
+
   return (
     <SignInScreen
       showSplash={!seen && !linkMessage}
       signIn={
         <>
-        {linkMessage ? <p className="m-0 mb-3 text-sm text-muted-foreground" role="alert">{linkMessage}</p> : null}
-        <form
-          action={async () => {
-            "use server";
-            await signIn("google", { redirectTo: "/" });
-          }}
-        >
-          <Button type="submit" variant="primary" size="xl" className="w-full gap-3">
-            <span aria-hidden="true" className="flex size-6 items-center justify-center rounded-full bg-primary-foreground text-xs font-bold text-primary">
-              G
-            </span>
-            Continue with Google
-          </Button>
-        </form>
+          {linkMessage ? <p className="m-0 mb-3 type-meta text-muted-foreground" role="alert">{linkMessage}</p> : null}
+          <form
+            action={async () => {
+              "use server";
+              await signIn("google", { redirectTo: "/" });
+            }}
+          >
+            <Button type="submit" variant="primary" size="xl" className="w-full gap-3">
+              <span aria-hidden="true" className="flex size-6 items-center justify-center rounded-full bg-primary-foreground text-xs font-bold text-primary">
+                G
+              </span>
+              Continue with Google
+            </Button>
+          </form>
         </>
       }
     />

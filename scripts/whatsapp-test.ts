@@ -1114,6 +1114,17 @@ async function y13Checks() {
     await handleLinkedMessage(link, msg({ mediaId: "558", mime: "application/pdf", size: 1000 }), without);
     check("y13 chat: without the resume queue (switched off) a document goes on to the conversation as before", !sent.some((s) => s.ids.includes("resume_keep")));
   }
+
+  // Y12: "Stop messages" on the Account card for a user who signs in with the number (no Unlink): optedOutAt, as STOP.
+  {
+    const memory = memoryStore();
+    const at = new Date("2026-12-05T10:00:00Z");
+    memory.links.set("bo", { userId: "bo", phone: "+919800000001", linkedAt: at, optedOutAt: null, pausedUntil: null, timezone: "Asia/Kolkata", morningAt: "08:30", dropsPerDay: 2, lastInboundAt: null, lastOutboundAt: null, ignored: 0, state: null, plan: null });
+    const stop = await changeSettings("bo", { stopped: true }, memory.store, undefined, at);
+    check("y12 settings: stopped true writes optedOutAt (the card's Stop messages)", stop === "ok" && memory.links.get("bo")?.optedOutAt?.getTime() === at.getTime());
+    const start = await changeSettings("bo", { stopped: false }, memory.store, undefined, at);
+    check("y12 settings: stopped false clears it (Start messages)", start === "ok" && memory.links.get("bo")?.optedOutAt === null);
+  }
 }
 
 async function y5DatabaseChecks() {

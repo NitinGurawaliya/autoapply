@@ -7,9 +7,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-  /* Tokens as src/app/globals.css (look B): light on .light, dark on .dark. Radii 6 / 10 / 16. */
-  .light { --background:#f6f6f7; --foreground:#16171a; --card:#ffffff; --primary:#c6f432; --primary-foreground:#16171a; --muted:#eeeef1; --muted-foreground:#6b6e75; --destructive:#b42318; --border:#e6e6ea; --line-strong:#d4d4da; --input:#cfcfd4; --ring:#16171a; --disabled:#e4e4e7; --disabled-text:#9a9ca3; }
-  .dark  { --background:#0e0f11; --foreground:#f2f2f3; --card:#1a1b1f; --primary:#c6f432; --primary-foreground:#16171a; --muted:#24252a; --muted-foreground:#a1a4ab; --destructive:#fca5a5; --border:#2a2b30; --line-strong:#3a3b41; --input:#3a3b41; --ring:#c6f432; --disabled:#2c2d33; --disabled-text:#6b6e75; }
+  /* Tokens as src/app/globals.css [data-look="b"] (the default look): light on .light, dark on .dark. Radii 6 / 10 / 16. */
+  .light { --background:#f6f4ef; --foreground:#1a1814; --card:#fffefc; --primary:#c2410c; --primary-foreground:#fffaf5; --muted:#eeebe4; --muted-foreground:#77726a; --destructive:#b42318; --border:rgb(26 24 20 / 10%); --line-strong:rgb(26 24 20 / 18%); --input:rgb(26 24 20 / 18%); --ring:#1a1814; --disabled:#eeebe4; --disabled-text:#a8a39a; --spin:rgb(255 250 245 / 35%); --spin-top:#fffaf5; }
+  .dark  { --background:#11100e; --foreground:#efebe5; --card:#1b1916; --primary:#e2733f; --primary-foreground:#1a1814; --muted:#161512; --muted-foreground:#9d978e; --destructive:#fca5a5; --border:rgb(239 235 229 / 9%); --line-strong:rgb(239 235 229 / 16%); --input:rgb(239 235 229 / 16%); --ring:#efebe5; --disabled:#161512; --disabled-text:#6a655e; --spin:rgb(26 24 20 / 30%); --spin-top:#1a1814; }
 
   body { margin:0; background:#d9d9de; font-family:'Schibsted Grotesk', system-ui, sans-serif; color:#16171a; }
   header.page { padding:32px 40px 8px; max-width:1200px; }
@@ -22,7 +22,7 @@
 
   .phone { width:390px; height:844px; box-sizing:border-box; background:var(--background); color:var(--foreground); border-radius:16px; overflow:hidden; display:flex; flex-direction:column; padding:24px 24px 28px; position:relative; }
   .mark { display:flex; align-items:center; gap:8px; font-size:17px; font-weight:600; letter-spacing:-0.01em; }
-  .mark i { width:22px; height:22px; border-radius:6px; background:var(--primary); display:block; box-shadow: inset 0 0 0 0.5px #16171a; }
+  .mark i { width:18px; height:24px; border-radius:6px; background:var(--primary); display:block; }
   .back { display:inline-flex; align-items:center; gap:6px; height:44px; margin:-10px 0 0 -6px; padding:0 6px; font-size:15px; color:var(--foreground); background:none; border:0; font-family:inherit; }
   .back svg { width:18px; height:18px; }
 
@@ -56,11 +56,11 @@
 
   .bottom { margin-top:auto; }
   .btn { width:100%; height:52px; border-radius:10px; border:0; font-family:inherit; font-size:17px; font-weight:600; display:flex; align-items:center; justify-content:center; gap:10px; }
-  .btn.primary { background:var(--primary); color:var(--primary-foreground); box-shadow: inset 0 0 0 0.5px #16171a; }
+  .btn.primary { background:var(--primary); color:var(--primary-foreground); }
   .btn.primary.loading { opacity:1; }
   .btn.disabled { background:var(--disabled); color:var(--disabled-text); box-shadow:none; }
   .btn.outline { background:transparent; color:var(--foreground); box-shadow: inset 0 0 0 1px var(--line-strong); font-weight:500; }
-  .spin { width:18px; height:18px; border-radius:50%; border:2px solid rgb(22 23 26 / 25%); border-top-color:#16171a; }
+  .spin { width:16px; height:16px; border-radius:50%; border:1.5px solid var(--spin); border-top-color:var(--spin-top); }
   .consent { font-size:13px; line-height:1.45; color:var(--muted-foreground); margin:14px 0 0; }
   .consent a { color:inherit; text-decoration:underline; text-underline-offset:2px; }
   .move { border-top:0.5px solid var(--border); margin-top:22px; padding-top:14px; font-size:13px; color:var(--muted-foreground); line-height:1.4; }

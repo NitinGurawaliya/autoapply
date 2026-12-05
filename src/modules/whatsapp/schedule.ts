@@ -154,7 +154,7 @@ export function dropCheck(input: {
   return { send: true };
 }
 
-export type SettingsPatch = { morningAt?: string; timezone?: string; dropsPerDay?: number; pausedUntil?: string | null };
+export type SettingsPatch = { morningAt?: string; timezone?: string; dropsPerDay?: number; pausedUntil?: string | null; stopped?: boolean };
 
 /** The longest pause, in the settings and in the chat's "pause N days" (consent.ts). */
 export const MAX_PAUSE_DAYS = 90;
@@ -166,7 +166,7 @@ export const MAX_PAUSE_DAYS = 90;
  * day are read at every drop, so a change counts from now (those already sent count against the new number).
  */
 export async function changeSettings(userId: string, patch: SettingsPatch, store: Store, pace?: WhatsAppPace, now = new Date()): Promise<"ok" | "no_link" | "invalid"> {
-  const given = (["morningAt", "timezone", "dropsPerDay", "pausedUntil"] as const).filter((key) => patch[key] !== undefined);
+  const given = (["morningAt", "timezone", "dropsPerDay", "pausedUntil", "stopped"] as const).filter((key) => patch[key] !== undefined);
   if (given.length === 0) return "invalid";
   if (patch.morningAt !== undefined && !isMorningTime(patch.morningAt)) return "invalid";
   if (patch.timezone !== undefined && !isTimeZone(patch.timezone)) return "invalid";
@@ -185,7 +185,9 @@ export async function changeSettings(userId: string, patch: SettingsPatch, store
     ...(patch.dropsPerDay !== undefined ? { dropsPerDay: patch.dropsPerDay } : {}),
     ...(pausedUntil !== undefined ? { pausedUntil } : {}),
   };
-  await store.updateSettings(userId, write);
+  if (Object.keys(write).length > 0) await store.updateSettings(userId, write);
+  // Y12: the card's Stop messages (no Unlink for a user who signs in with the number): optedOutAt, exactly as STOP.
+  if (patch.stopped !== undefined) await store.updateConsent(userId, { optedOutAt: patch.stopped ? now : null });
   const plan = readPlan(link.plan);
   if (!plan) return "ok";
   if ((patch.morningAt !== undefined || patch.timezone !== undefined) && !plan.sentMorning) {

@@ -11,13 +11,15 @@ type OtpInputProps = {
   length?: number;
   label: string;
   disabled?: boolean;
+  /** A code that was refused: the boxes take the error outline (Y12, design/sign-in-phone.html). */
+  invalid?: boolean;
 };
 
 /**
  * The design's code boxes: one real input stretched invisibly over the boxes, so typing, pasting and the phone's
  * one-time-code autofill all work. Letters and digits are kept (Greenhouse codes mix both); spaces are dropped.
  */
-export function OtpInput({ id, value, onChange, length = 6, label, disabled }: OtpInputProps) {
+export function OtpInput({ id, value, onChange, length = 6, label, disabled, invalid }: OtpInputProps) {
   const chars = value.slice(0, length).split("");
   return (
     <div className="relative grid gap-2" style={{ gridTemplateColumns: `repeat(${length}, minmax(0, 1fr))` }}>
@@ -29,7 +31,7 @@ export function OtpInput({ id, value, onChange, length = 6, label, disabled }: O
             aria-hidden="true"
             className={cn(
               "box-border flex h-14 items-center justify-center rounded-field border bg-background type-heading tabular-nums transition-colors duration-120 ease-calm",
-              active ? "border-foreground ring-1 ring-foreground" : chars[index] ? "border-line-strong" : "border-line",
+              invalid ? "border-destructive" : active ? "border-foreground ring-1 ring-foreground" : chars[index] ? "border-line-strong" : "border-line",
             )}
           >
             {chars[index]?.toUpperCase() ?? ""}
@@ -45,6 +47,7 @@ export function OtpInput({ id, value, onChange, length = 6, label, disabled }: O
         maxLength={length}
         value={value}
         disabled={disabled}
+        aria-invalid={invalid || undefined}
         onChange={(event) => onChange(event.target.value.replace(/\s+/g, "").slice(0, length))}
         className="absolute inset-0 box-border size-full cursor-text border-0 text-base opacity-[0.01]"
       />

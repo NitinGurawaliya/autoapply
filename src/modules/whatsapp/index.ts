@@ -17,7 +17,9 @@ import { processWebhook } from "./webhook";
  * `./worker` (which reaches the apply lifecycle, so the web never imports it), the conversation and the nudge. The web
  * never calls the Graph API (the worker's client does). Never import `@/modules/apply` from here.
  */
-export { whatsappEnabled, maskPhone } from "./state";
+export { whatsappEnabled, whatsappOnboardingEnabled, maskPhone } from "./state";
+/** The business number's wa.me link (null until WHATSAPP_NUMBER_E164 is set). */
+export { chatUrl as businessChatUrl } from "./link";
 export { verifyChallenge, verifySignature, parseEvents } from "./webhook";
 export type { InboundMessage } from "./webhook";
 export { classifyError, WhatsAppSendError } from "./client";
@@ -154,12 +156,17 @@ export type LinkStatus = {
   optedOut: boolean;
   /** The business number's chat, for "Open WhatsApp" once linked or stopped; null until WHATSAPP_NUMBER_E164 is set. */
   chatUrl: string | null;
+  /** Y12: the user signs in with this number, so the card offers Stop messages, never Unlink. */
+  numberIsAccount: boolean;
+  /** Y12: sign-in by number is on, so an unlinked card offers "Add your WhatsApp number" (/add-number). */
+  addWithCode: boolean;
 };
 
 /** GET /api/whatsapp/link and the Account page: what the card shows. The number leaves here masked. */
 export async function linkStatus(userId: string): Promise<LinkStatus> {
   const link = await prismaStore.findLinkByUser(userId);
-  if (!link) return { linked: false, phoneMasked: null, morningAt: null, dropsPerDay: null, timezone: null, pausedUntil: null, optedOut: false, chatUrl: chatUrl() };
+  const addWithCode = phoneSignInEnabled();
+  if (!link) return { linked: false, phoneMasked: null, morningAt: null, dropsPerDay: null, timezone: null, pausedUntil: null, optedOut: false, chatUrl: chatUrl(), numberIsAccount: false, addWithCode };
   const paused = link.pausedUntil && link.pausedUntil.getTime() > Date.now() ? link.pausedUntil.toISOString() : null;
   return {
     linked: true,
@@ -170,5 +177,7 @@ export async function linkStatus(userId: string): Promise<LinkStatus> {
     pausedUntil: paused,
     optedOut: link.optedOutAt !== null,
     chatUrl: chatUrl(),
+    numberIsAccount: await numberIsAccount(userId),
+    addWithCode,
   };
 }

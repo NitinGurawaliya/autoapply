@@ -20,6 +20,10 @@ type Status = {
   pausedUntil: string | null;
   optedOut: boolean;
   chatUrl: string | null;
+  /** Y12: signs in with this number: Stop messages instead of Unlink. */
+  numberIsAccount?: boolean;
+  /** Y12: sign-in by number is on: "Add your WhatsApp number" when not linked. */
+  addWithCode?: boolean;
 };
 
 type Code = { url: string; code: string; expiresAt: number };
@@ -139,6 +143,21 @@ export function WhatsAppCard() {
     }
   }
 
+  /** Y12: Stop messages (true) or start them again (false), as STOP and START in the chat. */
+  async function setStopped(stopped: boolean) {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/whatsapp/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stopped }) });
+      if (!response.ok) throw new Error("stop");
+      setStatus((await response.json()) as Status);
+    } catch {
+      setError(stopped ? "Couldn't stop messages. Try again." : "Couldn't start messages. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   /** Pause for `days` (null resumes). The card shows what the route returns. */
   async function setPause(days: number | null) {
     setBusy(true);
@@ -193,7 +212,14 @@ export function WhatsAppCard() {
     );
   }
 
-  const unlinkButton = (
+  // Y12: a user who signs in with the number can't unlink it (the route answers 409); they stop messages instead.
+  const unlinkButton = status.numberIsAccount ? (
+    status.optedOut ? null : (
+      <Button type="button" variant="quiet" size="text" disabled={busy} onClick={() => void setStopped(true)}>
+        Stop messages
+      </Button>
+    )
+  ) : (
     <Button type="button" variant="quiet" size="text" disabled={busy} onClick={() => void removeLink()}>
       Unlink
     </Button>
@@ -207,11 +233,17 @@ export function WhatsAppCard() {
   if (status.linked && status.optedOut) {
     return (
       <section className={shell}>
-        <Head meta="Stopped from WhatsApp" />
-        <p className="m-0 text-base leading-normal">You wrote stop. Nothing is sent until you write start.</p>
+        <Head meta="Messages stopped" />
+        <p className="m-0 text-base leading-normal">Messages are stopped. Nothing is sent until you start them again or write start.</p>
         {errorLine}
         <div className="flex items-center gap-2">
-          {open(status.chatUrl, "Open WhatsApp")}
+          {status.numberIsAccount ? (
+            <Button type="button" variant="primary" size="lg" className="flex-1" disabled={busy} onClick={() => void setStopped(false)}>
+              Start messages
+            </Button>
+          ) : (
+            open(status.chatUrl, "Open WhatsApp")
+          )}
           {unlinkButton}
         </div>
       </section>
@@ -289,11 +321,23 @@ export function WhatsAppCard() {
       <Head meta="Not linked" />
       <p className="m-0 text-base leading-normal">Get your day&apos;s jobs in WhatsApp, apply with a tap and answer questions there.</p>
       {errorLine}
-      <div className="flex gap-2">
-        <Button type="button" variant="primary" size="lg" className="flex-1" disabled={busy} onClick={() => void start()}>
-          Open WhatsApp
-        </Button>
-      </div>
+      {status.addWithCode ? (
+        // Y12 (TDD 5, the Account card during the move): the number with a code, or the Join message as before.
+        <div className="flex flex-col gap-1">
+          <a href="/add-number" className={cn(buttonVariants({ variant: "primary", size: "lg" }), "w-full")}>
+            Add your WhatsApp number
+          </a>
+          <Button type="button" variant="underline" size="text" className="self-center" disabled={busy} onClick={() => void start()}>
+            Or send a message from WhatsApp
+          </Button>
+        </div>
+      ) : (
+        <div className="flex gap-2">
+          <Button type="button" variant="primary" size="lg" className="flex-1" disabled={busy} onClick={() => void start()}>
+            Open WhatsApp
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

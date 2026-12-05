@@ -48,3 +48,7 @@ downloaded_files/
 
 # Service-account keys (Vertex): never committed; see docs/ARCHITECTURE.md §8.
 .secrets/
+
+# Playwright output
+/test-results/
+/playwright-report/

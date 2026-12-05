@@ -19,9 +19,11 @@ const bodySchema = z
     dropsPerDay: z.number().int().min(0).max(10).optional(),
     /** Until when nothing is sent on its own; null resumes. */
     pausedUntil: z.iso.datetime({ offset: true }).nullable().optional(),
+    /** Y12: Stop messages (true) or start them again (false), as STOP and START in the chat. */
+    stopped: z.boolean().optional(),
   })
   .strict()
-  .refine((body) => body.morningAt !== undefined || body.timezone !== undefined || body.dropsPerDay !== undefined || body.pausedUntil !== undefined);
+  .refine((body) => body.morningAt !== undefined || body.timezone !== undefined || body.dropsPerDay !== undefined || body.pausedUntil !== undefined || body.stopped !== undefined);
 
 export async function PATCH(req: Request) {
   const user = await getCurrentUser();

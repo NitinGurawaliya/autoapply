@@ -12,6 +12,11 @@ export function whatsappEnabled() {
   return process.env.WHATSAPP_ENABLED === "1";
 }
 
+/** Y14: the chat onboards an unknown number (the welcome) and a signed-in user's "Hi" (G6) only with WHATSAPP_ONBOARDING=1. */
+export function whatsappOnboardingEnabled() {
+  return whatsappEnabled() && process.env.WHATSAPP_ONBOARDING === "1";
+}
+
 /** "+91 98765 43210", "91-98765-43210" or Meta's "919876543210" to E.164 "+919876543210"; null when it is not a plausible number. */
 export function normalizePhone(input: string | null | undefined): string | null {
   const digits = (input ?? "").replace(/\D/g, "");
