@@ -42,6 +42,8 @@ export type NudgeDeps = {
   newestJobAt?: () => Promise<Date | null>;
   /** Y9: the user's ranked fits first seen after `since`, unswiped, best first (the same ranking as the app). */
   loadFresh?: (userId: string, since: Date) => Promise<View["jobs"]>;
+  /** Y14: the onboarding reminder (onboard.ts remindIfDue), once, inside the window, outside quiet hours. */
+  remindOnboarding?: (link: LinkRow, now: Date) => Promise<boolean>;
   now?: () => Date;
   warn?: (what: string) => void;
 };
@@ -158,6 +160,7 @@ export async function runNudge(deps: NudgeDeps): Promise<NudgeResult> {
 
   for (const link of await store.listActiveLinks()) {
     try {
+      if (deps.remindOnboarding) await deps.remindOnboarding(link, now).catch(() => deps.warn?.("onboard_reminder_failed"));
       const { plan, changed } = planFor(link, now);
       if (changed) {
         await store.savePlan(link.userId, plan);

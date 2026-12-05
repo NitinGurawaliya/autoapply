@@ -59,6 +59,10 @@ export function appBase() {
   return (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
 }
 
+/** Y14 (TDD 4.4): the onboarding's steps in the order they are asked; `consent` (the link itself) comes before them. */
+export const ONBOARD_STEPS = ["resume", "notice_period", "current_ctc", "expected_ctc", "email", "tracks", "preferred_location", "citizenship", "accept_acknowledgements"] as const;
+export type OnboardStep = (typeof ONBOARD_STEPS)[number];
+
 const isoString = z.string().refine((value) => !Number.isNaN(Date.parse(value)), "not a date");
 
 /**
@@ -69,8 +73,8 @@ const isoString = z.string().refine((value) => !Number.isNaN(Date.parse(value)),
  * here), `misses` the replies that did not fit the question on screen (the second points to the app).
  */
 export const conversationStateSchema = z.object({
-  mode: z.enum(["idle", "deck", "ask", "confirm_stop"]),
-  before: z.enum(["idle", "deck", "ask"]).optional(),
+  mode: z.enum(["idle", "deck", "ask", "confirm_stop", "onboard"]),
+  before: z.enum(["idle", "deck", "ask", "onboard"]).optional(),
   deck: z.object({ jobIds: z.array(z.string()), at: z.number().int().min(0), shownAt: isoString }).optional(),
   ask: z
     .object({
@@ -91,9 +95,28 @@ export const conversationStateSchema = z.object({
   history: z.array(z.object({ role: z.enum(["user", "agent"]), text: z.string().max(500), at: isoString })).optional(),
   /** Y6: the deck narrowed for this session only ("only remote ones"); dropped when the deck ends or times out. */
   filter: z.object({ remote: z.boolean().optional(), place: z.string().max(60).optional(), track: z.string().max(60).optional() }).optional(),
+  /**
+   * Y14 (docs/whatsapp-onboarding/TDD.md 4.4): the onboarding in progress, kept while the user is stopped (their next
+   * message continues it) and dropped when it ends. `asking` is the step on screen (null while a step waits on the resume),
+   * `sub` its follow-up (the days typed, a CTC typed, an email typed, the track list or one typed, another country),
+   * `resume` the resume sent in this chat, `picked` the tracks chosen so far. Keys and choices only: no answer text.
+   */
+  onboard: z
+    .object({
+      asking: z.enum(ONBOARD_STEPS).nullable(),
+      sub: z.enum(["days", "type", "pick", "other"]).optional(),
+      resume: z.enum(["reading", "read", "failed"]).optional(),
+      misses: z.number().int().min(0).optional(),
+      emailConfirmed: z.boolean().optional(),
+      picked: z.array(z.string().max(40)).max(14).optional(),
+      startedAt: isoString,
+      remindedAt: isoString.optional(),
+    })
+    .optional(),
   updatedAt: isoString,
 });
 export type ConversationState = z.infer<typeof conversationStateSchema>;
+export type OnboardState = NonNullable<ConversationState["onboard"]>;
 export type HistoryEntry = NonNullable<ConversationState["history"]>[number];
 export type DeckFilter = NonNullable<ConversationState["filter"]>;
 

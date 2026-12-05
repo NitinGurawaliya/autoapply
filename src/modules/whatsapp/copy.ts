@@ -166,3 +166,102 @@ export const DROP_TEMPLATE = "swipeapply_drop";
  * whose payload is `ask:<applicationId>`; the tap opens the window and the question follows.
  */
 export const NEEDS_YOU_TEMPLATE = "swipeapply_needs_you";
+
+/**
+ * Y14 (docs/whatsapp-onboarding/TDD.md 5): the onboarding conversation's words, W1 to W12 and Q1 to Q8. Button titles fit
+ * 20 characters and list rows 24 (scripts/whatsapp-onboard-test.ts checks every one). Button ids start `ob:`.
+ */
+export const onboardCopy = {
+  welcome: () =>
+    `Hi, I'm SwipeApply. I find jobs that fit you and apply to them for you, on each company's own form. You tap Apply; I do the rest.\n\nSetting up takes about 3 minutes: your resume and a few taps.\n\nBy tapping *Get started* you agree to our Terms and Privacy Policy (${appBase()}/privacy) and to messages from me here about jobs and your applications. Write *stop* any time.`,
+  getStarted: { id: "ob:start", title: "Get started" },
+  howItWorksButton: { id: "ob:how", title: "How it works" },
+  howItWorks:
+    "1. You send your resume. I read it and look for jobs that fit, on company career pages.\n2. Each job comes here as a card. *Apply* sends a real application. *Skip* tells me what you don't want.\n3. If a form asks something only you know, I ask you here.\n\nYou can also use SwipeApply on the web, with this number.",
+  resume: "Send me your resume as a PDF: tap the clip, then *Document*.\n\nNo PDF at hand? On a computer, open your LinkedIn profile, click *More*, then *Save to PDF*, and send that file.",
+  received: "Got it. I'm reading it now.",
+  stillReading: "Still reading your resume. One moment.",
+  notPdf: "Please send it as a PDF. Job forms take a PDF; Word files and photos don't go through.",
+  tooBig: "That file is over 5 MB. Please send a smaller PDF.",
+  unreadable: "I couldn't read that PDF. If it's a scan or a photo, export your resume as a PDF from Word or Google Docs (or use LinkedIn's *Save to PDF*) and send it again.",
+  notReceived: "That file didn't come through. Please send it again.",
+  resumeMiss: "I need your resume as a PDF document: tap the clip, then *Document*.",
+
+  notice: "While I read it: how soon could you join a new job?",
+  noticeAfter: "How soon could you join a new job?",
+  noticeLabel: "Choose",
+  noticeRows: [
+    { id: "ob:notice:0", title: "Immediately" },
+    { id: "ob:notice:15", title: "15 days" },
+    { id: "ob:notice:30", title: "30 days" },
+    { id: "ob:notice:60", title: "60 days" },
+    { id: "ob:notice:90", title: "90 days" },
+    { id: "ob:notice:more", title: "More than 90 days" },
+  ],
+  noticeDays: "How many days?",
+  noticeMiss: "Pick one from the list, or type the days, like *30*.",
+
+  currentCtc: "What's your current yearly CTC? Type it like *12 LPA* or *850000*. It only goes on job forms that ask for it.",
+  fresher: { id: "ob:fresher", title: "I'm a fresher" },
+  currentMiss: "I need a number, like *12 LPA* or *850000*. If you're not earning now, tap *I'm a fresher*.",
+  saved: "Saved.",
+  expectedCtc: "And what CTC do you expect?",
+  expectedTyped: "And what CTC do you expect? Type it like *12 LPA*.",
+  expectedType: "Type it like *12 LPA*.",
+  raise: (percent: number, lpa: string) => ({ id: `ob:exp:${percent}`, title: `+${percent}% · ${lpa}` }),
+  typeIt: { id: "ob:exp:type", title: "Type it" },
+  expectedMiss: "I need a number, like *14 LPA*.",
+
+  emailConfirm: (masked: string) => `Employers will reach you at *${masked}*, the email on your resume. Is that right?`,
+  emailYes: { id: "ob:email:yes", title: "Yes" },
+  emailOther: { id: "ob:email:other", title: "Use another" },
+  emailType: "What email should employers use? Type it.",
+  emailMiss: "That doesn't look like an email. Type it like *name@gmail.com*.",
+
+  tracks: (names: string[]) => `From your resume, I'll look for ${listWords(names.map((name) => `*${name}*`))} roles. Is that right?`,
+  tracksOk: { id: "ob:tracks:ok", title: "Looks right" },
+  tracksChange: { id: "ob:tracks:change", title: "Change" },
+  tracksPick: "What kind of roles should I look for? Pick one; you can add more after.",
+  tracksLabel: "Pick one",
+  trackOther: { id: "ob:track:other", title: "Other (type it)" },
+  trackType: "Type the kind of role, like *Data engineering*.",
+  trackAdded: (name: string) => `Added *${name}*. Anything else?`,
+  tracksDone: { id: "ob:tracks:done", title: "That's all" },
+  tracksMore: { id: "ob:tracks:more", title: "Add another" },
+  tracksReset: { id: "ob:tracks:reset", title: "Start over" },
+  tracksMiss: "Tap *Looks right*, or *Change* to pick them yourself.",
+  trackMiss: "I don't know that kind of role. Pick one from the list, or type it like *Backend*.",
+
+  location: "Where do you want to work?",
+  locations: [
+    { id: "ob:loc:india", title: "India" },
+    { id: "ob:loc:india_us", title: "India + US" },
+    { id: "ob:loc:anywhere", title: "Anywhere" },
+  ],
+  locationMiss: "Tap *India*, *India + US* or *Anywhere*.",
+
+  citizenship: "Which country are you a citizen of?",
+  citizenshipHome: (home: string) => ({ id: "ob:cit:home", title: home.slice(0, 20) }),
+  citizenshipOther: { id: "ob:cit:other", title: "Another country" },
+  citizenshipType: "Which one? If more than one, separate them with commas.",
+  citizenshipMiss: "Type the country, like *India*. If more than one, separate them with commas.",
+
+  acknowledgements:
+    'Forms often require accepting a privacy notice, a "my answers are true" declaration or an arbitration agreement before they take an application. May I accept these for you on every form? I never tick marketing opt-ins or anything about you, like work authorization.',
+  ackYes: { id: "ob:ack:yes", title: "Yes, accept them" },
+  ackNo: { id: "ob:ack:no", title: "No, ask each time" },
+  ackMiss: "Tap *Yes, accept them* or *No, ask each time*.",
+
+  /** W8c: the last step is done; Y15 sends the first card after it (W8a, W8b). */
+  finding: (name: string | null) => `You're all set${name ? `, *${name}*` : ""}. I'm finding jobs that fit you now; they'll be here in a minute or two.`,
+  reminder: "Still there? You're a few taps from your first jobs.",
+  help: "I'm setting up your profile so I can apply for you. Answer the question above, or write *stop* to end.",
+  signupsFull: "A lot of people are signing up right now. Please write *hi* again tomorrow and I'll set you up.",
+  testReset: "Test account deleted. Write *hi* to start again.",
+};
+
+/** "A", "A and B", "A, B and C". */
+function listWords(items: string[]) {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}

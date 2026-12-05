@@ -392,6 +392,6 @@ Onboarding on WhatsApp and the phone number as the account (owner, 5 Dec): desig
 - [~] [Y11 — Codes on WhatsApp and a session without Google](whatsapp-onboarding/TASKS.md#y11)
 - [~] [Y12 — Sign in with your WhatsApp number, and the move off Google begins](whatsapp-onboarding/TASKS.md#y12)
 - [~] [Y13 — A resume from a WhatsApp document](whatsapp-onboarding/TASKS.md#y13)
-- [ ] [Y14 — The onboarding conversation](whatsapp-onboarding/TASKS.md#y14)
+- [x] [Y14 — The onboarding conversation](whatsapp-onboarding/TASKS.md#y14)
 - [ ] [Y15 — The first cards, timed end to end, switch-on](whatsapp-onboarding/TASKS.md#y15)
 - [ ] [Y16 — Google retired, and Change number](whatsapp-onboarding/TASKS.md#y16)

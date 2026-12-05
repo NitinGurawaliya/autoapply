@@ -2,6 +2,7 @@ import { respond, type AgentDeps } from "./agent";
 import { WhatsAppSendError, type SendTarget, type WhatsAppClient } from "./client";
 import { converse, type ConversationDeps, type FunnelNote, type Reply } from "./conversation";
 import { copy } from "./copy";
+import { onboardMessage, wantsOnboarding, type OnboardDeps } from "./onboard";
 import { documentProblem, isMediaId } from "./resume";
 import { readState } from "./state";
 import type { LinkRow, Store } from "./store";
@@ -25,6 +26,8 @@ export type ChatDeps = {
   signInUrl?: (userId: string, phone: string) => Promise<string | null>;
   /** Y13: queues `whatsapp-resume` for this document (S3). Left out, a document goes to the conversation as before. */
   readResume?: (userId: string, mediaId: string, phone: string) => Promise<void>;
+  /** Y14: onboarding (onboard.ts), set only with WHATSAPP_ONBOARDING=1. A user onboarding never reaches the agent. */
+  onboard?: OnboardDeps;
 };
 
 /**
@@ -77,6 +80,11 @@ export async function handleLinkedMessage(link: LinkRow, message: InboundMessage
       }
       return;
     }
+  }
+  // Y14: onboarding, or a user with no resume yet (the web's "Or finish on WhatsApp"): fixed steps, never the agent.
+  if (deps.onboard && (await wantsOnboarding(link, deps.onboard))) {
+    await onboardMessage(link, message, deps.onboard);
+    return;
   }
   // Y13: a resume sent as a document, and the Replace or No that follows it.
   const resume = deps.readResume && state?.mode !== "ask" ? resumeTurn(message) : null;

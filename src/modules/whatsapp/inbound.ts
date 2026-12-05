@@ -12,7 +12,7 @@ import type { InboundMessage } from "./webhook";
  * Dependencies are passed in, so the flow is tested offline. Nothing here logs a number or a text.
  */
 
-export type InboundOutcome = "linked" | "refused" | "stranger_replied" | "stranger_silent" | "linked_user";
+export type InboundOutcome = "linked" | "refused" | "stranger_replied" | "stranger_silent" | "linked_user" | `onboard_${string}`;
 
 export type InboundDeps = {
   store: Store;
@@ -21,6 +21,11 @@ export type InboundDeps = {
   allow: (key: string, max: number, windowSeconds: number) => Promise<boolean>;
   /** Y3: what a linked user's message gets (the conversation, chat.ts); without it a linked user's message only opens the window. */
   onLinked?: (link: LinkRow, message: InboundMessage) => Promise<void>;
+  /**
+   * Y14 (docs/whatsapp-onboarding/TDD.md 4.1 item 1): a number nobody linked goes to onboarding (onboard.ts
+   * startOrContinue) when WHATSAPP_ONBOARDING=1; without it, the one stranger line a day as before.
+   */
+  onStranger?: (message: InboundMessage) => Promise<`onboard_${string}`>;
   now?: () => Date;
   warn?: (what: string) => void;
 };
@@ -66,6 +71,7 @@ export async function handleInbound(message: InboundMessage, deps: InboundDeps):
     if (deps.onLinked) await deps.onLinked(link, message);
     return "linked_user";
   }
+  if (deps.onStranger) return deps.onStranger(message);
   if (await deps.allow(`wa-stranger:${key}`, 1, DAY)) {
     await reply(copy.stranger());
     return "stranger_replied";

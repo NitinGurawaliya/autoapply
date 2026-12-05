@@ -68,6 +68,10 @@ const rulesSchema = z.object({
   whatsapp_ignored_before_backoff: z.number().int().min(1).default(3),
   // Y6 (docs/whatsapp/TDD.md 4.14): the conversational agent's model calls per user a day; past it, rules only.
   whatsapp_model_calls_per_user_per_day: z.number().int().min(0).default(60),
+  /** Y14: Get started taps that make a user, all numbers, rolling 24 h; past it W12 and no user. */
+  whatsapp_signups_per_day: z.number().int().min(0).default(200),
+  /** Y14: free-form reminders per onboarding, inside the window only. */
+  whatsapp_onboarding_reminders: z.number().int().min(0).default(1),
   // Y11 (docs/whatsapp-onboarding/TDD.md 4.7): sign-in codes sent on WhatsApp (each one a paid authentication message).
   phone_codes_per_number: z.object({ per15min: z.number().int().min(1), perDay: z.number().int().min(1) }).default({ per15min: 3, perDay: 6 }),
   phone_codes_per_ip_per_hour: z.number().int().min(1).default(20),
@@ -118,7 +122,7 @@ export function readerRules(site: string): ReaderRules | null {
  * gap between two proactive messages, and the drops in a row without a reply before drops stop. Y9: the drops a day sent as
  * the paid template (the window closed).
  */
-export type WhatsAppPace = { dropsPerDay: number; templateDropsPerDay: number; messagesPerDay: number; quietHours: [string, string]; minGapMinutes: number; ignoredBeforeBackoff: number; modelCallsPerDay: number };
+export type WhatsAppPace = { dropsPerDay: number; templateDropsPerDay: number; messagesPerDay: number; quietHours: [string, string]; minGapMinutes: number; ignoredBeforeBackoff: number; modelCallsPerDay: number; signupsPerDay?: number; onboardingReminders?: number };
 
 export function whatsappRules(): WhatsAppPace {
   const rules = loadRules();
@@ -130,6 +134,8 @@ export function whatsappRules(): WhatsAppPace {
     minGapMinutes: rules.whatsapp_min_gap_minutes,
     ignoredBeforeBackoff: rules.whatsapp_ignored_before_backoff,
     modelCallsPerDay: rules.whatsapp_model_calls_per_user_per_day,
+    signupsPerDay: rules.whatsapp_signups_per_day,
+    onboardingReminders: rules.whatsapp_onboarding_reminders,
   };
 }
 

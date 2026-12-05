@@ -6,11 +6,13 @@ import { enqueuePrescan, enqueueWhatsAppInbound, enqueueWhatsAppResume, withPers
 import { rateLimit } from "@/lib/rate-limit";
 import { shareLinksEnabled } from "@/lib/share-gate";
 import { track } from "@/lib/funnel";
-import { submitAnswers } from "@/modules/answers";
+import { submitAnswers, upsert as upsertAnswer } from "@/modules/answers";
 import { swipeRight } from "@/modules/apply/lifecycle";
 import { dailyUsage, loadRules, whatsappRules } from "@/modules/governance";
 import { dailyView, rankedFeed, releaseMore } from "@/modules/jobs";
 import { trackOf } from "@/modules/jobs/gate";
+import { tracksOf } from "@/modules/jobs/functions";
+import { realEmail } from "@/lib/placeholder-email";
 import { ingestResume, learnFromSwipes } from "@/modules/profile";
 import type { AgentDeps } from "./agent";
 import type { ApplicationRow, FactsDeps } from "./agent-context";
@@ -20,13 +22,14 @@ import { handleLinkedMessage } from "./chat";
 import type { AskDeps, AskInfo, ConversationDeps } from "./conversation";
 import { handleInbound } from "./inbound";
 import { runNudge } from "./nudge";
+import { inOnboarding, onboardEvent, remindIfDue, startOrContinue, type OnboardDeps } from "./onboard";
 import { deliver, type OutboxMessage } from "./outbox";
 import { readWhatsAppResume, resumeEventReply, type InternalEvent, type ResumeJob } from "./resume";
 import { localDay, zonedInstant } from "./schedule";
-import { appBase, phoneKey } from "./state";
-import { prismaStore } from "./store";
+import { appBase, phoneKey, readState, whatsappOnboardingEnabled } from "./state";
+import { prismaStore, type LinkRow } from "./store";
 import type { InboundMessage } from "./webhook";
-import { chatSignInUrl, phoneUserIsTest, updateSettings, whatsappClient } from "./index";
+import { chatSignInUrl, createPhoneUser, deletePhoneUser, phoneUserIsTest, updateSettings, whatsappClient } from "./index";
 
 /**
  * Phase Y, Y3: the worker's side of the module, bound to Postgres, the apply lifecycle and the feed. Only the worker's
@@ -215,8 +218,60 @@ export function recordFailedSend(userId: string, message: OutboxMessage, error: 
   return prismaStore.recordFailedSend({ userId, kind: message.type, applicationId: message.applicationId, error });
 }
 
+/**
+ * Y14 (docs/whatsapp-onboarding/TDD.md 4.4, 4.5 S1): the onboarding bound to Postgres; undefined unless
+ * WHATSAPP_ONBOARDING=1, so a stranger still gets the one line a day and a linked user the chat as before.
+ */
+function onboardDeps(): OnboardDeps | undefined {
+  if (!whatsappOnboardingEnabled()) return undefined;
+  const pace = whatsappRules();
+  return {
+    store: prismaStore,
+    client: whatsappClient,
+    async facts(userId) {
+      const [profile, user, answers] = await Promise.all([
+        db.profile.findUnique({ where: { userId }, select: { resumeKey: true, email: true, tracks: true, country: true, fullName: true, currentTitle: true, skills: true, experience: true } }),
+        db.user.findUnique({ where: { id: userId }, select: { name: true } }),
+        db.answer.findMany({ where: { userId, source: "user" }, select: { key: true, answer: true } }),
+      ]);
+      const name = (profile?.fullName || user?.name || "").trim().split(/\s+/)[0] || null;
+      return {
+        hasResume: Boolean(profile?.resumeKey),
+        email: realEmail(profile?.email),
+        tracks: profile?.tracks ?? [],
+        suggestedTracks: profile ? tracksOf({ tracks: null, currentTitle: profile.currentTitle, skills: profile.skills, experience: profile.experience }).slice(0, 3) : [],
+        country: profile?.country ?? null,
+        firstName: name,
+        answers: Object.fromEntries(answers.map((row) => [row.key, row.answer])),
+      };
+    },
+    saveAnswer: async (userId, key, question, answer) => void (await upsertAnswer(userId, { key, question, answer, source: "user" })),
+    async saveEmail(userId, email) {
+      await db.profile.update({ where: { userId }, data: { email } });
+      await upsertAnswer(userId, { key: "email", question: "Email", answer: email, source: "user" });
+    },
+    // The same write as the confirm screen's (api/profile): the tracks, the feed forgotten, built again in the worker.
+    async saveTracks(userId, tracks) {
+      await db.profile.update({ where: { userId }, data: { tracks } });
+      forgetFeed(userId);
+      await enqueuePrescan(userId, "profile").catch(() => undefined);
+    },
+    readResume: async (userId, mediaId, phone) => void (await enqueueWhatsAppResume({ userId, mediaId, group: phoneKey(phone), emailLater: true })),
+    async createUser(phone, name) {
+      const made = await createPhoneUser({ phone, name, source: "chat" });
+      return made.ok ? made : { ok: false, reason: made.reason };
+    },
+    resetTestUser: async (userId) => (await deletePhoneUser(userId)) === "deleted",
+    allow: async (key, max, windowSeconds) => (await rateLimit(key, max, windowSeconds)).ok,
+    rules: { signupsPerDay: pace.signupsPerDay ?? 200, reminders: pace.onboardingReminders ?? 1, quietHours: pace.quietHours },
+    track: (step, userId, detail) => track(step, { jobId: `onboard:${userId}`, visitorId: null, userId, detail }).then(() => undefined),
+    warn: (what) => console.warn(`whatsapp onboard: ${what}`),
+  };
+}
+
 /** The worker's step for one inbound message: the link flow and the stranger reply (inbound.ts), and for a linked user the conversation. */
 export function handleInboundMessage(message: InboundMessage) {
+  const onboard = onboardDeps();
   return handleInbound(message, {
     store: prismaStore,
     client: whatsappClient,
@@ -230,9 +285,11 @@ export function handleInboundMessage(message: InboundMessage) {
         signInUrl: chatSignInUrl,
         // Y13 (TDD 4.5 S3): a linked user's Replace; the merge rules keep their own details and answers.
         readResume: async (userId, mediaId, phone) => void (await enqueueWhatsAppResume({ userId, mediaId, group: phoneKey(phone), emailLater: false })),
+        onboard,
         track: (note, userId) => track(note.step, { jobId: note.jobId, visitorId: null, userId, detail: note.detail }).then(() => undefined),
         warn: (what) => console.warn(`whatsapp chat: ${what}`),
       }),
+    ...(onboard ? { onStranger: (inbound: InboundMessage) => startOrContinue(inbound, onboard) as Promise<`onboard_${string}`> } : {}),
     warn: (what) => console.warn(`whatsapp inbound: ${what}`),
   });
 }
@@ -256,6 +313,9 @@ export function readResumeNow(job: ResumeJob) {
 export async function handleInternalEvent(event: InternalEvent): Promise<string> {
   const link = await prismaStore.findLinkByUser(event.userId);
   if (!link) return "internal_no_link";
+  // Y14: a user onboarding hears the outcome as the conversation's next step (onboard.ts), stopped or not.
+  const onboard = onboardDeps();
+  if (onboard && inOnboarding(readState(link.state))) return onboardEvent(link, event, onboard);
   if (link.optedOutAt) return "internal_opted_out";
   try {
     await whatsappClient.sendText({ to: link.phone, userId: link.userId }, resumeEventReply(event));
@@ -267,6 +327,7 @@ export async function handleInternalEvent(event: InternalEvent): Promise<string>
 
 /** The cron's step: today's plan for everyone, the morning digest where it is due, and new jobs as they come in (Y9). */
 export function nudgeNow() {
+  const onboard = onboardDeps();
   return runNudge({
     store: prismaStore,
     client: whatsappClient,
@@ -301,6 +362,7 @@ export function nudgeNow() {
       return { sent, needsYou };
     },
     track: (step, context) => track(step, { jobId: context.jobId, visitorId: null, userId: context.userId, detail: context.detail }).then(() => undefined),
+    ...(onboard ? { remindOnboarding: (link: LinkRow, now: Date) => remindIfDue(link, onboard, now) } : {}),
     warn: (what) => console.warn(`whatsapp nudge: ${what}`),
   });
 }

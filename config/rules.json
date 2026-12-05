@@ -19,6 +19,8 @@
   "whatsapp_min_gap_minutes": 30,
   "whatsapp_ignored_before_backoff": 3,
   "whatsapp_model_calls_per_user_per_day": 60,
+  "whatsapp_signups_per_day": 200,
+  "whatsapp_onboarding_reminders": 1,
   "phone_codes_per_number": { "per15min": 3, "perDay": 6 },
   "phone_codes_per_ip_per_hour": 20,
   "phone_code_attempts": 5,
