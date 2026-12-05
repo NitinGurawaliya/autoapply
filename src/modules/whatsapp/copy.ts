@@ -70,6 +70,16 @@ export const copy = {
   skipped: () => "Left empty.",
   /** The application was answered, finished or cancelled in the app meanwhile (TDD 4.4). */
   doneInApp: () => "Done in the app, thanks.",
+  /** The agent's status, from counts (agent.ts): today, yesterday, in progress, and what waits on the user. */
+  statusLine: (today: { started: number; sent: number }, yesterday: { started: number; sent: number }, inFlight: number, waiting: string[], needYou: number) => {
+    const lines = [`Today: ${today.started} started, ${today.sent} sent. Yesterday: ${yesterday.sent} sent.`];
+    if (inFlight > 0) lines.push(`${inFlight} in progress right now.`);
+    if (needYou > 0) {
+      const names = [...new Set(waiting)].slice(0, 4).map((name) => `*${name}*`).join(", ");
+      lines.push(`${needYou} ${needYou === 1 ? "needs" : "need"} an answer from you${names ? ` (${names})` : ""}. Write *ask* and I'll ask the questions here.`);
+    }
+    return lines.join("\n");
+  },
   /** The agent's "answer" with no application waiting on the user. */
   nothingWaiting: () => "Nothing is waiting on you right now.",
   /** After naming the file-only ones: nothing else waits on the user. */

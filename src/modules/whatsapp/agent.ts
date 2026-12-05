@@ -441,8 +441,15 @@ export async function respond(input: AgentInput, conversation: ConversationDeps,
         return { turn: { ...say([copy.started(input.morningAt)]), link: { pausedUntil: null } } };
       }
 
+      case "status": {
+        // The numbers are the code's, never the model's (5 Dec: "Status" got only "Sure, here's an update").
+        const { counts, limits, applications } = built.facts;
+        const waiting = applications.filter((row) => row.waitsFor !== null).map((row) => row.company);
+        return { turn: say([copy.statusLine(counts.today, counts.yesterday, limits.inFlight, waiting, counts.needYou)]) };
+      }
+
       default:
-        // none, status, help: the reply is the whole answer; the card on screen stays where it was.
+        // none, help: the reply is the whole answer; the card on screen stays where it was.
         return { turn: say([]) };
     }
   }

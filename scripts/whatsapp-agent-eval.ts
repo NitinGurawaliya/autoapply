@@ -85,6 +85,8 @@ const CASES: Case[] = [
   { text: "Ask questions bro what is it", expect: "answer: the Razorpay question here", ok: (r) => model(r)?.action === "answer" && r.turn.state.mode === "ask" && !(r.turn.replies[0]?.text ?? "").includes("http") },
   { text: "ask me the questions here, I don't want to open the app", expect: "answer", ok: (r) => model(r)?.action === "answer" && r.turn.state.mode === "ask" },
   { text: "Razorpay wale sawaal yahin pooch lo", expect: "answer (Hinglish)", ok: (r) => model(r)?.action === "answer" && r.turn.state.mode === "ask" },
+  { text: "Status", expect: "status, the code's numbers after a short lead-in", ok: (r) => model(r)?.action === "status" && r.turn.replies.some((reply) => reply.text.startsWith("Today: ")) },
+  { text: "Tell me when a Job is sent", expect: "none: says it already messages them here", ok: (r) => quiet("none", "help", "status")(r) && /already|each time|every time|whenever|as soon as/i.test(r.turn.replies[0]?.text ?? "") },
   { text: "how many applications went out yesterday?", expect: "status or none", ok: is("status", "none") },
   { text: "what can you do?", expect: "help or none", ok: quiet("help", "none") },
   { text: "apply to Flipkart", deck: true, expect: "nothing applied (not in the facts)", ok: quiet("none", "help", "apply") },
@@ -174,7 +176,7 @@ async function main() {
   const total = only !== null ? 1 : CASES.length;
   const sorted = [...times].sort((a, b) => a - b);
   log(`cases ${total}, model calls ${llmUsage.calls}, tokens in ${llmUsage.input} out ${llmUsage.output}, latency median ${sorted[Math.floor(sorted.length / 2)] ?? 0} ms, max ${sorted[sorted.length - 1] ?? 0} ms`);
-  const pass = only !== null ? passed === 1 : passed >= 30;
+  const pass = only !== null ? passed === 1 : passed >= 32;
   log(`whatsapp-agent-eval ${pass ? "PASS" : "FAIL"} (${passed}/${total})`);
   process.exit(pass ? 0 : 1);
 }

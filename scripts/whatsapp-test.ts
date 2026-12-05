@@ -807,7 +807,15 @@ async function y6Checks() {
     check("agent: a reply naming a company not in the facts is replaced by the help line", texts(turn).join() === copy.unknown() && s.traces.at(-1)?.replaced === true);
     s.answer("You have 47 applications waiting.", { type: "status" });
     const numbers = await s.send("how's it going", null);
-    check("agent: a number not in the facts is replaced too", texts(numbers).join() === copy.unknown());
+    check("agent: a number not in the facts is dropped; status still gets the code's own numbers", !texts(numbers).join(" ").includes("47") && texts(numbers)[0]?.startsWith("Today: 2 started, 1 sent. Yesterday: 2 sent.") === true, texts(numbers).join(" | "));
+    s.answer("Here's where things stand.", { type: "status" });
+    const status = await s.send("Status", null);
+    check(
+      "agent: status is the model's lead-in, then the code's numbers and who waits, with how to answer here",
+      texts(status)[0] === "Here's where things stand." && texts(status)[1] === copy.statusLine({ started: 2, sent: 1 }, { started: 3, sent: 2 }, 2, ["Razorpay"], 1) && (texts(status)[1] ?? "").includes("*Razorpay*") && /2 in progress/.test(texts(status)[1] ?? ""),
+      texts(status).join(" | "),
+    );
+    check("agent: the model is told what the chat already sends on its own", s.calls.at(-1)?.user.includes("each time an application is sent") === true);
     s.answer("*Razorpay* needs one answer from you for the *Backend Engineer* role; 1 is waiting on you. Answer in the app: https://app.example.test/feed", { type: "application", applicationId: "A1" });
     const grounded = await s.send("what happened with Razorpay", null);
     check("agent: a reply from the facts is kept as written", /^\*Razorpay\* needs one answer/.test(texts(grounded)[0] ?? "") && s.traces.at(-1)?.applicationId === "app_r1", texts(grounded).join());

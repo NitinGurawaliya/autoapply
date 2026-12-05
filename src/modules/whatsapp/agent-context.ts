@@ -37,6 +37,10 @@ export type FactsDeps = {
   limits(userId: string): Promise<{ appliesLeftToday: number; inFlight: number; maxInFlight: number }>;
 };
 
+/** The messages the user gets here on their own (outbox.ts, nudge.ts). */
+export const UPDATES =
+  "I message the user here, without being asked: each time an application is sent, when one needs an answer from them (the question comes here), when one does not go through (with the reason), new jobs that fit as they are posted (08:00 to 23:00), and a summary each morning.";
+
 export type JobFact = { ref: string; company: string; role: string; place: string; remote: boolean; experience: string; fit: string; why: string; swiped: boolean };
 export type ApplicationFact = { ref: string; company: string; role: string; status: string; next: string | null; waitsFor: string | null; updated: string };
 
@@ -50,6 +54,8 @@ export type Facts = {
   counts: { today: DayCounts; yesterday: DayCounts; needYou: number };
   settings: { morningAt: string; timezone: string; dropsPerDay: number; maxDropsPerDay: number; pausedUntil: string | null };
   limits: { appliesLeftToday: number; inFlight: number; maxInFlight: number };
+  /** What this chat already tells the user without being asked (5 Dec: "tell me when a job is sent" got a vague answer). */
+  updates: string;
 };
 
 export type BuiltFacts = {
@@ -185,6 +191,7 @@ export async function buildFacts(input: FactsInput, conversation: Pick<Conversat
       pausedUntil: paused ? dayWords(paused, timezone) : null,
     },
     limits,
+    updates: UPDATES,
   };
   return { facts, jobs, refOf, applications };
 }
