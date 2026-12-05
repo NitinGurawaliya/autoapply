@@ -23,8 +23,8 @@ export type CreatePhoneUserResult = { ok: true; userId: string } | { ok: false; 
 export interface IdentityStore {
   /** One transaction: the User and its link. False when the number is already linked (the unique phone). */
   createUserWithLink(row: { email: string; name: string | null; createdVia: "whatsapp" | "phone_web"; phone: string; source: LinkSource; consentAt: Date; lastInboundAt: Date | null }): Promise<{ userId: string } | null>;
-  /** How the user was made and the linked number, or null when there is no such user. */
-  findIdentity(userId: string): Promise<{ createdVia: string; phone: string | null } | null>;
+  /** How the user was made, the linked number and how it was linked, or null when there is no such user. */
+  findIdentity(userId: string): Promise<{ createdVia: string; phone: string | null; linkSource?: string | null } | null>;
   /** The account delete (every row of the user, its stored files). */
   deleteUser(userId: string): Promise<void>;
 }
@@ -63,4 +63,48 @@ export async function deletePhoneUser(userId: string, store: IdentityStore): Pro
   if (identity.createdVia === "google") return "not_phone_user";
   await store.deleteUser(userId);
   return "deleted";
+}
+
+/**
+ * Y12 (TDD 4.5 S4): who signs in with their number, and so can't unlink it (`DELETE /api/whatsapp/link` answers 409
+ * `number_is_account`): a phone-made user, and a Google user who added the number with a code. A Google user linked by
+ * Join (Y2) can still unlink during the move; Y16 makes it everyone.
+ */
+export async function numberIsAccount(userId: string, store: IdentityStore): Promise<boolean> {
+  const identity = await store.findIdentity(userId);
+  if (!identity?.phone) return false;
+  return identity.createdVia !== "google" || identity.linkSource === "phone_code";
+}
+
+export type AddNumberDeps = {
+  findLinkByPhone: (phone: string) => Promise<{ userId: string } | null>;
+  /** null when there is no such user (Store.userIsTest). */
+  userIsTest: (userId: string) => Promise<boolean | null>;
+  /** Links the number to the user (source phone_code, consentAt, no window); false when another user took it meanwhile. */
+  addLink: (userId: string, phone: string, now: Date) => Promise<boolean>;
+};
+
+export type AddNumberResult = { ok: true; phone: string } | { ok: false; reason: "invalid_number" | "number_in_use" | "test_number" | "no_user" };
+
+/**
+ * Y12 (TDD 4.5 S4): after a verified `link` code, the signed-in user's number, with Join's checks (`link.ts claimLink`):
+ * a number another account holds is refused, a phone-made account's included (the owner joins such a pair by hand), and
+ * a test profile needs a number in WHATSAPP_TEST_NUMBERS. The user did not write to us, so no window opens.
+ */
+export async function addNumber(userId: string, phoneInput: string, deps: AddNumberDeps, now = new Date()): Promise<AddNumberResult> {
+  const phone = normalizePhone(phoneInput);
+  if (!phone) return { ok: false, reason: "invalid_number" };
+  const holder = await deps.findLinkByPhone(phone);
+  if (holder && holder.userId !== userId) return { ok: false, reason: "number_in_use" };
+  const isTest = await deps.userIsTest(userId);
+  if (isTest === null) return { ok: false, reason: "no_user" };
+  if (isTest && !testNumbers().includes(phone)) return { ok: false, reason: "test_number" };
+  if (!(await deps.addLink(userId, phone, now))) return { ok: false, reason: "number_in_use" };
+  return { ok: true, phone };
+}
+
+/** The account holding this number, if any (null for a number that does not parse). */
+export async function normalizedHolder(phoneInput: string, findLinkByPhone: (phone: string) => Promise<{ userId: string } | null>) {
+  const phone = normalizePhone(phoneInput);
+  return phone ? findLinkByPhone(phone) : null;
 }

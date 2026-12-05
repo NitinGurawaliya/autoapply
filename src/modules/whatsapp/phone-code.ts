@@ -63,9 +63,9 @@ export type IssueResult =
   | { ok: true; resendIn: number }
   | { ok: false; error: "invalid_number" | "country" | "rate_limited" | "not_on_whatsapp" | "code_unavailable"; retryAfterSeconds?: number };
 
-export type VerifyResult =
-  | { ok: true; phone: string; userId: string | null }
-  | { ok: false; error: "invalid_number" | "wrong" | "expired" | "dead"; triesLeft?: number };
+export type VerifyError = "invalid_number" | "wrong" | "expired" | "dead";
+
+export type VerifyResult = { ok: true; phone: string; userId: string | null } | { ok: false; error: VerifyError; triesLeft?: number };
 
 const sixDigits = () => String(randomInt(0, 1_000_000)).padStart(6, "0");
 
@@ -167,4 +167,24 @@ export async function userForPhone(
   // Linked in the meantime by the chat: that user.
   const again = await deps.findLinkByPhone(phone);
   return again ? { userId: again.userId, created: false } : null;
+}
+
+/**
+ * Y12 (TDD 4.5 S4, 6): `POST /api/whatsapp/link/verify`. The `link` code is checked; a code made for another user never
+ * links (as expired, so nothing tells which); then the number is added to the signed-in user (identity.ts addNumber).
+ */
+export async function linkNumberWithCode(
+  userId: string,
+  phone: string,
+  code: string,
+  deps: {
+    verify: (phone: string, code: string) => Promise<VerifyResult>;
+    addNumber: (userId: string, phone: string) => Promise<{ ok: true; phone: string } | { ok: false; reason: "invalid_number" | "number_in_use" | "test_number" | "no_user" }>;
+  },
+): Promise<{ ok: true; phone: string } | { ok: false; error: VerifyError | "number_in_use" | "test_number" | "no_user"; triesLeft?: number }> {
+  const verified = await deps.verify(phone, code);
+  if (!verified.ok) return verified;
+  if (verified.userId !== userId) return { ok: false, error: "expired" };
+  const added = await deps.addNumber(userId, verified.phone);
+  return added.ok ? added : { ok: false, error: added.reason };
 }

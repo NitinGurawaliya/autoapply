@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import type { IdentityStore } from "./identity";
+import type { AddNumberDeps, IdentityStore } from "./identity";
 import type { PhoneCodeStore } from "./phone-code";
 import type { ConversationState, DayPlan } from "./state";
 
@@ -212,8 +212,8 @@ export const prismaIdentityStore: IdentityStore = {
     }
   },
   async findIdentity(userId) {
-    const user = await db.user.findUnique({ where: { id: userId }, select: { createdVia: true, whatsapp: { select: { phone: true } } } });
-    return user ? { createdVia: user.createdVia, phone: user.whatsapp?.phone ?? null } : null;
+    const user = await db.user.findUnique({ where: { id: userId }, select: { createdVia: true, whatsapp: { select: { phone: true, source: true } } } });
+    return user ? { createdVia: user.createdVia, phone: user.whatsapp?.phone ?? null, linkSource: user.whatsapp?.source ?? null } : null;
   },
   async deleteUser(userId) {
     // Imported here: the account module reaches back into this module for forgetWhatsApp.
@@ -243,5 +243,22 @@ export const prismaPhoneCodeStore: PhoneCodeStore = {
   },
   async findByHash(codeHash, purpose) {
     return db.phoneCode.findFirst({ where: { codeHash, purpose } });
+  },
+};
+
+/** Y12: adding a number with a code (identity.ts addNumber). */
+export const prismaAddNumberDeps: AddNumberDeps = {
+  findLinkByPhone: (phone) => prismaStore.findLinkByPhone(phone),
+  userIsTest: (userId) => prismaStore.userIsTest(userId),
+  async addLink(userId, phone, now) {
+    // A fresh link for the number: no window opened (the user did not write to us), nothing left of an old number's state.
+    const fresh = { phone, source: "phone_code", consentAt: now, linkedAt: now, optedOutAt: null, pausedUntil: null, lastInboundAt: null, ignored: 0, state: Prisma.DbNull, plan: Prisma.DbNull };
+    try {
+      await db.whatsAppLink.upsert({ where: { userId }, create: { userId, ...fresh }, update: fresh });
+      return true;
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return false;
+      throw error;
+    }
   },
 };

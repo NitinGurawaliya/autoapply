@@ -6,9 +6,9 @@ import { createClient } from "./client";
 import { chatUrl, createLinkCode as createLinkCodeWith, unlink as unlinkWith } from "./link";
 import { changeSettings, type SettingsPatch } from "./schedule";
 import { appBase, maskPhone, phoneKey, whatsappEnabled } from "./state";
-import { createPhoneUser as createPhoneUserWith, deletePhoneUser as deletePhoneUserWith, phoneUserIsTest as phoneUserIsTestWith, type NewPhoneUser } from "./identity";
-import { issueChatLink, issueCode, spendChatLink, userForPhone, verifyCode, type PhoneCodeDeps, type PhoneCodePurpose } from "./phone-code";
-import { prismaIdentityStore, prismaPhoneCodeStore, prismaStore } from "./store";
+import { addNumber, createPhoneUser as createPhoneUserWith, deletePhoneUser as deletePhoneUserWith, normalizedHolder, numberIsAccount as numberIsAccountWith, phoneUserIsTest as phoneUserIsTestWith, type NewPhoneUser } from "./identity";
+import { issueChatLink, issueCode, linkNumberWithCode, spendChatLink, userForPhone, verifyCode, type IssueResult, type PhoneCodeDeps, type PhoneCodePurpose } from "./phone-code";
+import { prismaAddNumberDeps, prismaIdentityStore, prismaPhoneCodeStore, prismaStore } from "./store";
 import { processWebhook } from "./webhook";
 
 /**
@@ -129,6 +129,20 @@ export async function chatSignInUrl(userId: string, phone: string): Promise<stri
   return token ? `${appBase()}/sign-in?link=${token}` : null;
 }
 export const spendChatSignInLink = (token: string) => spendChatLink(token, phoneCodeDeps());
+
+/**
+ * Y12 (TDD 4.5 S4): a signed-in user adds their number. No paid code goes to a number another account holds; the code
+ * (purpose `link`) carries the user's id, so it links only to them; the number then signs in to the same account.
+ */
+export async function sendLinkCode(userId: string, phone: string, ip: string | null): Promise<IssueResult | { ok: false; error: "number_in_use" }> {
+  const holder = await normalizedHolder(phone, (number) => prismaStore.findLinkByPhone(number));
+  if (holder && holder.userId !== userId) return { ok: false, error: "number_in_use" };
+  return issueCode("link", phone, { userId, ip }, phoneCodeDeps());
+}
+export const verifyLinkCode = (userId: string, phone: string, code: string) =>
+  linkNumberWithCode(userId, phone, code, { verify: (number, typed) => verifyCode("link", number, typed, phoneCodeDeps()), addNumber: (owner, number) => addNumber(owner, number, prismaAddNumberDeps) });
+/** Whether the user signs in with their number, so the card offers no Unlink (409 `number_is_account`). */
+export const numberIsAccount = (userId: string) => numberIsAccountWith(userId, prismaIdentityStore);
 
 export type LinkStatus = {
   linked: boolean;

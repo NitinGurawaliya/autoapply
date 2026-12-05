@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
-import { createLinkCode, linkStatus, unlink, whatsappEnabled } from "@/modules/whatsapp";
+import { createLinkCode, linkStatus, numberIsAccount, unlink, whatsappEnabled } from "@/modules/whatsapp";
 
 // Phase Y, Y2 (docs/whatsapp/TDD.md 4.5, 6): the Account card's link. Every route is scoped to the signed-in user.
 export const dynamic = "force-dynamic";
@@ -31,11 +31,12 @@ export async function GET() {
   return NextResponse.json(await linkStatus(session.user.id), { headers: { "Cache-Control": "no-store" } });
 }
 
-/** Unlink: the row, and with it the number, is deleted at once. */
+/** Unlink: the row, and with it the number, is deleted at once. Y12: not for a user who signs in with the number. */
 export async function DELETE() {
   const session = await signedIn();
   if (!session.user) return session.response;
   if (!whatsappEnabled()) return NextResponse.json({ error: "disabled" }, { status: 503 });
+  if (await numberIsAccount(session.user.id)) return NextResponse.json({ error: "number_is_account" }, { status: 409 });
   await unlink(session.user.id);
   return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
 }
