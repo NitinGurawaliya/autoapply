@@ -565,11 +565,11 @@ The owner wrote on 5 Dec, after the research on Backdoor AI:
 - **D5. One way to sign in: the number and a WhatsApp code** (owner, 5 Dec, when the merge question came up: a single sign-in method, OTP only, and the email the user gives is just used to send applications). Google sign-in is retired after a 30-day move for the 19 existing users (S4). The email is form data, so two accounts with one email are not a conflict and nothing is merged (S5). This replaced version 1's default, a merge through a Google sign-in link.
 - **D6. Web access for a chat-first user**: the number and a WhatsApp code on `/sign-in`, or *app* in the chat for a one-time link, the fallback when codes can't be sent (follows from D5).
 
-Asked on 5 Dec and not yet answered. The design uses these defaults until the owner says otherwise, and each is cheap to change:
+Asked on 5 Dec and closed the same day: the owner kept these defaults ("keep the defaults for D7 D8 D9").
 
 - **D7. No resume at hand**: the resume is required (forms upload it), with the LinkedIn "Save to PDF" tip and one reminder. Alternative: a profile from chat answers first, the PDF asked at the first Apply.
 - **D8. The questions**: the core 8 of §4.4. Relocation and sponsorship are guessed per job from citizenship, and employment type and AI essays are not asked. Alternatives: the full web set (10); a minimum of 5 with citizenship and acknowledgements asked when a form needs them.
-- **D9. Recycled numbers**: an account idle for 180 days asks for its email before a sign-in by number opens it (§9). New in this design, to confirm.
+- **D9. Recycled numbers**: an account idle for 180 days asks for its email before a sign-in by number opens it (§9).
 
 ---
 
