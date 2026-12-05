@@ -1,9 +1,10 @@
 import { cookies } from "next/headers";
 import { signIn } from "@/lib/auth";
 import { googleMoveOpen } from "@/lib/google-move";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { PhoneCodeForm } from "@/components/account/phone-code-form";
-import { businessChatUrl, phoneSignInEnabled } from "@/modules/whatsapp";
+import { businessChatUrl, phoneSignInEnabled, whatsappOnboardingEnabled } from "@/modules/whatsapp";
 import { PhoneScreen } from "./phone-screen";
 import { SignInScreen } from "./sign-in-screen";
 import { SPLASH_COOKIE } from "./splash-cookie";
@@ -39,6 +40,8 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   // Y12 (design/sign-in-phone.html): the number and a code on WhatsApp; Google only as the move's one-time way back in.
   if (phoneSignInEnabled()) {
     const google = googleMoveOpen();
+    // Y15: with the chat's onboarding on, a new person can start in WhatsApp itself ("Hi" to the business number).
+    const chat = whatsappOnboardingEnabled() ? businessChatUrl() : null;
     return (
       <PhoneScreen showSplash={!seen && !linkMessage}>
         {linkMessage ? (
@@ -56,6 +59,11 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
               <p className="m-0 mt-3.5 type-meta text-pretty text-muted-foreground">
                 We&apos;ll send a code on WhatsApp. By continuing you agree to the Terms and Privacy Policy and to messages from SwipeApply on WhatsApp.
               </p>
+              {chat ? (
+                <a href={`${chat}?text=Hi`} className={cn(buttonVariants({ variant: "underline", size: "text" }), "-ml-1 px-1")}>
+                  Or start on WhatsApp
+                </a>
+              ) : null}
               {google ? (
                 <form
                   className="mt-5 border-t border-line pt-3.5"

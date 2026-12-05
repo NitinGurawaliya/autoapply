@@ -19,7 +19,7 @@ export type { CompanyResult, Verdict } from "./results";
 export { embedPendingJobs, jobSimilarity, judgeJobs, labelPendingSkills, profileVector } from "./semantic";
 export { candidateShows, candidateSkills, compareSkills, jobSkills, stackGap, TECH_VOCAB, withImplied } from "./skills";
 export type { Judgement } from "./semantic";
-export { warmFeeds } from "./warm";
+export { warmFeeds, warmUser } from "./warm";
 export { dailySetOn, dailyView, ensureDailySet, hasSetToday, isDefaultFeed, markRevealed, releaseMore } from "./daily";
 export type { DailyReveal, DailyStats, DailyView } from "./daily";
 export { fitJobs, fitOn, fitStats } from "./fit";

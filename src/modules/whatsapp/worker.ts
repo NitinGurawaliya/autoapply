@@ -2,14 +2,15 @@ import { db } from "@/lib/db";
 import { callJson } from "@/lib/llm";
 import { dropFromFeed, forgetFeed } from "@/lib/feed-cache";
 import { jobPath } from "@/lib/job-slug";
-import { enqueuePrescan, enqueueWhatsAppInbound, enqueueWhatsAppResume, withPerson } from "@/lib/queue";
+import { enqueuePrescan, enqueueWhatsAppInbound, enqueueWhatsAppResume, enqueueWhatsAppWarm, withPerson } from "@/lib/queue";
 import { rateLimit } from "@/lib/rate-limit";
 import { shareLinksEnabled } from "@/lib/share-gate";
 import { track } from "@/lib/funnel";
 import { submitAnswers, upsert as upsertAnswer } from "@/modules/answers";
 import { swipeRight } from "@/modules/apply/lifecycle";
 import { dailyUsage, loadRules, whatsappRules } from "@/modules/governance";
-import { dailyView, rankedFeed, releaseMore } from "@/modules/jobs";
+import { dailyView, rankedFeed, releaseMore, warmUser } from "@/modules/jobs";
+import { hasSetToday } from "@/modules/jobs/daily";
 import { trackOf } from "@/modules/jobs/gate";
 import { tracksOf } from "@/modules/jobs/functions";
 import { realEmail } from "@/lib/placeholder-email";
@@ -264,6 +265,12 @@ function onboardDeps(): OnboardDeps | undefined {
     resetTestUser: async (userId) => (await deletePhoneUser(userId)) === "deleted",
     allow: async (key, max, windowSeconds) => (await rateLimit(key, max, windowSeconds)).ok,
     rules: { signupsPerDay: pace.signupsPerDay ?? 200, reminders: pace.onboardingReminders ?? 1, quietHours: pace.quietHours },
+    // Y15: today's set read without building it; the build itself runs in whatsapp-warm.
+    cards: {
+      ready: (userId) => hasSetToday(userId),
+      view: (userId) => conversation.loadView(userId),
+      warm: async (userId, phone) => void (await enqueueWhatsAppWarm({ userId, group: phoneKey(phone) })),
+    },
     track: (step, userId, detail) => track(step, { jobId: `onboard:${userId}`, visitorId: null, userId, detail }).then(() => undefined),
     warn: (what) => console.warn(`whatsapp onboard: ${what}`),
   };
@@ -306,6 +313,13 @@ export function readResumeNow(job: ResumeJob) {
   });
 }
 
+/** Y15: one `whatsapp-warm` job: the user's feed and today's set, then `feed_ready` in their inbound group. */
+export async function warmNow(job: { userId: string; group: string }) {
+  const result = await warmUser(job.userId);
+  await enqueueWhatsAppInbound({ internal: "feed_ready", userId: job.userId }, job.group);
+  return result.warmed ? "warmed" : "warm_failed";
+}
+
 /**
  * Y13: an internal event from the user's inbound group (TDD 4.2), for a linked user who is not onboarding: the resume's
  * outcome as one line. The user wrote moments ago, so the window is open. Returns the outcome word for the log line.
@@ -315,7 +329,9 @@ export async function handleInternalEvent(event: InternalEvent): Promise<string>
   if (!link) return "internal_no_link";
   // Y14: a user onboarding hears the outcome as the conversation's next step (onboard.ts), stopped or not.
   const onboard = onboardDeps();
-  if (onboard && inOnboarding(readState(link.state))) return onboardEvent(link, event, onboard);
+  const state = readState(link.state);
+  if (onboard && (inOnboarding(state) || event.internal === "feed_ready")) return onboardEvent(link, event, onboard);
+  if (event.internal === "feed_ready") return "internal_feed_ready_ignored";
   if (link.optedOutAt) return "internal_opted_out";
   try {
     await whatsappClient.sendText({ to: link.phone, userId: link.userId }, resumeEventReply(event));

@@ -113,6 +113,8 @@ export const conversationStateSchema = z.object({
       remindedAt: isoString.optional(),
     })
     .optional(),
+  /** Y15: onboarding ended while the feed was still building; the start of that onboarding (the first card's seconds). */
+  awaitingCards: isoString.optional(),
   updatedAt: isoString,
 });
 export type ConversationState = z.infer<typeof conversationStateSchema>;

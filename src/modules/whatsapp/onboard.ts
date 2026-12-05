@@ -3,7 +3,8 @@ import { CITIZENSHIP_KEY, CITIZENSHIP_QUESTION } from "@/modules/apply/abroad";
 import { TRACKS, type Track } from "@/modules/jobs/functions";
 import { WhatsAppSendError, type SendTarget, type WhatsAppClient } from "./client";
 import { consentStep, readConsentWord } from "./consent";
-import type { Reply } from "./conversation";
+import { jobCard } from "./cards";
+import type { Reply, View } from "./conversation";
 import { onboardCopy as say } from "./copy";
 import { formatLpa, maskEmail, matchLocation, matchTrack, parseCountries, parseCtc, parseEmail, parseNoticeDays, TRACK_ROW } from "./onboard-parse";
 import type { InternalEvent } from "./resume";
@@ -37,7 +38,7 @@ export type OnboardFacts = {
 };
 
 export type OnboardRules = { signupsPerDay: number; reminders: number; quietHours: [string, string] };
-export type OnboardFunnel = "whatsapp_onboard_start" | "whatsapp_onboard_done";
+export type OnboardFunnel = "whatsapp_onboard_start" | "whatsapp_onboard_done" | "whatsapp_onboard_first_card";
 
 export type OnboardDeps = {
   store: Pick<Store, "saveState" | "updateConsent">;
@@ -54,6 +55,12 @@ export type OnboardDeps = {
   resetTestUser: (userId: string) => Promise<boolean>;
   allow: (key: string, max: number, windowSeconds: number) => Promise<boolean>;
   rules: OnboardRules;
+  /**
+   * Y15 (TDD 4.5 S1 steps 7-8): the first cards. `ready`: today's set exists (`hasSetToday`, nothing built); `view`: its
+   * open jobs as the chat's cards; `warm`: queue `whatsapp-warm` (the user's feed, then `feed_ready`). Left out (Y14), the
+   * end is W8c alone.
+   */
+  cards?: { ready: (userId: string) => Promise<boolean>; view: (userId: string) => Promise<View | null>; warm: (userId: string, phone: string) => Promise<void> };
   track: (step: OnboardFunnel, userId: string, detail: string) => Promise<void>;
   now?: () => Date;
   warn?: (what: string) => void;
@@ -255,15 +262,15 @@ function answer(step: OnboardStep, message: InboundMessage, facts: OnboardFacts,
   }
 }
 
-type Session = { replies: Reply[]; onboard: OnboardState; facts: OnboardFacts; done: boolean };
+type Session = { replies: Reply[]; onboard: OnboardState; facts: OnboardFacts; done: boolean; endState?: ConversationState; firstCard?: boolean };
 
 /** Moves to the first missing step: its question, "still reading" when it needs the resume, or the end. */
 function advance(session: Session) {
   const step = nextStep(session.facts, session.onboard);
   session.onboard = { ...session.onboard, sub: undefined, misses: 0 };
   if (!step) {
+    // The end's messages depend on the feed (`end` below); without the cards (Y14) it is W8c.
     session.done = true;
-    session.replies.push({ text: say.finding(session.facts.firstName) });
     return;
   }
   if (NEEDS_RESUME.has(step) && session.onboard.resume === "reading") {
@@ -289,12 +296,50 @@ async function send(deps: OnboardDeps, target: SendTarget, replies: Reply[]) {
 
 function finish(session: Session, now: Date): ConversationState {
   const stamp = now.toISOString();
-  return session.done ? { mode: "idle", updatedAt: stamp } : { mode: "onboard", onboard: session.onboard, updatedAt: stamp };
+  if (session.done) return session.endState ?? { mode: "idle", updatedAt: stamp };
+  return { mode: "onboard", onboard: session.onboard, updatedAt: stamp };
 }
 
-async function recordDone(deps: OnboardDeps, userId: string, onboard: OnboardState, now: Date) {
-  const seconds = Math.max(0, Math.round((now.getTime() - Date.parse(onboard.startedAt)) / 1000));
-  await deps.track("whatsapp_onboard_done", userId, `seconds:${seconds}`).catch(() => undefined);
+const secondsSince = (iso: string, now: Date) => Math.max(0, Math.round((now.getTime() - Date.parse(iso)) / 1000));
+
+/** The lead line, the first card (Apply, Skip, More) and the one-time line; the deck of today's open jobs. */
+function firstCard(session: Session, view: View, lead: string, now: Date) {
+  const ids = view.jobs.map((job) => job.id);
+  const card = jobCard(view.jobs[0], { at: 0, of: ids.length });
+  session.replies.push({ text: lead }, { text: card.text, buttons: card.buttons, footer: card.footer }, { text: say.afterFirstCard });
+  session.endState = { mode: "deck", deck: { jobIds: ids, at: 0, shownAt: now.toISOString() }, updatedAt: now.toISOString() };
+  session.firstCard = true;
+}
+
+/** The end (TDD 4.4 "Done"): the first card when today's set is built, else W8c and the card on feed_ready; W8d when none fits. */
+async function end(session: Session, deps: OnboardDeps, userId: string, phone: string, now: Date) {
+  if (!session.done || session.endState) return;
+  const name = session.facts.firstName;
+  const stamp = now.toISOString();
+  session.endState = { mode: "idle", updatedAt: stamp };
+  if (!deps.cards) {
+    session.replies.push({ text: say.finding(name) });
+    return;
+  }
+  try {
+    if (await deps.cards.ready(userId)) {
+      const view = await deps.cards.view(userId);
+      if (view && view.jobs.length > 0) firstCard(session, view, say.allSet(name), now);
+      else session.replies.push({ text: say.nothingYet(name) });
+      return;
+    }
+    await deps.cards.warm(userId, phone);
+  } catch {
+    deps.warn?.("onboard_cards_failed");
+  }
+  session.replies.push({ text: say.finding(name) });
+  session.endState = { mode: "idle", awaitingCards: session.onboard.startedAt, updatedAt: stamp };
+}
+
+async function recordDone(deps: OnboardDeps, userId: string, session: Session, now: Date) {
+  const seconds = `seconds:${secondsSince(session.onboard.startedAt, now)}`;
+  await deps.track("whatsapp_onboard_done", userId, seconds).catch(() => undefined);
+  if (session.firstCard) await deps.track("whatsapp_onboard_first_card", userId, seconds).catch(() => undefined);
 }
 
 /**
@@ -372,9 +417,10 @@ export async function onboardMessage(link: LinkRow, message: InboundMessage, dep
       const session: Session = { replies, onboard, facts, done: false };
       if (onboard.asking) replies.push(ask(onboard.asking, facts, onboard));
       else advance(session);
+      await end(session, deps, link.userId, message.from, now);
       await send(deps, target, session.replies);
       await deps.store.saveState(link.userId, finish(session, now));
-      if (session.done) await recordDone(deps, link.userId, session.onboard, now);
+      if (session.done) await recordDone(deps, link.userId, session, now);
       return "onboard_kept";
     }
     if (step.link) {
@@ -390,8 +436,10 @@ export async function onboardMessage(link: LinkRow, message: InboundMessage, dep
     replies.push({ text: say.help });
     if (onboard.asking) replies.push(ask(onboard.asking, facts, onboard));
     else advance(session);
+    await end(session, deps, link.userId, message.from, now);
     await send(deps, target, session.replies);
     await deps.store.saveState(link.userId, finish(session, now));
+    if (session.done) await recordDone(deps, link.userId, session, now);
     return "onboard_help";
   }
 
@@ -452,6 +500,8 @@ export async function onboardMessage(link: LinkRow, message: InboundMessage, dep
         await deps.saveTracks(link.userId, outcome.tracks);
         facts.tracks = outcome.tracks;
         session.onboard = { ...session.onboard, picked: undefined };
+        // Y15: the feed builds while the last three steps are answered.
+        await deps.cards?.warm(link.userId, message.from).catch(() => deps.warn?.("onboard_warm_not_queued"));
       }
       advance(session);
       const first = session.replies[0];
@@ -459,10 +509,11 @@ export async function onboardMessage(link: LinkRow, message: InboundMessage, dep
       break;
     }
   }
+  await end(session, deps, link.userId, message.from, now);
   await send(deps, target, session.replies);
   await deps.store.saveState(link.userId, finish(session, now));
   if (session.done) {
-    await recordDone(deps, link.userId, session.onboard, now);
+    await recordDone(deps, link.userId, session, now);
     return "onboard_done";
   }
   return result;
@@ -472,6 +523,7 @@ export async function onboardMessage(link: LinkRow, message: InboundMessage, dep
 export async function onboardEvent(link: LinkRow, event: InternalEvent, deps: OnboardDeps): Promise<string> {
   const now = (deps.now ?? (() => new Date()))();
   const state = readState(link.state);
+  if (event.internal === "feed_ready") return feedReady(link, state, deps, now);
   if (!state?.onboard) return "onboard_no_state";
   const onboard: OnboardState = { ...state.onboard, resume: event.internal === "resume_read" ? "read" : "failed" };
   const facts = await deps.facts(link.userId);
@@ -482,14 +534,34 @@ export async function onboardEvent(link: LinkRow, event: InternalEvent, deps: On
     session.replies.push({ text: line });
   } else if (onboard.asking === null) {
     advance(session);
+    await end(session, deps, link.userId, link.phone, now);
   }
   // A stopped user, or one deciding on a stop, hears nothing now; the state still moves, so the next message carries on.
   const quiet = Boolean(link.optedOutAt) || state.mode === "confirm_stop";
   if (!quiet) await send(deps, { to: link.phone, userId: link.userId }, session.replies);
   const next = quiet ? { ...state, onboard: session.onboard, updatedAt: now.toISOString() } : finish(session, now);
   await deps.store.saveState(link.userId, next);
-  if (session.done && !quiet) await recordDone(deps, link.userId, session.onboard, now);
+  if (session.done && !quiet) await recordDone(deps, link.userId, session, now);
   return `onboard_${event.internal}`;
+}
+
+/** Y15: the user's feed is built. A user whose onboarding ended while it built gets W8b and the first card (or W8d). */
+async function feedReady(link: LinkRow, state: ConversationState | null, deps: OnboardDeps, now: Date): Promise<string> {
+  if (!state?.awaitingCards || !deps.cards) return "onboard_feed_ready_ignored";
+  const startedAt = state.awaitingCards;
+  const rest: ConversationState = { ...state, awaitingCards: undefined };
+  if (link.optedOutAt) {
+    await deps.store.saveState(link.userId, { ...rest, updatedAt: now.toISOString() });
+    return "onboard_feed_ready_stopped";
+  }
+  const [view, facts] = await Promise.all([deps.cards.view(link.userId), deps.facts(link.userId)]);
+  const session: Session = { replies: [], onboard: { asking: null, startedAt }, facts, done: true };
+  if (view && view.jobs.length > 0) firstCard(session, view, say.firstReady, now);
+  else session.replies.push({ text: say.nothingYet(facts.firstName) });
+  await send(deps, { to: link.phone, userId: link.userId }, session.replies);
+  await deps.store.saveState(link.userId, session.endState ?? { ...rest, mode: "idle", updatedAt: now.toISOString() });
+  if (session.firstCard) await deps.track("whatsapp_onboard_first_card", link.userId, `seconds:${secondsSince(startedAt, now)}`).catch(() => undefined);
+  return session.firstCard ? "onboard_first_card" : "onboard_nothing_yet";
 }
 
 /**

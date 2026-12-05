@@ -1758,7 +1758,7 @@ async function main() {
       check("client: the morning template goes by name with {{1}}, {{2}} and the Show me quick reply's payload", template.name === "swipeapply_morning" && template.language.code === "en" && template.components[0].parameters.map((p) => p.text).join() === "12,4" && template.components[1].sub_type === "quick_reply" && template.components[1].index === "0" && template.components[1].parameters[0].payload === "show_me");
     }
 
-    check("funnel: the WhatsApp steps exist (Y4 adds whatsapp_answer, Y5 whatsapp_drop, Y6 whatsapp_agent, Y14 the onboarding) and are not in the share funnel's report", WHATSAPP_STEPS.join() === "whatsapp_digest,whatsapp_apply,whatsapp_answer,whatsapp_drop,whatsapp_agent,whatsapp_onboard_start,whatsapp_onboard_done" && !(FUNNEL_STEPS as readonly string[]).some((step) => step.startsWith("whatsapp")));
+    check("funnel: the WhatsApp steps exist (Y4 adds whatsapp_answer, Y5 whatsapp_drop, Y6 whatsapp_agent, Y14 the onboarding) and are not in the share funnel's report", WHATSAPP_STEPS.join() === "whatsapp_digest,whatsapp_apply,whatsapp_answer,whatsapp_drop,whatsapp_agent,whatsapp_onboard_start,whatsapp_onboard_done,whatsapp_onboard_first_card" && !(FUNNEL_STEPS as readonly string[]).some((step) => step.startsWith("whatsapp")));
   }
 
   // ---- Y4: questions (cards.question, the ask mode), the outbox (questions, results, window_closed) and the Yesterday line

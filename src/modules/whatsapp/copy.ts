@@ -252,7 +252,15 @@ export const onboardCopy = {
   ackNo: { id: "ob:ack:no", title: "No, ask each time" },
   ackMiss: "Tap *Yes, accept them* or *No, ask each time*.",
 
-  /** W8c: the last step is done; Y15 sends the first card after it (W8a, W8b). */
+  /** W8a: the last step is done and the first card follows. */
+  allSet: (name: string | null) => `You're all set${name ? `, *${name}*` : ""}. Here's your first job:`,
+  /** W8b: the first cards, when the feed was still building at the end. */
+  firstReady: "Your first jobs are ready. Here's one:",
+  /** W8d: nothing fits yet. */
+  nothingYet: (name: string | null) => `You're all set${name ? `, *${name}*` : ""}. No open job fits you well right now. New ones come here as soon as they're posted.`,
+  /** Once, after the first card. */
+  afterFirstCard: "New jobs come here as they're posted. Write *jobs* any time, or *app* to open SwipeApply on the web.",
+  /** W8c: the last step is done and the feed is still building; the first card follows on feed_ready. */
   finding: (name: string | null) => `You're all set${name ? `, *${name}*` : ""}. I'm finding jobs that fit you now; they'll be here in a minute or two.`,
   reminder: "Still there? You're a few taps from your first jobs.",
   help: "I'm setting up your profile so I can apply for you. Answer the question above, or write *stop* to end.",

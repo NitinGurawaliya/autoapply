@@ -379,6 +379,47 @@ async function main() {
   c.advance(25 * 3600_000);
   check("no reminder once the window has closed", (await remindIfDue(c.links.get(c.created[0])!, c.deps, c.now())) === false);
 
+  // ---- Y15: the first cards. The feed starts building when the tracks are saved; the end sends the first card, or W8c
+  // and the card on feed_ready; W8d when nothing fits.
+  const job = (id: string) => ({ id, title: `Role ${id}`, company: `Co ${id}`, location: "Bengaluru", requiredYears: 2, tier: "good" as const, reason: "Your Go and Postgres work matches the role." });
+  const run = async (ready: boolean, jobs: string[]) => {
+    const k = world();
+    const warmed: string[] = [];
+    let isReady = ready;
+    k.deps.cards = {
+      ready: async () => isReady,
+      view: async () => ({ jobs: jobs.map(job), total: jobs.length, released: jobs.length, more: false }),
+      warm: async (userId) => void warmed.push(userId),
+    };
+    const p = "+15550100777";
+    await k.tap(p, "ob:start");
+    const id = k.created[0];
+    Object.assign(k.facts.get(id)!, { hasResume: true, email: "asha@example.com", suggestedTracks: ["backend"], country: "India", answers: { notice_period: "30", current_ctc: "10 LPA", expected_ctc: "13 LPA" } });
+    await k.text(p, "hi");
+    await k.tap(p, "ob:tracks:ok");
+    await k.tap(p, "ob:loc:india");
+    await k.tap(p, "ob:cit:home");
+    const end = await k.tap(p, "ob:ack:no");
+    return { k, id, end, warmed, setReady: () => void (isReady = true) };
+  };
+  const now1 = await run(true, ["j1", "j2"]);
+  check("saving the tracks starts the feed build (whatsapp-warm)", now1.warmed.length >= 1 && now1.warmed[0] === now1.id);
+  check("feed ready at the end: W8a, the first card (Apply, Skip), then the one-time line", now1.end.length === 3 && now1.end[0].text === say.allSet("Asha") && now1.end[1].ids[0] === "apply:j1" && now1.end[1].ids[1] === "skip:j1" && now1.end[2].text === say.afterFirstCard);
+  check("the chat is in the deck with today's jobs", now1.k.state(now1.id)?.mode === "deck" && now1.k.state(now1.id)?.deck?.jobIds.join() === "j1,j2");
+  check("the first card is recorded as whatsapp_onboard_first_card", now1.k.logs.some((line) => line.startsWith(`track whatsapp_onboard_first_card ${now1.id} seconds:`)));
+  const later = await run(false, ["j3"]);
+  check("feed still building: W8c, waiting for it", later.end.length === 1 && later.end[0].text === say.finding("Asha") && Boolean(later.k.state(later.id)?.awaitingCards));
+  later.setReady();
+  const before = later.k.sent.length;
+  await onboardEvent(later.k.links.get(later.id)!, { internal: "feed_ready", userId: later.id }, later.k.deps);
+  const ready = later.k.sent.slice(before);
+  check("feed_ready sends W8b and the card, then the one-time line", ready.length === 3 && ready[0].text === say.firstReady && ready[1].ids[0] === "apply:j3" && later.k.state(later.id)?.mode === "deck" && !later.k.state(later.id)?.awaitingCards);
+  const again = later.k.sent.length;
+  await onboardEvent(later.k.links.get(later.id)!, { internal: "feed_ready", userId: later.id }, later.k.deps);
+  check("a second feed_ready sends nothing", later.k.sent.length === again);
+  const none = await run(true, []);
+  check("nothing fits: W8d and idle", none.end.length === 1 && none.end[0].text === say.nothingYet("Asha") && none.k.state(none.id)?.mode === "idle");
+
   // ---- WHATSAPP_ONBOARDING=0: the old stranger line (no onStranger), and a linked user's chat untouched (no onboard deps).
   const o = world();
   const outs: string[] = [];

@@ -27,21 +27,9 @@ export async function warmFeeds() {
   let alerted = 0;
   const before = { ...fitStats };
   for (const { userId } of rows) {
-    try {
-      await buildBrief(userId);
-    } catch (error) {
-      console.error(`brief …${userId.slice(-6)}: ${error instanceof Error ? error.message.slice(0, 80) : "failed"}`);
-    }
-    try {
-      const feed = await listFeed(userId, parseFeedFilters({}), "new", { warm: true });
-      warmed += 1;
-      // The daily set (P7) from the feed just built (cached), when the day turned or its basis changed. While the set is
-      // on, its one morning push (daily.ts pushDailySets) replaces the "new matches" alert.
-      if (dailySetOn()) await ensureDailySet(userId);
-      else if (await alertNewMatches(userId, feed)) alerted += 1;
-    } catch (error) {
-      console.error(`warm feed …${userId.slice(-6)}: ${error instanceof Error ? error.message.slice(0, 80) : "failed"}`);
-    }
+    const result = await warmUser(userId);
+    if (result.warmed) warmed += 1;
+    if (result.alerted) alerted += 1;
   }
   // The fit path's line (TDD 4.7): verdicts made and read this run, the ones without a checked requirement line, the "no"s.
   if (fitOn()) {
@@ -49,6 +37,32 @@ export async function warmFeeds() {
     console.log(`fit judged=${d("judged")} cached=${d("cached")} evidence_missed=${d("evidenceMissed")} no=${d("no")} failed=${d("failed")} unread=${d("unread")}`);
   }
   return { active: rows.length, warmed, alerted };
+}
+
+/**
+ * One user's feed (Y15 extracted it from warmFeeds, which calls it for every active user): the brief, the default feed with
+ * the model's verdicts cached, and today's set (or, with the set off, the "new matches" push). The chat's onboarding runs
+ * it for a new user the moment their tracks are saved (whatsapp-warm), so the first card is ready at the end.
+ */
+export async function warmUser(userId: string): Promise<{ warmed: boolean; alerted: boolean }> {
+  try {
+    await buildBrief(userId);
+  } catch (error) {
+    console.error(`brief …${userId.slice(-6)}: ${error instanceof Error ? error.message.slice(0, 80) : "failed"}`);
+  }
+  try {
+    const feed = await listFeed(userId, parseFeedFilters({}), "new", { warm: true });
+    // The daily set (P7) from the feed just built (cached), when the day turned or its basis changed. While the set is
+    // on, its one morning push (daily.ts pushDailySets) replaces the "new matches" alert.
+    if (dailySetOn()) {
+      await ensureDailySet(userId);
+      return { warmed: true, alerted: false };
+    }
+    return { warmed: true, alerted: await alertNewMatches(userId, feed) };
+  } catch (error) {
+    console.error(`warm feed …${userId.slice(-6)}: ${error instanceof Error ? error.message.slice(0, 80) : "failed"}`);
+    return { warmed: false, alerted: false };
+  }
 }
 
 /** One push for the Strong and Good jobs first seen since the user's last alert (or the last day); true when sent. */

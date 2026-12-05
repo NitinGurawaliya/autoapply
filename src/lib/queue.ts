@@ -59,6 +59,8 @@ export const WHATSAPP_NUDGE_QUEUE = "whatsapp-nudge";
 export const WHATSAPP_SEND_QUEUE = "whatsapp-send";
 /** Y13: a resume sent as a WhatsApp document, downloaded and read (modules/whatsapp/resume.ts, worker/handlers/whatsapp-resume.ts). */
 export const WHATSAPP_RESUME_QUEUE = "whatsapp-resume";
+/** Y15: one new user's feed, built while they answer the last onboarding steps; then `feed_ready` into their inbound group. */
+export const WHATSAPP_WARM_QUEUE = "whatsapp-warm";
 
 async function ensureQueue(boss: PgBoss, name: string, options?: Parameters<PgBoss["createQueue"]>[1]) {
   const existing = await boss.getQueue(name);
@@ -85,7 +87,7 @@ export function getBoss(role: "web" | "worker" = "web") {
     boss.on("error", (error: Error) => console.error(`queue: ${error.message.slice(0, 160)}`));
     const starting = boss.start().then(async (started) => {
       await Promise.all([
-        ...[...APPLY_QUEUES, INGEST_QUEUE, PRESCAN_QUEUE, DISCOVER_QUEUE, BOARD_DAY_QUEUE, INGEST_TICK_QUEUE, SOURCE_CONNECT_QUEUE, INGEST_SOURCE_QUEUE, SOURCE_INGEST_TICK, READER_PLAN_QUEUE, READER_RUN_QUEUE, WHATSAPP_INBOUND_QUEUE, WHATSAPP_NUDGE_QUEUE, WHATSAPP_SEND_QUEUE, WHATSAPP_RESUME_QUEUE].map((name) => ensureQueue(started, name)),
+        ...[...APPLY_QUEUES, INGEST_QUEUE, PRESCAN_QUEUE, DISCOVER_QUEUE, BOARD_DAY_QUEUE, INGEST_TICK_QUEUE, SOURCE_CONNECT_QUEUE, INGEST_SOURCE_QUEUE, SOURCE_INGEST_TICK, READER_PLAN_QUEUE, READER_RUN_QUEUE, WHATSAPP_INBOUND_QUEUE, WHATSAPP_NUDGE_QUEUE, WHATSAPP_SEND_QUEUE, WHATSAPP_RESUME_QUEUE, WHATSAPP_WARM_QUEUE].map((name) => ensureQueue(started, name)),
         // One job per company at most, queued or running: a company still waiting is not sent again by the next tick.
         ensureQueue(started, INGEST_COMPANY_QUEUE, { policy: "exclusive" }),
       ]);
@@ -191,6 +193,12 @@ export async function enqueueWhatsAppInbound(data: object, group: string) {
 export async function enqueueWhatsAppResume(data: { userId: string; mediaId: string; group: string; emailLater: boolean }) {
   const boss = await getBoss();
   return boss.send(WHATSAPP_RESUME_QUEUE, data, { singletonKey: data.userId, retryLimit: 1, retryDelay: 5, expireInSeconds: 120, deleteAfterSeconds: 3600 });
+}
+
+/** Y15: build one user's feed now (singleton per user: a second tap while it builds adds nothing). Ids only. */
+export async function enqueueWhatsAppWarm(data: { userId: string; group: string }) {
+  const boss = await getBoss();
+  return boss.send(WHATSAPP_WARM_QUEUE, data, { singletonKey: data.userId, retryLimit: 1, retryDelay: 10, expireInSeconds: 600, deleteAfterSeconds: 3600 });
 }
 
 /**

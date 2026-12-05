@@ -16,12 +16,12 @@ export type ResumeFailure = MediaErrorKind | "read_failed";
 export type ResumeJob = { userId: string; mediaId: string; group: string; emailLater: boolean };
 
 /** An event the worker puts into a user's `whatsapp-inbound` group instead of a message from them (TDD 4.2). */
-export type InternalEvent = { internal: "resume_read"; userId: string } | { internal: "resume_failed"; userId: string; failure: ResumeFailure };
+export type InternalEvent = { internal: "resume_read"; userId: string } | { internal: "resume_failed"; userId: string; failure: ResumeFailure } | { internal: "feed_ready"; userId: string };
 
 export function isInternalEvent(data: unknown): data is InternalEvent {
   if (!data || typeof data !== "object") return false;
   const value = data as { internal?: unknown; userId?: unknown };
-  return (value.internal === "resume_read" || value.internal === "resume_failed") && typeof value.userId === "string";
+  return (value.internal === "resume_read" || value.internal === "resume_failed" || value.internal === "feed_ready") && typeof value.userId === "string";
 }
 
 /** The webhook's mime and size, before anything is queued: W6a for anything not a PDF, W6b over 5 MB (the download checks again). */
@@ -73,7 +73,7 @@ export async function readWhatsAppResume(job: ResumeJob, deps: ResumeDeps): Prom
 
 /** What an internal event says in the chat for a user who is not onboarding (S3). Y14 adds the onboarding steps. */
 export function resumeEventReply(event: InternalEvent): string {
-  if (event.internal === "resume_read") return copy.resumeUpdated;
+  if (event.internal !== "resume_failed") return copy.resumeUpdated;
   switch (event.failure) {
     case "not_pdf":
       return copy.resumeNotPdf;
