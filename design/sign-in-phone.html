@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SwipeApply: sign in with your WhatsApp number (Y12)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Tokens as src/app/globals.css (look B): light on .light, dark on .dark. Radii 6 / 10 / 16. */
+  .light { --background:#f6f6f7; --foreground:#16171a; --card:#ffffff; --primary:#c6f432; --primary-foreground:#16171a; --muted:#eeeef1; --muted-foreground:#6b6e75; --destructive:#b42318; --border:#e6e6ea; --line-strong:#d4d4da; --input:#cfcfd4; --ring:#16171a; --disabled:#e4e4e7; --disabled-text:#9a9ca3; }
+  .dark  { --background:#0e0f11; --foreground:#f2f2f3; --card:#1a1b1f; --primary:#c6f432; --primary-foreground:#16171a; --muted:#24252a; --muted-foreground:#a1a4ab; --destructive:#fca5a5; --border:#2a2b30; --line-strong:#3a3b41; --input:#3a3b41; --ring:#c6f432; --disabled:#2c2d33; --disabled-text:#6b6e75; }
+
+  body { margin:0; background:#d9d9de; font-family:'Schibsted Grotesk', system-ui, sans-serif; color:#16171a; }
+  header.page { padding:32px 40px 8px; max-width:1200px; }
+  header.page h1 { font-size:24px; font-weight:600; margin:0 0 8px; }
+  header.page p { font-size:15px; margin:0; color:#4a4c52; max-width:760px; line-height:1.45; }
+  .row { display:flex; gap:28px; padding:24px 40px 40px; overflow-x:auto; align-items:flex-start; }
+  .row-title { padding:16px 40px 0; font-size:17px; font-weight:600; }
+  figure { margin:0; flex:none; }
+  figcaption { font-size:13px; color:#4a4c52; margin:10px 2px 0; width:390px; }
+
+  .phone { width:390px; height:844px; box-sizing:border-box; background:var(--background); color:var(--foreground); border-radius:16px; overflow:hidden; display:flex; flex-direction:column; padding:24px 24px 28px; position:relative; }
+  .mark { display:flex; align-items:center; gap:8px; font-size:17px; font-weight:600; letter-spacing:-0.01em; }
+  .mark i { width:22px; height:22px; border-radius:6px; background:var(--primary); display:block; box-shadow: inset 0 0 0 0.5px #16171a; }
+  .back { display:inline-flex; align-items:center; gap:6px; height:44px; margin:-10px 0 0 -6px; padding:0 6px; font-size:15px; color:var(--foreground); background:none; border:0; font-family:inherit; }
+  .back svg { width:18px; height:18px; }
+
+  h2 { font-size:24px; font-weight:600; line-height:1.2; letter-spacing:-0.01em; margin:40px 0 0; }
+  .lead { font-size:15px; line-height:1.45; color:var(--muted-foreground); margin:10px 0 0; }
+  .lead b { color:var(--foreground); font-weight:500; }
+
+  label.meta { display:block; font-size:13px; color:var(--muted-foreground); margin:28px 0 8px; }
+  .field { display:flex; height:52px; border-radius:10px; background:var(--card); box-shadow: inset 0 0 0 1px var(--input); overflow:hidden; }
+  .field.focus { box-shadow: inset 0 0 0 1px var(--ring), 0 0 0 3px color-mix(in srgb, var(--ring) 18%, transparent); }
+  .field.error { box-shadow: inset 0 0 0 1px var(--destructive); }
+  .field .cc { display:flex; align-items:center; gap:6px; padding:0 12px 0 14px; font-size:17px; border-right:0.5px solid var(--line-strong); color:var(--foreground); }
+  .field .cc svg { width:14px; height:14px; color:var(--muted-foreground); }
+  .field .num { flex:1; display:flex; align-items:center; padding:0 14px; font-size:17px; letter-spacing:0.02em; }
+  .field .num.placeholder { color:var(--muted-foreground); letter-spacing:0; }
+  .caret { display:inline-block; width:1.5px; height:20px; background:var(--foreground); margin-left:1px; }
+
+  .cells { display:flex; gap:8px; margin-top:28px; }
+  .cell { flex:1; height:56px; border-radius:10px; background:var(--card); box-shadow: inset 0 0 0 1px var(--input); display:flex; align-items:center; justify-content:center; font-size:24px; font-weight:500; font-variant-numeric:tabular-nums; }
+  .cell.focus { box-shadow: inset 0 0 0 1px var(--ring), 0 0 0 3px color-mix(in srgb, var(--ring) 18%, transparent); }
+  .cells.error .cell { box-shadow: inset 0 0 0 1px var(--destructive); }
+  .cells.dim .cell { color:var(--muted-foreground); }
+
+  .msg { font-size:13px; line-height:1.4; margin:10px 0 0; color:var(--destructive); }
+  .msg.plain { color:var(--foreground); }
+  .msg em { font-style:normal; font-weight:600; }
+
+  .links { display:flex; gap:20px; margin-top:16px; }
+  .text-btn { height:44px; display:inline-flex; align-items:center; padding:0; background:none; border:0; font-family:inherit; font-size:15px; font-weight:500; color:var(--foreground); text-decoration:underline; text-underline-offset:3px; text-decoration-thickness:1px; }
+  .text-btn.off { color:var(--muted-foreground); text-decoration:none; font-variant-numeric:normal; }
+
+  .bottom { margin-top:auto; }
+  .btn { width:100%; height:52px; border-radius:10px; border:0; font-family:inherit; font-size:17px; font-weight:600; display:flex; align-items:center; justify-content:center; gap:10px; }
+  .btn.primary { background:var(--primary); color:var(--primary-foreground); box-shadow: inset 0 0 0 0.5px #16171a; }
+  .btn.primary.loading { opacity:1; }
+  .btn.disabled { background:var(--disabled); color:var(--disabled-text); box-shadow:none; }
+  .btn.outline { background:transparent; color:var(--foreground); box-shadow: inset 0 0 0 1px var(--line-strong); font-weight:500; }
+  .spin { width:18px; height:18px; border-radius:50%; border:2px solid rgb(22 23 26 / 25%); border-top-color:#16171a; }
+  .consent { font-size:13px; line-height:1.45; color:var(--muted-foreground); margin:14px 0 0; }
+  .consent a { color:inherit; text-decoration:underline; text-underline-offset:2px; }
+  .move { border-top:0.5px solid var(--border); margin-top:22px; padding-top:14px; font-size:13px; color:var(--muted-foreground); line-height:1.4; }
+  .move a { color:var(--foreground); font-weight:500; text-decoration:underline; text-underline-offset:3px; display:inline-flex; align-items:center; min-height:44px; }
+  .notes { padding:0 40px 48px; max-width:900px; font-size:15px; line-height:1.5; color:#2b2c30; }
+  .notes h3 { font-size:17px; margin:24px 0 6px; }
+  .notes li { margin:4px 0; }
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>Sign in with your WhatsApp number</h1>
+  <p>Y12 mockup for approval (docs/whatsapp-onboarding/TDD.md 4.5 S2 and S4, 5). Every state of the number and code screens, and <code>/add-number</code>, at 390 px in light and dark. Copy is the TDD's. One primary action per screen; errors are plain sentences under the field, in the field's outline, never a banner.</p>
+</header>
+
+<template id="screens">
+  <!-- 1 number -->
+  <figure data-cap="1 · Number. The default screen while PHONE_SIGNIN is on. The Google line shows only until GOOGLE_SIGNIN_UNTIL.">
+    <div class="phone">
+      <div class="mark"><i></i>swipeapply</div>
+      <h2>Sign in with your WhatsApp number</h2>
+      <p class="lead">We send a 6-digit code to WhatsApp. No password.</p>
+      <label class="meta">Mobile number</label>
+      <div class="field focus"><span class="cc">+91<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6l4 4 4-4"/></svg></span><span class="num">98765 43<span class="caret"></span></span></div>
+      <div class="bottom">
+        <button class="btn primary">Send code</button>
+        <p class="consent">We'll send a code on WhatsApp. By continuing you agree to the <a>Terms</a> and <a>Privacy Policy</a> and to messages from SwipeApply on WhatsApp.</p>
+        <div class="move">Signed up with Google before?<br><a>Sign in once to add your number</a></div>
+      </div>
+    </div>
+  </figure>
+  <!-- 2 sending -->
+  <figure data-cap="2 · Sending. The button keeps its size and shows a spinner; the field is read-only until the answer.">
+    <div class="phone">
+      <div class="mark"><i></i>swipeapply</div>
+      <h2>Sign in with your WhatsApp number</h2>
+      <p class="lead">We send a 6-digit code to WhatsApp. No password.</p>
+      <label class="meta">Mobile number</label>
+      <div class="field"><span class="cc">+91<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6l4 4 4-4"/></svg></span><span class="num">98765 43482</span></div>
+      <div class="bottom">
+        <button class="btn primary loading" aria-busy="true"><span class="spin"></span>Sending code</button>
+        <p class="consent">We'll send a code on WhatsApp. By continuing you agree to the <a>Terms</a> and <a>Privacy Policy</a> and to messages from SwipeApply on WhatsApp.</p>
+        <div class="move">Signed up with Google before?<br><a>Sign in once to add your number</a></div>
+      </div>
+    </div>
+  </figure>
+  <!-- 3 code -->
+  <figure data-cap="3 · Code. The number masked; paste or type fills the cells; the sixth digit submits. Send again counts down 30 s.">
+    <div class="phone">
+      <button class="back"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 3L5 8l5 5"/></svg>Back</button>
+      <h2>Enter the code</h2>
+      <p class="lead">Enter the 6-digit code we sent on WhatsApp to <b>+91 ••••• ••482</b>.</p>
+      <div class="cells"><span class="cell">4</span><span class="cell">0</span><span class="cell focus"><span class="caret"></span></span><span class="cell"></span><span class="cell"></span><span class="cell"></span></div>
+      <div class="links"><button class="text-btn off">Send again in 24 s</button><button class="text-btn">Change number</button></div>
+      <div class="bottom"><button class="btn disabled">Sign in</button></div>
+    </div>
+  </figure>
+  <!-- 4 wrong -->
+  <figure data-cap="4 · Wrong code, tries left. The cells keep the digits so a typo can be fixed; after 5 wrong tries the code is dead (as expired).">
+    <div class="phone">
+      <button class="back"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 3L5 8l5 5"/></svg>Back</button>
+      <h2>Enter the code</h2>
+      <p class="lead">Enter the 6-digit code we sent on WhatsApp to <b>+91 ••••• ••482</b>.</p>
+      <div class="cells error"><span class="cell">4</span><span class="cell">0</span><span class="cell">7</span><span class="cell">1</span><span class="cell">9</span><span class="cell">3</span></div>
+      <p class="msg" role="alert">That code isn't right. 4 tries left.</p>
+      <div class="links"><button class="text-btn">Send again</button><button class="text-btn">Change number</button></div>
+      <div class="bottom"><button class="btn primary">Sign in</button></div>
+    </div>
+  </figure>
+  <!-- 5 expired -->
+  <figure data-cap="5 · Expired (10 minutes, or 5 wrong tries). The digits are greyed out; Send again is the one action.">
+    <div class="phone">
+      <button class="back"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 3L5 8l5 5"/></svg>Back</button>
+      <h2>Enter the code</h2>
+      <p class="lead">Enter the 6-digit code we sent on WhatsApp to <b>+91 ••••• ••482</b>.</p>
+      <div class="cells dim"><span class="cell">4</span><span class="cell">0</span><span class="cell">7</span><span class="cell">1</span><span class="cell">9</span><span class="cell">3</span></div>
+      <p class="msg" role="alert">That code has expired. Send a new one.</p>
+      <div class="links"><button class="text-btn">Change number</button></div>
+      <div class="bottom"><button class="btn primary">Send a new code</button></div>
+    </div>
+  </figure>
+  <!-- 6 not on whatsapp -->
+  <figure data-cap="6 · Not on WhatsApp (Meta 131026). Back on the number screen, the field outlined, the number kept for a fix.">
+    <div class="phone">
+      <div class="mark"><i></i>swipeapply</div>
+      <h2>Sign in with your WhatsApp number</h2>
+      <p class="lead">We send a 6-digit code to WhatsApp. No password.</p>
+      <label class="meta">Mobile number</label>
+      <div class="field error"><span class="cc">+91<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6l4 4 4-4"/></svg></span><span class="num">98765 43482</span></div>
+      <p class="msg" role="alert">We couldn't reach this number on WhatsApp. Check it; SwipeApply works through WhatsApp.</p>
+      <div class="bottom">
+        <button class="btn primary">Send code</button>
+        <p class="consent">We'll send a code on WhatsApp. By continuing you agree to the <a>Terms</a> and <a>Privacy Policy</a> and to messages from SwipeApply on WhatsApp.</p>
+      </div>
+    </div>
+  </figure>
+  <!-- 7 rate limited -->
+  <figure data-cap="7 · Rate limited (3 in 15 minutes, 6 a day, 20 an hour per address). The time comes from Retry-After, in words.">
+    <div class="phone">
+      <div class="mark"><i></i>swipeapply</div>
+      <h2>Sign in with your WhatsApp number</h2>
+      <p class="lead">We send a 6-digit code to WhatsApp. No password.</p>
+      <label class="meta">Mobile number</label>
+      <div class="field"><span class="cc">+91<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6l4 4 4-4"/></svg></span><span class="num">98765 43482</span></div>
+      <p class="msg plain" role="alert">Too many codes for this number. Try again in an hour.</p>
+      <div class="bottom">
+        <button class="btn disabled">Send code</button>
+        <p class="consent">We'll send a code on WhatsApp. By continuing you agree to the <a>Terms</a> and <a>Privacy Policy</a> and to messages from SwipeApply on WhatsApp.</p>
+      </div>
+    </div>
+  </figure>
+  <!-- 8 unavailable -->
+  <figure data-cap="8 · Unavailable (503 code_unavailable). The way in that needs no template: write app in the chat for a one-time link.">
+    <div class="phone">
+      <div class="mark"><i></i>swipeapply</div>
+      <h2>Sign in with your WhatsApp number</h2>
+      <p class="lead">We send a 6-digit code to WhatsApp. No password.</p>
+      <label class="meta">Mobile number</label>
+      <div class="field"><span class="cc">+91<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6l4 4 4-4"/></svg></span><span class="num">98765 43482</span></div>
+      <p class="msg plain" role="alert">We can't send codes right now. Write <em>app</em> to us on WhatsApp for a sign-in link.</p>
+      <div class="bottom">
+        <button class="btn primary">Open WhatsApp</button>
+        <p class="consent">Opens a chat with SwipeApply with <em>app</em> typed in.</p>
+      </div>
+    </div>
+  </figure>
+  <!-- 9 add number -->
+  <figure data-cap="9 · /add-number. After a Google sign-in with no number, during the move. Later goes to the feed until the last day.">
+    <div class="phone">
+      <div class="mark"><i></i>swipeapply</div>
+      <h2>Add your WhatsApp number</h2>
+      <p class="lead">From 4 January it's how you sign in.</p>
+      <label class="meta">Mobile number</label>
+      <div class="field focus"><span class="cc">+91<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6l4 4 4-4"/></svg></span><span class="num placeholder">10-digit number<span class="caret"></span></span></div>
+      <div class="bottom">
+        <button class="btn primary">Send code</button>
+        <div class="links" style="justify-content:center;margin-top:8px"><button class="text-btn">Later</button></div>
+      </div>
+    </div>
+  </figure>
+</template>
+
+<div class="row-title">Light</div>
+<div class="row light" id="light"></div>
+<div class="row-title">Dark</div>
+<div class="row dark" id="dark"></div>
+
+<section class="notes">
+  <h3>Behaviour</h3>
+  <ul>
+    <li>The field takes digits only, formats as 5 + 5, and accepts a pasted +91 number. Only +91 in the first release (the country list is <code>phone_signin_countries</code>); the chevron stays for later.</li>
+    <li>The code cells are one input (<code>autocomplete="one-time-code"</code>, numeric keyboard) drawn as six cells; WhatsApp's Copy code then paste fills all six and submits.</li>
+    <li>A new number lands on <code>/onboarding/resume</code>, a linked one on <code>/feed</code>. Change number and Back return to the number with it kept.</li>
+    <li>After the last day of the move the Google line and Later go; <code>/add-number</code> is reached only from Account.</li>
+    <li>Loading of the code check: the Sign in button shows the spinner as Sending does. A network error: "That didn't go through. Try again." under the field.</li>
+  </ul>
+</section>
+
+<script>
+  const t = document.getElementById('screens');
+  for (const id of ['light', 'dark']) {
+    const row = document.getElementById(id);
+    row.append(t.content.cloneNode(true));
+    for (const fig of row.querySelectorAll('figure')) {
+      const cap = document.createElement('figcaption');
+      cap.textContent = fig.dataset.cap;
+      fig.append(cap);
+    }
+  }
+</script>
+</body>
+</html>
