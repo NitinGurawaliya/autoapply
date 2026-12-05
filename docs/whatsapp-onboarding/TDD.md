@@ -1,8 +1,8 @@
 # Onboarding on WhatsApp, and the phone number as the account — technical design (Phase Y, Y10–Y16)
 
-Version 1, 5 Dec 2026. The owner asked on 5 Dec for users to do as much as possible from WhatsApp with as little interaction as possible, and pointed at Backdoor AI (backdoorai.app), which onboards entirely in the chat. The same day they decided how identity works (§11): **the phone number is the account**. A message from a number proves the sender has it, so a person who starts in the chat is never sent a code. On the web, a person signs in by typing their number and the code we send them **on WhatsApp**, and that one step also links WhatsApp. ARCHITECTURE stays the source of truth: each task below copies its decision into §6.26 (WhatsApp) and §11 (env) in the same change.
+Version 2, 5 Dec 2026 (version 1, the same day, kept Google sign-in beside the phone). The owner asked on 5 Dec for users to do as much as possible from WhatsApp with as little interaction as possible, and pointed at Backdoor AI (backdoorai.app), which onboards entirely in the chat. The same day they decided how identity works (§11): **the phone number is the account**. A message from a number proves the sender has it, so a person who starts in the chat is never sent a code. On the web, a person signs in by typing their number and the code we send them **on WhatsApp**, and that one step also links WhatsApp. Later the same day the owner made this the only way to sign in (D5): Google sign-in is retired after a 30-day move for existing users, and the email is only what goes on forms, never part of identity. ARCHITECTURE stays the source of truth: each task below copies its decision into §6.26 (WhatsApp) and §11 (env) in the same change.
 
-The shape in one line: **a stranger's "hi" becomes an onboarding conversation, not a pointer to the website.** The conversation is a fixed sequence of steps with buttons and lists (not the model), whose answers are saved where the web onboarding saves them, and it ends with the first job cards in the chat. What changes is identity (a User can exist without Google), the stranger path in `inbound.ts`, a resume read from a WhatsApp document, and a phone-code sign-in on the web.
+The shape in one line: **a stranger's "hi" becomes an onboarding conversation, not a pointer to the website.** The conversation is a fixed sequence of steps with buttons and lists (not the model), whose answers are saved where the web onboarding saves them, and it ends with the first job cards in the chat. What changes is identity (the number is the only sign-in, and Google is retired), the stranger path in `inbound.ts`, a resume read from a WhatsApp document, and a phone-code sign-in on the web.
 
 ---
 
@@ -11,8 +11,8 @@ The shape in one line: **a stranger's "hi" becomes an onboarding conversation, n
 **Goals**
 - G1. A person taps our `wa.me` link, says "hi", and about 3 minutes later has a profile, the standing answers our forms need, and their first job card in the chat. It takes one typed message (their current CTC), one file (the resume) and taps for everything else.
 - G2. No form, no website and no sign-in for a chat-first user. The number they write from is their identity.
-- G3. On the web, "Sign in with your WhatsApp number": they type the number, a 6-digit code arrives on WhatsApp, and typing it signs them in. A new number gets an account; a known number gets its account. Google sign-in stays.
-- G4. One account per person across both clients. A chat-first user who opens the web with their number sees the same profile. A Google user who signs in with their number, or links it, has the number joined to their account. A merge is never made on an email someone typed.
+- G3. On the web, "Sign in with your WhatsApp number": they type the number, a 6-digit code arrives on WhatsApp, and typing it signs them in. A new number gets an account; a known number gets its account. It is the only way to sign in (D5): Google sign-in is kept for 30 days only so existing users can add their number, then removed.
+- G4. One account per person: the number. A chat-first user who opens the web with their number sees the same profile. An existing Google user adds their number once (S4) and signs in with it from then on. The email is form data (`Profile.email`, not unique): two accounts may give the same email, and there is nothing to merge.
 - G5. Every answer a form needs is the user's own (CLAUDE.md hard rules): pay and notice are asked, never drafted; citizenship and acknowledgements are asked; relocation and sponsorship are guessed per job from citizenship (guess and send, `modules/apply/abroad.ts`, `sponsorship.ts`), exactly as for web users.
 - G6. Onboarding resumes where it stopped. The next step is worked out from what the database already holds, so a person who leaves after the resume and writes again two days later picks up at the first missing answer. A web user who already answered something is not asked again in the chat.
 - G7. Personal data rules hold: the resume is stored only through `lib/storage.ts`; the number only in `WhatsAppLink.phone`; no resume text, email, number or code in any log, event or stored message; the email is shown masked in the chat.
@@ -21,7 +21,7 @@ The shape in one line: **a stranger's "hi" becomes an onboarding conversation, n
 - Reading a LinkedIn URL. Backdoor accepts one; we would have to fetch someone's LinkedIn page, which our sources rule does not allow (CLAUDE.md: only the user's own profile, through their own signed-in account). The resume step points to LinkedIn's own "Save to PDF" instead.
 - A profile without a resume file. Forms upload a resume; a profile that cannot apply would only delay the moment the user finds that out (default D7, §11).
 - Voice notes and photos of a resume. A voice note gets the help line; a photo gets "send it as a PDF".
-- SMS codes. Codes go on WhatsApp only (owner, 5 Dec). A number that is not on WhatsApp cannot sign in with a code; it can use Google.
+- SMS codes. Codes go on WhatsApp only (owner, 5 Dec). A number that is not on WhatsApp cannot sign in; SwipeApply needs WhatsApp.
 - The model in onboarding. Every onboarding message is code; free text there is read by rules. Pay, notice and the rest are sensitive (CLAUDE.md), and a fixed sequence is faster to tap than a chat.
 - Editing the whole profile in the chat (skills, experience, education). The web's Account and Profile screens keep that; the chat covers the onboarding answers and a resume replacement.
 - Marketing funnels (click-to-WhatsApp ads, referral codes). Later, with marketing.
@@ -65,6 +65,7 @@ Sources in §12.
 | **A. Our own route that checks the WhatsApp code and creates an Auth.js database session** | **Chosen**: database sessions stay, and so do `auth()`, the proxy and sign-out |
 | B. Auth.js Credentials provider | Needs JWT sessions, which would change every session read and the proxy's profile flag |
 | C. An OTP vendor (Twilio Verify, MSG91) | A second vendor for something Meta's authentication template does; SMS is out (owner) |
+| D. Keep Google beside the phone | Two identities per person, one found by email and one by number, and a merge flow to join them (version 1). Retired by the owner on 5 Dec (D5) |
 
 **The onboarding conversation**
 
@@ -86,9 +87,9 @@ Sources in §12.
 2. **Onboarding** (`modules/whatsapp/onboard.ts`, new). This is pure given a store and senders, like `conversation.ts`. `nextStep(facts)` returns the first missing step (§4.4). `ask(step)` builds the message (`copy.ts`, `cards.ts`). `answer(step, message)` reads a tap or text with rules (`onboard-parse.ts`: CTC, email, country, track names) and saves it.
 3. **Phone identity** (`modules/whatsapp/identity.ts`, new). `createPhoneUser({ phone, name, source, isTest })` makes the User (`createdVia`, placeholder email), the link and, for a test number, an empty test flag kept until the profile exists (§4.8). It also has `isPlaceholderEmail(email)`.
 4. **Resume intake** (`client.ts downloadMedia`, `worker/handlers/whatsapp-resume.ts`, new). The download checks the type and size, then `ingestResume(userId, bytes, { emailLater: true })`. The result goes back to the conversation as an internal message in the user's inbound group (§4.2).
-5. **Phone codes** (`modules/whatsapp/phone-code.ts`, new). This module makes, sends and checks a 6-digit code (`PhoneCode` rows, hashed) for three purposes: `signin`, `link` and `merge`. The code goes out in the `swipeapply_code` authentication template through `client.sendTemplate`.
-6. **Session minting** (`src/lib/phone-session.ts`, new, web only). It creates the `Session` row and sets the Auth.js cookie. Only `/api/auth/phone/verify` and the merge route call it.
-7. **Web UI.** `/sign-in` gets the number and code screens. Account's WhatsApp card gets "Link with a code" beside the Join link and, for a phone-first user, "Connect Google". `/whatsapp/merge` is a one-screen page that asks for Google sign-in (§4.5 S5).
+5. **Phone codes** (`modules/whatsapp/phone-code.ts`, new). This module makes, sends and checks a 6-digit code (`PhoneCode` rows, hashed) for three purposes: `signin`, `link` (an existing Google user adding their number) and `change` (a new number). It also makes the one-time chat sign-in link (`chatlink`), the fallback when codes can't be sent. The code goes out in the `swipeapply_code` authentication template through `client.sendTemplate`.
+6. **Session minting** (`src/lib/phone-session.ts`, new, web only). It creates the `Session` row and sets the Auth.js cookie. Only `/api/auth/phone/verify` and the chat sign-in link's route (`/api/auth/phone/chat`) call it.
+7. **Web UI.** `/sign-in` has only the number and code screens, plus, for the 30 days of the move, "Signed up with Google before?". After a Google sign-in, a user with no number gets the one-screen `/add-number`. Account's WhatsApp card shows the number, "Change number", "Stop messages" and "Delete account". There is no Unlink, because the number is the account.
 8. **First cards** (`worker.ts`, `modules/jobs/warm.ts warmUser`, extracted from `warmFeeds`). The user's feed starts building the moment the tracks are confirmed, and the last step sends the first card, or sends it when the feed is ready.
 
 ### 4.2 Queues (pg-boss)
@@ -119,15 +120,15 @@ model WhatsAppLink {
   consentAt DateTime?
 }
 
-/// Y11: a one-time code sent on WhatsApp (signin, link) or a one-time merge token (merge). Never the number,
+/// Y11: a one-time code sent on WhatsApp (signin, link, change) or a one-time chat sign-in token (chatlink). Never the number,
 /// never the code: phoneKey is the HMAC of the number (state.ts), codeHash the HMAC of the code with PHONE_CODE_SECRET.
 model PhoneCode {
   id        String    @id @default(cuid())
   phoneKey  String
-  purpose   String              // signin | link | merge
-  userId    String?             // link: the signed-in user asking; merge: the chat-made user to fold in
+  purpose   String              // signin | link | change | chatlink
+  userId    String?             // link, change: the signed-in user asking; chatlink: the user it signs in
   codeHash  String
-  expiresAt DateTime            // signin, link: 10 minutes; merge: 15 minutes
+  expiresAt DateTime            // signin, link, change: 10 minutes; chatlink: 15 minutes
   attempts  Int       @default(0)
   usedAt    DateTime?
   createdAt DateTime  @default(now())
@@ -140,7 +141,7 @@ Migration `20261206000000_whatsapp_onboarding`: additive (two columns with defau
 **The placeholder email.** A phone-made User gets `phone-<uuid>@users.swipeapply.invalid` (`identity.ts placeholderEmail()`, a random UUID, so it never collides and says nothing about the number). The rest of the code must never show it, send it to a form or treat it as real:
 - `saveParsedResume` uses the account email as a fallback only when `!isPlaceholderEmail(email)`. With `{ emailLater: true }` (phone users) a resume without an email still saves, with `Profile.email = ""`, and the onboarding email step fills it.
 - The runner refuses before the browser opens when `Profile.email` is empty or a placeholder (`governance.check('submit')` gets the rule `profile_email_missing`, which writes a `block` event). Onboarding means this never happens, but the rule makes it impossible.
-- Account shows "No email yet" instead of the placeholder. When the user connects Google (§4.5 S6), `User.email` becomes the Google email if no other User has it.
+- Account shows "No email yet" instead of the placeholder until onboarding fills `Profile.email`. `User.email` stays the placeholder for phone-made users (nothing reads it once Google is gone); existing users keep theirs.
 
 **The conversation state** (`WhatsAppLink.state`, Zod in `state.ts`; no schema change):
 
@@ -186,7 +187,7 @@ Why this order. Steps 2–4 need nothing from the resume, so they are asked whil
 - A tap or a text that fits `asking`: save, `misses = 0`, ask `nextStep`. If the next step needs the parse and `resume = reading`, send W5 ("Still reading your resume") and set `asking = null`. The internal `resume_read` asks it.
 - A text that doesn't fit: the first time, the question is restated with what it expects (`misses = 1`). The second time, W10 (help) and the question again.
 - **Consent words always go first** (`consent.ts`, as for linked users): `stop` → `confirm_stop` → stopped. The link and the partial profile are kept; the user's next message continues onboarding where it stopped.
-- `help` → W10. `app` or `login` → W11 (the sign-in page; the code comes here). `reset` from a number in `WHATSAPP_TEST_NUMBERS` deletes the user (§4.8). The agent is never called in this mode.
+- `help` → W10. `app` or `login` → W11 (a one-time sign-in link to the web, which also works for a user who has finished onboarding). `reset` from a number in `WHATSAPP_TEST_NUMBERS` deletes the user (§4.8). The agent is never called in this mode.
 - The internal `resume_read`: `resume = read`, ask `nextStep` when `asking` is null. `resume_failed`: `resume = failed`, send the failure line (W6a to W6d) and set `asking = resume`, so the next document is read. Questions already answered stay answered.
 - The internal `feed_ready`: if every step is done and no card has gone, send the first card (W8b) → `mode: "deck"`.
 - Done: W8a and the first card from today's set if `ensureDailySet` has one, else W8c ("Finding your jobs") and the card follows on `feed_ready`. The mode becomes `deck` (or `idle` while waiting). From here on it is the normal chat, Y3 to Y9.
@@ -200,7 +201,7 @@ Why this order. Steps 2–4 need nothing from the resume, so they are asked whil
 3. Tap Get started → global check `whatsapp_signups_per_day` (W12 when it's full) → `createPhoneUser({ phone, name, source: "chat", isTest: testNumbers().includes(phone) })` in one transaction: `User { email: placeholder, name, createdVia: "whatsapp" }` and `WhatsAppLink { phone, source: "chat", consentAt: now, lastInboundAt: now, state: onboard }`. If the number got linked by someone else in the meantime (unique `phone`), the insert fails and the message is handled as a linked user's. Funnel `whatsapp_onboard_start` → W3.
 4. Document → `onboard.answer(resume)`: the mime is `application/pdf` (else W6a) and the `size` is at most 5 MB (else W6b, size from the webhook; the download checks again) → `resume = reading` → enqueue `whatsapp-resume` → W4 ("Got it, reading it") and Q1 at once.
 5. `whatsapp-resume`: `client.downloadMedia(mediaId)` → the bytes (size and `%PDF` checked) → `ingestResume(userId, bytes, { emailLater: true, nameFallback: user.name })` → stored at `resumes/{userId}/resume.pdf` through `storage.put` → `enqueuePrescan(userId, "resume")` → internal `resume_read` (or `resume_failed` with the failure) into the user's inbound group. The bytes live only in memory, and nothing about the file is logged except its size bucket and the failure kind.
-6. Q1 to Q3 are answered → `upsert` with `source = user` and the question's words. Q4 (the email from the parse, masked) → Yes → `Profile.email` confirmed. Use another → typed and validated → saved. If the email belongs to another User, go to S5.
+6. Q1 to Q3 are answered → `upsert` with `source = user` and the question's words. Q4 (the email from the parse, masked) → Yes → `Profile.email` confirmed. Use another → typed and validated → saved. Another account giving the same email changes nothing (S5).
 7. Q5: the tracks from `tracksOf(profile)` → Looks right → `Profile.tracks` saved (the same write the confirm screen makes, through `modules/profile`) → enqueue `whatsapp-warm`. Q6 to Q8 answered.
 8. Done → `ensureDailySet` already built → W8a and the first card, `mode: "deck"`. Otherwise W8c, and `feed_ready` sends W8b and the card. Funnel `whatsapp_onboard_done` with the seconds since `startedAt`.
 
@@ -215,14 +216,14 @@ Why this order. Steps 2–4 need nothing from the resume, so they are asked whil
 **S3. A linked user sends a document (Y13)**
 A linked user who is not onboarding and sends a PDF gets "Replace your resume with this one?" [Replace] [No]. Replace → `whatsapp-resume` with `emailLater: false` (the merge rules of `saveParsedResume`: the user's own details and answers stay) → "Updated your resume." This takes over the old Y8 (§10).
 
-**S4. Linking a number from Account with a code (Y12)**
-A signed-in Google user → WhatsApp card → "Link with a code" → number → `POST /api/whatsapp/link/code { phone }` (purpose `link`, `userId` = the session's) → code on WhatsApp → `POST /api/whatsapp/link/verify { phone, code }` → `claimLinkByCode`. This makes the same checks as `claimLink`: a number linked to another user is refused (409 `number_in_use`), and a test profile needs a test number. `source = phone_code`, `consentAt = now`. The Join link stays on the card ("Or send a message from WhatsApp"); it needs no template and works before `swipeapply_code` is approved.
+**S4. An existing Google user adds their number (Y12, Y16)**
+For the 30 days after `PHONE_SIGNIN` goes on, `/sign-in` keeps "Signed up with Google before? Sign in once to add your number". After that Google sign-in, a user with no `WhatsAppLink` lands on `/add-number`, and Account's card offers the same: number → `POST /api/whatsapp/link/code { phone }` (purpose `link`, `userId` = the session's) → code on WhatsApp → `POST /api/whatsapp/link/verify { phone, code }` → `claimLinkByCode`. This makes the same checks as `claimLink`. A number linked to another user, a phone-made account included, is refused (409 `number_in_use`: "This number already has its own SwipeApply account"); with 19 users today, the owner joins such a pair by hand. A test profile needs a test number. `source = phone_code`, `consentAt = now`. From then on the user signs in with the number. The 2 users already linked by Join can sign in by number on day one. On the last day (`GOOGLE_SIGNIN_UNTIL`) the Google provider is removed from `src/lib/auth.ts`, and a user who never added a number is helped by hand (6 users were active in the 30 days to 5 Dec). The Join link stays on the card during the move; it needs no template.
 
-**S5. The email belongs to an existing account (Y16; default D5, §11)**
-At step 5, the typed or confirmed email equals another User's `email` (or another Profile's) → W13: "That email already has a SwipeApply account. To use it here, open this link and sign in with Google: <link> (15 minutes). Or type another email." The link is `/whatsapp/merge?token=<32 bytes>` (`PhoneCode` purpose `merge`, `userId` = the chat user, the token's hash). The page asks for Google sign-in (Auth.js), then `POST /api/whatsapp/merge { token }`. Only if the signed-in Google user's email equals the email the chat user gave, and the chat user has no application: in one transaction, the `WhatsAppLink` moves to the Google user (keeping `phone`, `consentAt`, `state` reset to idle). Then the chat user's answers that the Google user lacks are copied (`source = user`), and the chat user is deleted (cascade: its resume blob through `storage`). The chat says "Linked to your existing account." and continues that account's chat; no onboarding step is left. If the emails don't match, the page says the link was for a different account and changes nothing. A merge is never made on a typed email alone.
+**S5. The email is form data (D5, §11)**
+The email step saves what the user confirms or types to `Profile.email`, which is not unique. Another account giving the same email changes nothing: the email is where employers write, not who the user is, so there is no check and nothing to merge. A typo costs the user employers' replies, so the chat shows the email masked for a Yes, and Account lets them change it.
 
-**S6. A phone-first user connects Google (Y16)**
-Account → "Connect Google" → `signIn("google")` while signed in. Auth.js links an OAuth account to the signed-in user when that Google account belongs to no one (to verify on beta.32 in Y16; if it does not, a small `/api/auth/link-google` callback does the same through the adapter's `linkAccount`). Then `User.email` = the Google email when it is free and the current one is a placeholder. If that Google account already has its own User, Account says so, and that user can link this number from their account (S4), which needs the phone user to unlink first. Unlinking WhatsApp is refused for a phone-first user who has no Google account (it would lock them out); they get "Delete account" instead.
+**S6. Change number, and a lost phone (Y16)**
+Account → "Change number" → the new number → a code to it (purpose `change`, `userId` = the session's) → verify → `WhatsAppLink.phone` becomes the new number (refused when it already has an account), `lastInboundAt` cleared (the new number has opened no window), and the old number is gone. A user who lost the old phone and cannot sign in is helped by hand: the owner checks who they are and runs `scripts/change-number.ts` (a small later script, not in these tasks). Unlink is replaced by "Stop messages" (`optedOutAt`, as STOP) and "Delete account".
 
 ### 4.6 Speed: where the 3 minutes go
 
@@ -258,7 +259,7 @@ The rate limits use `lib/rate-limit.ts` (`RateEvent` rows) with keys `phone-code
 
 - A number in `WHATSAPP_TEST_NUMBERS` that taps Get started (or verifies a web code for a new account) makes a test user: `createPhoneUser` sets `isTest` when the profile is created. Its applies run only against `/mock/greenhouse` and `/mock/naukri` (CLAUDE.md), unchanged.
 - `reset` from a test number deletes its phone-made user (cascade, the resume blob through `storage`), so the onboarding test can run again from "hi". From any other number, `reset` is ordinary text.
-- A test number that is already linked to a real (Google) user is not touched by `reset` (only `createdVia != google` users are deleted).
+- A test number linked to an account made before Y10 (`createdVia = google`) is not touched by `reset`; only phone-made users are deleted.
 - The existing rule stays: a test profile may link only a test number (`claimLink`, `claimLinkByCode`).
 
 ### 4.9 Security and privacy
@@ -267,7 +268,7 @@ The rate limits use `lib/rate-limit.ts` (`RateEvent` rows) with keys `phone-code
 - **Enumeration.** `start` answers the same for a number with and without an account. `not_on_whatsapp` does reveal that a number has no WhatsApp, which anyone can learn from WhatsApp itself; it is acceptable and tells the person why no code came.
 - **Abuse of paid sends** (authentication messages cost money; a script could make us send thousands): per-number and per-address limits, the country allowlist, and a global alarm line in the report when codes sent in a day exceed 3× the day's sign-ins.
 - **Sessions.** Minted exactly like Auth.js's own: a random token, the Session row, an `httpOnly` cookie with Auth.js's name. Sign-out deletes the row, as now. `phone-session.ts` is the only code outside Auth.js that writes `Session`.
-- **The merge token** is 32 random bytes in the URL; only its hash is stored. It lasts 15 minutes, works once, and acts only for a Google user whose email equals the chat user's email.
+- **The chat sign-in link** (`app` in the chat, the fallback when codes can't be sent, §4.10) is 32 random bytes in the URL; only its hash is stored. It lasts 15 minutes, works once, is sent only as a reply inside the window to the linked number, and signs in only that number's user.
 - **Number and name.** The number is stored only in `WhatsAppLink.phone`. `PhoneCode` and the rate-limit keys use `phoneKey`. The WhatsApp profile name becomes `User.name` (the user can change it on the web); it is not logged. The email is shown masked in the chat (`r•••@gmail.com`), and pay and notice are never echoed ("Saved.").
 - **The resume.** It lives in memory in the worker between the download and `storage.put`, never on disk and never in a log line. A document's `filename` and `caption` are not stored. A failure logs the kind (`not_pdf`, `too_big`, `read_failed`, `download_failed`) and the user id suffix only.
 - **The media download** sends our token only to `graph.facebook.com` and to the `url` Meta returns, after checking that the URL's host ends in `.fbcdn.net` or `.whatsapp.net`. Otherwise the download is refused (`download_failed`), so a forged payload can't make us send the token to someone else (the webhook signature already prevents forged payloads; this is a second guard).
@@ -283,7 +284,7 @@ The rate limits use `lib/rate-limit.ts` (`RateEvent` rows) with keys `phone-code
 | Media download fails (expired, 4xx/5xx) | one retry with a fresh URL from the media id; then W6d ("send it again") |
 | The resume has no name | `nameFallback` = the WhatsApp profile name; if that is empty too, the email step also asks the name ("And your full name, as on job forms?"), a rare extra typed step |
 | The worker is down | inbound jobs wait in the queue (expire after 2 minutes, as now); the user sees nothing; `/api/health` shows the queue |
-| `swipeapply_code` not approved yet, or the send fails | `start` → 503 `code_unavailable`, and the screen says "Sign in with Google for now". Linking falls back to Join. |
+| `swipeapply_code` not approved yet, or the send fails | `PHONE_SIGNIN` stays off, and Google stays, until the template is approved. Once on, a failed send is 503 `code_unavailable`: the screen says to write *app* to us on WhatsApp, and `app` sends the one-time sign-in link (W11), which needs no template because the user wrote first. |
 | A web code verified for a number that a different person later onboards in the chat | impossible: the number has one link; the chat finds the link and continues that user |
 | Signups full | W12; nothing is created; the person can write again the next day |
 | The feed has no set after onboarding (too few fitting jobs) | W8d ("No jobs fit yet. New ones come here as they're posted"), `mode: idle`; Y9's drops send the first fitting job when it arrives |
@@ -291,7 +292,7 @@ The rate limits use `lib/rate-limit.ts` (`RateEvent` rows) with keys `phone-code
 
 ### 4.11 Observability
 
-- `FunnelEvent` steps: `whatsapp_onboard_welcome`, `whatsapp_onboard_start`, `whatsapp_onboard_resume` (detail: `read` or the failure kind), `whatsapp_onboard_step` (detail: the step key, once each), `whatsapp_onboard_done` (detail: seconds since start), `whatsapp_onboard_first_card`, `phone_code_sent`, `phone_code_verified` (detail: `signin_new`, `signin_known`, `link`), `phone_code_failed` (detail: `expired`, `wrong`, `dead`, `not_on_whatsapp`).
+- `FunnelEvent` steps: `whatsapp_onboard_welcome`, `whatsapp_onboard_start`, `whatsapp_onboard_resume` (detail: `read` or the failure kind), `whatsapp_onboard_step` (detail: the step key, once each), `whatsapp_onboard_done` (detail: seconds since start), `whatsapp_onboard_first_card`, `phone_code_sent`, `phone_code_verified` (detail: `signin_new`, `signin_known`, `link`, `change`), `chat_signin_link`, `google_signin` (the move's sign-ins, to see when Google can go), `phone_code_failed` (detail: `expired`, `wrong`, `dead`, `not_on_whatsapp`).
 - `scripts/whatsapp-report.ts` adds one line: welcomes, starts, resumes read, done, first cards, the median and p90 seconds to done, the step where most stop, codes sent, codes verified, and the alarm when codes sent are over 3× verified.
 - `GET /api/health` is unchanged (the inbound and outbound times already cover the chat).
 
@@ -302,13 +303,13 @@ src/modules/whatsapp/
   onboard.ts          Y14: nextStep(facts), ask(step), answer(step, message), startOrContinue, the internal events
   onboard-parse.ts    Y14: readCtc ("12 LPA", "12.5 lakh", "850000", "0"), readEmail, readCountry, readTrack, readNoticeDays (pure)
   identity.ts         Y10: createPhoneUser, placeholderEmail, isPlaceholderEmail, deletePhoneUser (test reset)
-  phone-code.ts       Y11: issue(purpose, phone, userId?), verify(purpose, phone, code), issueMergeToken, spendMergeToken
+  phone-code.ts       Y11: issue(purpose, phone, userId?), verify(purpose, phone, code), issueChatLink, spendChatLink
   client.ts           Y11: sendTemplate gets the copy-code button component; Y13: downloadMedia(mediaId)
   webhook.ts          Y13: a document's mediaId, mime, size; contacts[].profile.name as name
   inbound.ts          Y14: unknown number → onboard.startOrContinue; a linked user in onboard mode → onboard
   chat.ts             Y14: mode "onboard" goes to onboard.ts before the agent and converse
   state.ts            Y14: the onboard state (Zod)
-  copy.ts             Y14: W1–W13, Q1–Q8 (every string, one place); `stranger` removed
+  copy.ts             Y14: W1–W12, Q1–Q8 (every string, one place); `stranger` removed
   cards.ts            Y14: the question messages (buttons, lists, the track list)
   worker.ts           Y14, Y15: binds onboard, the internal events, the reminder in the nudge
   nudge.ts            Y14: the 2-hour reminder (one per onboarding, window open, outside quiet hours)
@@ -321,7 +322,9 @@ src/lib/queue.ts                     Y13: enqueueWhatsAppResume; Y15: enqueueWha
 src/worker/handlers/whatsapp-resume.ts, whatsapp-warm.ts
 src/app/api/auth/phone/start/route.ts, verify/route.ts          Y11
 src/app/api/whatsapp/link/code/route.ts, link/verify/route.ts   Y12
-src/app/api/whatsapp/merge/route.ts, src/app/whatsapp/merge/page.tsx   Y16
+src/app/api/auth/phone/chat/route.ts (the chat sign-in link)  Y11
+src/app/api/whatsapp/number/route.ts (change number), src/app/(auth)/add-number/page.tsx   Y16
+src/lib/auth.ts                      Y16: the Google provider removed after GOOGLE_SIGNIN_UNTIL
 src/app/(auth)/sign-in/page.tsx and a phone-sign-in client component   Y12
 src/components/account/whatsapp-card.tsx                        Y12, Y16
 design/sign-in-phone.html                                       Y12 (light and dark, 390 px, ui-craft)
@@ -337,9 +340,10 @@ Web code still imports only `@/modules/whatsapp` (its index), never `@/modules/a
 ```
 WHATSAPP_ONBOARDING=0               # Y14: off = an unknown number gets the old stranger line; on = the welcome and onboarding
 PHONE_SIGNIN=0                      # Y12: off = no number option on /sign-in, the code routes answer 503
-PHONE_CODE_SECRET=                  # HMAC key for stored codes and merge tokens (32+ random bytes); web and worker
+PHONE_CODE_SECRET=                  # HMAC key for stored codes and chat sign-in links (32+ random bytes); web and worker
 WHATSAPP_CODE_TEMPLATE=swipeapply_code   # the approved authentication template's name
 WHATSAPP_CODE_TEMPLATE_LANG=en           # its language code
+GOOGLE_SIGNIN_UNTIL=                # Y12, Y16: the last day of "Signed up with Google before?" (the move); empty = no Google
 WHATSAPP_MEDIA_MAX_BYTES=5000000    # the resume cap, as the web upload's
 ```
 
@@ -462,15 +466,10 @@ After the first card, once: "New jobs come here as they're posted. Write *jobs* 
 > I'm setting up your profile so I can apply for you. Answer the question above, or write *stop* to end.
 
 **W11 — app / login**
-> Open <base>/sign-in and choose *Continue with your WhatsApp number*. Type this number, and the code comes here.
+> Here's your sign-in link: <link> (it works once, for 15 minutes). Next time you can also open <base>/sign-in and type this number; the code comes here.
 
 **W12 — signups full**
 > A lot of people are signing up right now. Please write *hi* again tomorrow and I'll set you up.
-
-**W13 — the email has an account**
-> That email already has a SwipeApply account. To use it here, open this link and sign in with Google: <link> (it works for 15 minutes). Or type a different email.
-
-After a merge: "Linked to your existing account. Write *jobs* to see today's jobs."
 
 **Test reset** (test numbers only)
 > Test account deleted. Write *hi* to start again.
@@ -480,16 +479,18 @@ After a merge: "Linked to your existing account. Write *jobs* to see today's job
 - Field: the country code (+91) and the number
 - Button: "Send code"
 - Under it: "We'll send a code on WhatsApp. By continuing you agree to the Terms and Privacy Policy and to messages from SwipeApply on WhatsApp."
-- Below: "Or continue with Google"
+- Below, for the 30 days of the move only: "Signed up with Google before? Sign in once to add your number"
 
 **Web: the code screen**
 - "Enter the 6-digit code we sent on WhatsApp to +91 ••••• ••482."
 - "Send again" (after 30 s) · "Change number"
-- Errors: "That code isn't right. 4 tries left." · "That code has expired. Send a new one." · "We couldn't reach this number on WhatsApp. Check it, or continue with Google." · "Too many codes for this number. Try again in an hour." · "Sign-in by number isn't available right now. Continue with Google."
+- Errors: "That code isn't right. 4 tries left." · "That code has expired. Send a new one." · "We couldn't reach this number on WhatsApp. Check it; SwipeApply works through WhatsApp." · "Too many codes for this number. Try again in an hour." · "We can't send codes right now. Write *app* to us on WhatsApp for a sign-in link."
 
 **Template `swipeapply_code`** (category authentication, English): Meta's fixed body "*{{1}}* is your verification code. For your security, do not share this code.", footer "This code expires in 10 minutes.", button "Copy code".
 
-**Account → WhatsApp card**: "Link with a code" (the number and code screens), "Or send a message from WhatsApp" (the Join link). For a phone-first user: "Connect Google" and, in place of Unlink, the sentence "This number is how you sign in. Connect Google first to unlink it."
+**Account → WhatsApp card**: the number masked, "Change number", "Stop messages", "Delete account". During the move, for a user with no number: "Add your WhatsApp number" (the number and code screens) and "Or send a message from WhatsApp" (the Join link).
+
+**`/add-number`** (after a Google sign-in, no number yet): "Add your WhatsApp number. From <date> it's how you sign in." · the number field · "Send code" · "Later" (until the last day).
 
 ---
 
@@ -501,8 +502,9 @@ After a merge: "Linked to your existing account. Write *jobs* to see today's job
 | `POST /api/auth/phone/verify` | none | `{ phone, code }` | 200 `{ next }` and the session cookie · 400 `wrong` (+ `triesLeft`) / `expired` / `dead` · 429 |
 | `POST /api/whatsapp/link/code` | session | `{ phone }` | as `start`, purpose `link` · 409 `number_in_use` |
 | `POST /api/whatsapp/link/verify` | session | `{ phone, code }` | 200 `{ linked: true, masked }` · 400 as `verify` · 409 `number_in_use` / `test_number` |
-| `POST /api/whatsapp/merge` | session (Google) | `{ token }` | 200 `{ merged: true }` · 400 `expired` / `used` · 409 `email_mismatch` / `has_applications` |
-| `DELETE /api/whatsapp/link` (exists) | session | — | 409 `only_sign_in` for a phone-first user without Google |
+| `GET /api/auth/phone/chat?token=` | none | — | the chat sign-in link: the session cookie and a redirect to `/feed` · 400 `expired` / `used` |
+| `POST /api/whatsapp/number` | session | `{ phone }`, then `{ phone, code }` | change number: as `start`, then 200 `{ changed: true, masked }` · 409 `number_in_use` |
+| `DELETE /api/whatsapp/link` (exists) | session | — | 409 `number_is_account` for a user who signs in with the number (every user once Google is gone); "Stop messages" uses the settings route |
 
 All are Zod-validated; a malformed body is 400, never 500. The routes live under `/api`, outside the proxy's matcher, as the webhook does. They run on Node (`runtime = "nodejs"`) for `crypto`. Sending a code is the one Graph call a web route makes. It goes through `@/modules/whatsapp`'s exported `sendCode`, so `client.ts` is still the only reader of the token.
 
@@ -510,8 +512,8 @@ All are Zod-validated; a malformed body is 400, never 500. The routes live under
 
 ## 7. Testing
 
-- **`scripts/phone-code-test.ts`** (offline, a memory store and a stub client): a code is stored only as a hash; it works once; wrong 5 times kills it; it expires at 10 minutes; a new code closes the old; the limits per number and per address; a country outside the list is refused; `start` answers the same for known and unknown numbers; verify makes a phone user for a new number and finds the user for a linked one; the session row and the cookie name over HTTP and HTTPS. PASS/FAIL line.
-- **`scripts/whatsapp-onboard-test.ts`** (offline, stubs for the client, the parse and the feed): the whole S1 from "hi" to the first card, checking each message's buttons against §5. A "hi" alone creates nothing. Every step skips when the answer exists (a web user's), and resumes after a gap. A miss restates, and a second miss gives help. Stop works mid-onboarding and the next message continues. A document while waiting on Q2 is read. `resume_failed` asks for the file again and keeps the answers. The email collision goes to W13. A test number gets `isTest` and `reset` works only for it. The model stub is never called in onboard mode. No email, CTC or number appears in any text the stubs log. The CTC parser table (about 20 inputs). PASS/FAIL line.
+- **`scripts/phone-code-test.ts`** (offline, a memory store and a stub client): a code is stored only as a hash; it works once; wrong 5 times kills it; it expires at 10 minutes; a new code closes the old; the limits per number and per address; a country outside the list is refused; `start` answers the same for known and unknown numbers; verify makes a phone user for a new number and finds the user for a linked one; the session row and the cookie name over HTTP and HTTPS; the chat sign-in link works once and only for its number's user; change number refuses a number that has an account. PASS/FAIL line.
+- **`scripts/whatsapp-onboard-test.ts`** (offline, stubs for the client, the parse and the feed): the whole S1 from "hi" to the first card, checking each message's buttons against §5. A "hi" alone creates nothing. Every step skips when the answer exists (a web user's), and resumes after a gap. A miss restates, and a second miss gives help. Stop works mid-onboarding and the next message continues. A document while waiting on Q2 is read. `resume_failed` asks for the file again and keeps the answers. Another account with the same email changes nothing. A test number gets `isTest` and `reset` works only for it. The model stub is never called in onboard mode. No email, CTC or number appears in any text the stubs log. The CTC parser table (about 20 inputs). PASS/FAIL line.
 - **`scripts/resume-test.ts`** (exists) gets: `emailLater` saves with an empty email; a placeholder account email is never copied into the profile; `nameFallback` fills an empty name.
 - **`scripts/whatsapp-onboard-smoke.ts`** (live, Y15): drives the real webhook path with a signed payload from a test number and a fixture PDF uploaded to Meta's media endpoint, checks the profile, the answers and the first card row, prints the seconds to done, then resets.
 - **By hand with a phone** (Y15, Y17's successor): the owner's second SIM, a test number, from "hi" to an Apply on `/mock/greenhouse`, timed.
@@ -522,7 +524,7 @@ All are Zod-validated; a malformed body is 400, never 500. The routes live under
 ## 8. Rollout
 
 1. Y10 and Y11 land with both switches off. The `swipeapply_code` template is submitted in Y11 (authentication templates are usually reviewed within minutes to hours).
-2. Y12 turns on `PHONE_SIGNIN` on the preview host first, then production, once the template is approved. Google stays the first button until a week of codes shows no abuse.
+2. Y12 turns on `PHONE_SIGNIN` on the preview host first, then production, once the template is approved, and sets `GOOGLE_SIGNIN_UNTIL` 30 days out: Google becomes "Signed up with Google before?" and every Google sign-in without a number goes to `/add-number`. Y16 removes the Google provider on that day, once the report shows the active users have numbers.
 3. Y13 and Y14 land with `WHATSAPP_ONBOARDING=0`, which keeps the old stranger line. Y15 tests on test numbers, then turns it on in production, and the landing page and the Account card get the `wa.me` "Hi" link.
 4. The first 50 chat-first users are watched in the report (median time to done, the step where people stop, codes vs sign-ins). The 250-unique-users-a-day tier caps business-initiated messages, not replies, so onboarding is not limited by it; the drops that follow are, which is why `whatsapp_signups_per_day` starts at 200.
 5. Business verification (Meta) lifts the tier; `whatsapp_signups_per_day` is raised with it.
@@ -534,20 +536,20 @@ All are Zod-validated; a malformed body is 400, never 500. The routes live under
 | Risk | Mitigation |
 |---|---|
 | Code-sending abuse (paid authentication messages, "OTP pumping") | per-number, per-address and country limits; the alarm line in the report; `PHONE_SIGNIN` off at once if it fires |
-| A person loses their number (a new SIM) and so their account | Connect Google from Account (S6) is the way back; the web suggests it after the first sign-in by number. Support can move a link by hand (an admin script, later) |
-| A recycled number: the next owner of a SIM gets the old user's account | Indian operators recycle numbers after about 90 days of disconnection. A sign-in by number for an account with no inbound message for 180 days and no Google asks for the account's email to be typed before it opens (Y11, cheap, the email is masked in the prompt). Noted as a decision to confirm (§11 D9). |
+| A person loses their number (a new SIM) and so their account | Change number while signed in (S6); a lost phone is helped by hand (`scripts/change-number.ts`, later). There is no second sign-in method, by design (D5) |
+| A recycled number: the next owner of a SIM gets the old user's account | Indian operators recycle numbers after about 90 days of disconnection. A sign-in by number for an account with no inbound message for 180 days asks for the account's email to be typed before it opens (Y11, cheap, the email is masked in the prompt). Noted as a decision to confirm (§11 D9). |
 | The first feed takes minutes for a new user | Y15 measures; the fallback of §4.6 (degraded cards first) |
 | People send photos or Word files | W6a every time; the funnel's resume detail shows how often; if it's common, a follow-up converts DOCX to PDF in the worker |
-| Meta changes the authentication template rules or prices | the code route reads the template name from env; Google stays |
+| Meta changes the authentication template rules or prices, or the template is paused | the code route reads the template name from env; the chat sign-in link (`app`) needs no template and keeps the web reachable |
 | The placeholder email leaks into a form | the runner's `profile_email_missing` rule blocks before a browser opens; `resume-test` checks the merge never copies it |
-| Two accounts for one person (Google first, then chat with a different email) | not merged automatically; Account shows "Link with a code" to Google users, and S5 catches the same email |
+| The 250-a-day business-initiated limit caps codes to new numbers | chat-first sign-ups don't count (the user writes first); business verification lifts it |
 | Y4's known gap (a send and an inbound writing state together) | onboarding's background results come as internal inbound messages in the user's group, so they never write state beside the user's own message |
 
 ---
 
 ## 10. Tasks
 
-[TASKS.md](TASKS.md): Y10 (identity and the migration), Y11 (phone codes and sessions), Y12 (the sign-in and link screens), Y13 (a resume from a WhatsApp document), Y14 (the onboarding conversation), Y15 (the first cards and the timed run, switch-on), Y16 (one account: merge and Connect Google). Y13 takes over the old Y8 ("a resume sent as a document"), which waited on Y7's first month; the owner's 5 Dec ask makes it needed now.
+[TASKS.md](TASKS.md): Y10 (identity and the migration), Y11 (phone codes and sessions), Y12 (the sign-in and link screens), Y13 (a resume from a WhatsApp document), Y14 (the onboarding conversation), Y15 (the first cards and the timed run, switch-on), Y16 (the move off Google, and Change number). Y13 takes over the old Y8 ("a resume sent as a document"), which waited on Y7's first month; the owner's 5 Dec ask makes it needed now.
 
 ---
 
@@ -556,17 +558,18 @@ All are Zod-validated; a malformed body is 400, never 500. The routes live under
 The owner wrote on 5 Dec, after the research on Backdoor AI:
 
 - **D1. The phone number is the account.** A person who comes from WhatsApp is checked by their number: a known number continues its account, an unknown one is onboarded. A message from the number is proof enough, so no code is sent to a chat-first user ("what's the point of asking for the OTP when the user is onboarding itself from WhatsApp? It's already verified").
-- **D2. Web sign-in is the mobile number and a code sent on WhatsApp, WhatsApp only** (no SMS). Verifying it signs the person in and links (verifies) their WhatsApp at once. Google sign-in stays beside it.
+- **D2. Web sign-in is the mobile number and a code sent on WhatsApp, WhatsApp only** (no SMS). Verifying it signs the person in and links (verifies) their WhatsApp at once. (Version 1 kept Google beside it; D5 retired it.)
 - **D3. Onboarding happens in the chat as fixed steps with buttons, typing kept to a minimum**, and it ends with jobs sent in the chat ("we don't want the user to type so many things").
 - **D4. Templates at each step**, as the owner put it, are the fixed step messages of §5. Inside the 24-hour window they are free-form interactive messages, which need no Meta review. The one Meta template this adds is `swipeapply_code` for web sign-in codes.
 
+- **D5. One way to sign in: the number and a WhatsApp code** (owner, 5 Dec, when the merge question came up: a single sign-in method, OTP only, and the email the user gives is just used to send applications). Google sign-in is retired after a 30-day move for the 19 existing users (S4). The email is form data, so two accounts with one email are not a conflict and nothing is merged (S5). This replaced version 1's default, a merge through a Google sign-in link.
+- **D6. Web access for a chat-first user**: the number and a WhatsApp code on `/sign-in`, or *app* in the chat for a one-time link, the fallback when codes can't be sent (follows from D5).
+
 Asked on 5 Dec and not yet answered. The design uses these defaults until the owner says otherwise, and each is cheap to change:
 
-- **D5. The same email as an existing Google account**: merged only through a Google sign-in link (S5), never on the typed email. Alternatives offered: keep two accounts; stop and point to Join.
-- **D6. Web access for a chat-first user**: the number and a WhatsApp code on `/sign-in` (D2 covers it). A one-time link in the chat ("app") is kept in reserve.
 - **D7. No resume at hand**: the resume is required (forms upload it), with the LinkedIn "Save to PDF" tip and one reminder. Alternative: a profile from chat answers first, the PDF asked at the first Apply.
 - **D8. The questions**: the core 8 of §4.4. Relocation and sponsorship are guessed per job from citizenship, and employment type and AI essays are not asked. Alternatives: the full web set (10); a minimum of 5 with citizenship and acknowledgements asked when a form needs them.
-- **D9. Recycled numbers**: an account idle for 180 days with no Google asks for its email before a sign-in by number opens it (§9). New in this design, to confirm.
+- **D9. Recycled numbers**: an account idle for 180 days asks for its email before a sign-in by number opens it (§9). New in this design, to confirm.
 
 ---
 
