@@ -5,11 +5,14 @@
  * candidate does not show ("Java Full Stack Developer", ".NET Developer", "Angular Developer"), or when the backend
  * stacks its required skills name are all ones the candidate does not show (Java and Spring Boot for a Python and Node
  * candidate). A posting that names no stack passes: missing a term is acceptable, inventing one is not (skills.ts).
- * Pure: the feed (match.ts scoreFeed) applies it to STACK_GATED_SOURCES.
+ * Pure: the feed (match.ts scoreFeed) applies it to every board but the mock one.
  */
 
-/** The boards whose cards pass this gate: Naukri's searches are by phrase, so they bring other stacks. */
-export const STACK_GATED_SOURCES: ReadonlySet<string> = new Set(["naukri"]);
+/**
+ * The boards whose cards pass this gate. Naukri first (its searches are by phrase, so they bring other stacks); since
+ * 5 Dec every board (owner: a Keka ".NET Developer" in a MERN candidate's feed is as wrong as a Naukri one).
+ */
+export const STACK_GATED_SOURCES = { has: (source: string) => source !== "mock" } as const;
 
 /** Server-side language stacks and platforms, by the vocabulary names (skills.ts TECH_VOCAB) that make them. */
 const BACKEND: Record<string, readonly string[]> = {
@@ -71,9 +74,37 @@ export function offStack(job: { title: string; skills: string[]; skillsRequired:
   for (const rule of TITLE) {
     if (rule.pattern.test(job.title) && !rule.covered.some((name) => shows.has(name))) return `A ${rule.stack} role (from its title)`;
   }
-  const asks = backendStacks(job.skillsRequired.length > 0 ? job.skillsRequired : job.skills);
+  const named = job.skillsRequired.length > 0 ? job.skillsRequired : job.skills;
+  // Frontend frameworks: an Angular or Vue job is not a React developer's, whatever else it names (owner, 5 Dec: an
+  // "Associate Engineer" asking for ML and Angular). Only a candidate who shows a framework is held to one.
+  const frontAsks = frontendStacks(named);
+  const frontHas = frontendStacks(shows);
+  if (frontAsks.size > 0 && frontHas.size > 0 && ![...frontAsks].some((stack) => frontHas.has(stack))) return `Asks for ${[...frontAsks].join(", ")}`;
+  const asks = backendStacks(named);
   if (asks.size === 0) return null;
   const has = backendStacks(shows);
-  if ([...asks].some((stack) => has.has(stack))) return null;
-  return `Asks for ${[...asks].join(", ")}`;
+  // The stack it names first is the job's own. A list of every stack (5 Dec, "Software Developer": .NET, C#, Java, PHP,
+  // Python, C++) passed on the Python near its end: past two stacks, only the first one counts.
+  const lead = [...asks][0];
+  if (has.has(lead)) return null;
+  if (asks.size <= 2 && [...asks].some((stack) => has.has(stack))) return null;
+  return asks.size <= 2 ? `Asks for ${[...asks].join(", ")}` : `A ${lead} role (its first stack of ${asks.size})`;
+}
+
+const FRONTEND: Record<string, readonly string[]> = {
+  react: ["React", "Next.js"],
+  angular: ["Angular"],
+  vue: ["Vue.js", "Nuxt"],
+  svelte: ["Svelte"],
+};
+const FRONTEND_OF = new Map<string, string>(Object.entries(FRONTEND).flatMap(([stack, names]) => names.map((name) => [name, stack] as const)));
+
+/** The frontend frameworks a list of vocabulary skills names. */
+export function frontendStacks(skills: Iterable<string>): Set<string> {
+  const out = new Set<string>();
+  for (const skill of skills) {
+    const stack = FRONTEND_OF.get(skill);
+    if (stack) out.add(stack);
+  }
+  return out;
 }

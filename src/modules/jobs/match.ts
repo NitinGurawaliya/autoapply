@@ -995,7 +995,7 @@ async function scoreFeed(userId: string, filters: FeedFilters, view: FeedView, e
       avoid: gateOn ? (profile?.avoid ?? []) : [],
     })
       .then((rows) => (evaluation?.gate ? rows.filter((row) => row.source === "mock" || evaluation.gate!.keep(row, shown)) : rows))
-      // The exact-stack gate (stack.ts, owner 4 Dec): a Naukri card is the candidate's own stack, never a nearby one.
+      // The exact-stack gate (stack.ts, owner 4 Dec, every board since 5 Dec): a card is the candidate's own stack.
       .then((rows) => (evaluation || !profile ? rows : rows.filter((row) => !STACK_GATED_SOURCES.has(row.source) || !offStack(row, shows)))),
     feedHistory(userId, loadRules().max_per_company_per_week),
     companyResultsById().catch(() => new Map<string, never>()),

@@ -33,6 +33,13 @@ check("JavaScript is not Java", offStack(job("JavaScript Developer", ["JavaScrip
 check("required skills empty: every named skill is read", offStack(job("Backend Developer", [], ["Java", "Spring Boot"]), shows) !== null);
 check("a Java candidate keeps Java jobs", offStack(job("Java Developer", ["Java", "Spring Boot"]), new Set(["Java", "Spring Boot", "SQL"])) === null);
 
+// 2b. 5 Dec, cards that passed: a list of every stack led by .NET, and an Angular ask beside ML.
+check("every stack listed, led by .NET", offStack(job("Software Developer", [".NET", "SQL", "C#", "Angular", "AWS", "JavaScript", "Java", "MySQL", "PHP", "Python", "C++"]), shows) !== null);
+check("Angular asked, React not", offStack(job("Associate Engineer", ["Machine learning", "AI agents", "Angular", "Azure", "AWS"]), shows) !== null);
+check("Angular or React: kept", offStack(job("Frontend Engineer", ["Angular", "React", "TypeScript"]), shows) === null);
+check("Python first among three: kept", offStack(job("Backend Engineer", ["Python", "Java", "Go"]), shows) === null);
+check("a backend candidate is not held to a framework", offStack(job("Backend Engineer", ["Python", "Angular"]), new Set(["Python", "FastAPI", "SQL"])) === null);
+
 // 3. Searches by stack.
 const tracks = ["ml_ai", "fullstack", "backend", "frontend", "software"];
 const { phrases } = stackPhrases(mern, tracks);
