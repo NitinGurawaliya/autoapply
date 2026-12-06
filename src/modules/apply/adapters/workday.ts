@@ -416,8 +416,16 @@ async function fillOne(page: Page, value: ResolvedValue) {
         await page.waitForTimeout(400);
         await opener.click({ force: true, timeout: 8000 });
       });
-      const list = await openedOptions(page, opener);
-      await list.first().waitFor({ state: "visible", timeout: 5000 });
+      let list = await openedOptions(page, opener);
+      // A list that did not open is pressed for once more (7 Dec, Morningstar: "gender identity" showed no options in 5 s).
+      await list.first().waitFor({ state: "visible", timeout: 5000 }).catch(async () => {
+        await page.keyboard.press("Escape").catch(() => undefined);
+        await page.waitForTimeout(500);
+        await markShownLists(page, value.selector);
+        await opener.click({ force: true, timeout: 8000 });
+        list = await openedOptions(page, opener);
+        await list.first().waitFor({ state: "visible", timeout: 5000 });
+      });
       // The list is read once it has changed from before the click and held for one more look (up to 5 s).
       let options: string[] = [];
       for (let look = 0, previous = ""; look < 10; look += 1) {
@@ -427,7 +435,7 @@ async function fillOne(page: Page, value: ResolvedValue) {
         previous = now;
         await page.waitForTimeout(500);
       }
-      const pick = bestOption(options, value.value);
+      const pick = bestOption(options, value.value) ?? declineOption(options, value.value);
       if (!pick) {
         await page.keyboard.press("Escape");
         throw new NeedsAnswerError({ key: value.key, label: value.label, type: "select", options: options.filter((option) => !/^select one$/i.test(option)), required: value.required ?? true });
@@ -550,6 +558,30 @@ function closestByWords(options: string[], value: string) {
   return best;
 }
 
+const DECLINE = /\bdecline|(\bnot|n.t) (wish|want) to|prefer not|rather not|choose not/i;
+
+/** A decline answer in the list's own words ("Decline to answer" → "I don't wish to answer"); never for any other answer. */
+export function declineOption(options: string[], value: string) {
+  return DECLINE.test(value) ? options.find((option) => DECLINE.test(option)) : undefined;
+}
+
+/**
+ * A prompt box already holding the answer (7 Dec, Genpact: "Linkedin" and the school were chosen on the first attempt
+ * and kept in Workday's draft; on the second the box's input sat hidden under the chosen item and the click waited 30 s,
+ * failing the run). "How did you hear" holds any entry of the employer's own list as an answer.
+ */
+export function promptHolds(chosen: string[], value: string, key: string) {
+  if (chosen.length === 0) return false;
+  return key === "how_heard" || Boolean(bestOption(chosen, value));
+}
+
+/** The entries a prompt box shows as chosen. */
+async function promptChosen(block: Locator): Promise<string[]> {
+  return block
+    .evaluate((el) => [...el.querySelectorAll('[data-automation-id="selectedItem"], [data-automation-id="selectedItemList"] [role="option"], [data-automation-id="selectedItemList"] li')].map((item) => (item.textContent ?? "").replace(/\s+/g, " ").trim()).filter(Boolean))
+    .catch(() => [] as string[]);
+}
+
 const HOW_HEARD = ["job board", "job portal", "job site", "online", "career site", "website", "linkedin", "naukri", "other"];
 
 /**
@@ -568,7 +600,11 @@ async function fillPrompt(page: Page, block: Locator, search: Locator, value: Re
     if (!(await clickExact(page.locator('[data-automation-id="promptOption"]'), text, { force: true, last: true }))) throw new Error(`Workday's list for "${value.label.slice(0, 60)}" has no entry "${text}"`);
     await page.waitForTimeout(1200);
   };
-  await search.click();
+  if (promptHolds(await promptChosen(block), value.value, value.key)) return;
+  // An input covered by a chosen item takes no click: the box itself is pressed instead, never 30 s of waiting.
+  await search.click({ timeout: 8000 }).catch(async () => {
+    await block.locator('[data-automation-id="multiselectInputContainer"], [data-automation-id="promptIcon"], [data-uxi-widget-type="selectinput"]').first().click({ force: true, timeout: 8000 });
+  });
   await page.waitForTimeout(1500);
   let texts = await promptEntries(page);
   let pick = choose(texts);
@@ -675,7 +711,16 @@ export const workdayAdapter: AtsAdapter = {
     const filled: FilledField[] = [];
     for (const value of values) {
       if (value.type === "file") continue;
-      await fillOne(page, value);
+      try {
+        await fillOne(page, value);
+      } catch (error) {
+        // An optional box that will not take its answer is left as it is and the page goes on (7 Dec, Morningstar: the
+        // optional "gender identity" list never opened and failed the whole application). A required one still stops.
+        if (value.required !== false) throw error;
+        console.log(`workday: optional "${value.label.slice(0, 60)}" left empty (${error instanceof NeedsAnswerError ? "no matching entry" : "it did not open or take"})`);
+        await page.keyboard.press("Escape").catch(() => undefined);
+        continue;
+      }
       filled.push({ key: value.key, label: value.label, value: value.value, source: value.source, selector: value.selector });
     }
     return filled;

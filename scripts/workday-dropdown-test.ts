@@ -1,0 +1,69 @@
+// Workday dropdown faults of 7 Dec, on a page built like Workday's (no network): A, a prompt box that already holds
+// the answer as a chosen item, its input hidden (Genpact: the click waited 30 s and failed the run); B, an optional
+// dropdown whose list never opens (Morningstar's "gender identity"), which must be left empty while the page goes on.
+//   npx tsx scripts/workday-dropdown-test.ts
+import { chromium } from "playwright";
+import { declineOption, promptHolds, workdayAdapter } from "../src/modules/apply/adapters/workday";
+import type { ResolvedValue } from "../src/modules/apply/adapter";
+
+let failed = 0;
+function check(name: string, ok: boolean, detail = "") {
+  if (!ok) failed += 1;
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${!ok && detail ? ` (${detail})` : ""}`);
+}
+
+const PAGE = `<!doctype html><body><div data-automation-id="applyFlowMyInfoPage">
+  <div data-automation-id="formField-source" data-swipe-field="0"><label>How Did You Hear About Us?*</label>
+    <div data-automation-id="multiselectInputContainer"><ul data-automation-id="selectedItemList"><li data-automation-id="selectedItem">Linkedin</li></ul>
+    <input data-uxi-widget-type="selectinput" style="display:none"></div></div>
+  <div data-automation-id="formField-school" data-swipe-field="1"><label>School or University*</label>
+    <div data-automation-id="multiselectInputContainer"><ul data-automation-id="selectedItemList"><li data-automation-id="selectedItem">Jaypee University of Information Technology</li></ul>
+    <input data-uxi-widget-type="selectinput" style="display:none"></div></div>
+  <div data-automation-id="formField-genderIdentity" data-swipe-field="2"><label>Please select the gender identity category that applies to you.</label>
+    <button aria-haspopup="listbox" type="button">Select One</button></div>
+  <div data-automation-id="formField-city" data-swipe-field="3"><label>City*</label><input type="text"></div>
+</div></body>`;
+
+async function main() {
+  check("chosen item that is the answer holds", promptHolds(["Jaypee University of Information Technology"], "Jaypee University of Information Technology", "school"));
+  check("how did you hear: any chosen entry holds", promptHolds(["Linkedin"], "Job Board", "how_heard"));
+  check("a different chosen item does not hold", !promptHolds(["IIT Delhi"], "Jaypee University of Information Technology", "school") && !promptHolds([], "x", "how_heard"));
+  check("decline in the list's words", declineOption(["Man", "Woman", "I don't wish to answer"], "Decline to answer") === "I don't wish to answer");
+  check("never a decline for a real answer", declineOption(["Man", "I don't wish to answer"], "Woman") === undefined);
+
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.setContent(PAGE);
+    const at = (n: number) => `[data-swipe-field="${n}"]`;
+    const values: ResolvedValue[] = [
+      { key: "how_heard", label: "How Did You Hear About Us?", value: "LinkedIn", source: "user", selector: at(0), type: "text", required: true },
+      { key: "school", label: "School or University", value: "Jaypee University of Information Technology", source: "resume", selector: at(1), type: "text", required: true },
+      { key: "eeo_gender_identity", label: "Please select the gender identity category that applies to you.", value: "Decline to answer", source: "default", selector: at(2), type: "select", required: false },
+      { key: "city", label: "City", value: "Delhi", source: "resume", selector: at(3), type: "text", required: true },
+    ];
+    const started = Date.now();
+    let filled: Awaited<ReturnType<typeof workdayAdapter.fill>> = [];
+    let error = "";
+    try {
+      filled = await workdayAdapter.fill(page, values);
+    } catch (thrown) {
+      error = thrown instanceof Error ? thrown.message.split("\n")[0] : String(thrown);
+    }
+    const seconds = (Date.now() - started) / 1000;
+    check("the page filled without failing", error === "", error);
+    check("A: boxes already holding the answer are left alone, no 30 s wait", filled.some((field) => field.key === "how_heard") && filled.some((field) => field.key === "school") && seconds < 25, `${seconds.toFixed(1)} s`);
+    check("B: the optional list that never opens is left empty", !filled.some((field) => field.key === "eeo_gender_identity"));
+    check("B: the page goes on to the next box", (await page.locator(`${at(3)} input`).inputValue()) === "Delhi");
+
+    // A required dropdown that never opens still stops the run.
+    await page.setContent(PAGE);
+    const required = await workdayAdapter.fill(page, [{ ...values[2], required: true }]).then(() => "", (thrown: Error) => thrown.message);
+    check("a required list that never opens still fails", required !== "");
+  } finally {
+    await browser.close();
+  }
+  console.log(failed === 0 ? "PASS workday-dropdown" : `FAIL workday-dropdown (${failed})`);
+  process.exit(failed === 0 ? 0 : 1);
+}
+main();
