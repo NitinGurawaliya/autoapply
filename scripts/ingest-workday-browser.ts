@@ -90,7 +90,15 @@ async function main() {
   try {
     for (const [index, company] of companies.entries()) {
       const at = Date.now();
-      const result = await ingestOne(company.id, { runId, days, http: reader.http });
+      // 5 Dec: a full connection pool ("Timed out fetching a new connection") ended the whole read at 58 of 272, and the
+      // day's Workday jobs with it; one company's failure now fails that company, and the read goes on.
+      const result = await ingestOne(company.id, { runId, days, http: reader.http }).catch((error: unknown) => {
+        const message = error instanceof Error ? error.message.replace(/\s+/g, " ").slice(-160) : "failed";
+        stats.failed += 1;
+        failures.push(`${company.slug}: ${message}`);
+        console.log(`${index + 1}/${companies.length} ${company.slug} | FAILED ${message.slice(0, 120)} | ${Math.round((Date.now() - at) / 1000)} s`);
+        return null;
+      });
       if (!result) continue;
       stats.read += 1;
       stats.tiers[result.tier] = (stats.tiers[result.tier] ?? 0) + 1;

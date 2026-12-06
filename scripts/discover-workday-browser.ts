@@ -66,16 +66,17 @@ async function main() {
   try {
     for (const [index, row] of queue.entries()) {
       const at = Date.now();
-      // Workday serves one site under several spellings ("ABCFinancialServices", "abcfinancialservices"): a tenant we
-      // already take in another case is not added twice (its jobs would come in twice).
-      const twin = await db.company.findFirst({ where: { source: "workday", slug: { equals: row.name, mode: "insensitive" } }, select: { slug: true } });
-      if (twin) {
-        await db.discoveryCandidate.update({ where: { source_name: { source: "workday", name: row.name } }, data: { status: "duplicate", slug: twin.slug, checkedAt: new Date() } });
-        totals.duplicate += 1;
-        console.log(`${index + 1}/${queue.length} ${row.name} | duplicate of ${twin.slug}`);
-        continue;
-      }
+      // 4 Dec: a dropped database connection here ended the whole run at 377 of 1,810; inside the try it fails one row.
       try {
+        // Workday serves one site under several spellings ("ABCFinancialServices", "abcfinancialservices"): a tenant we
+        // already take in another case is not added twice (its jobs would come in twice).
+        const twin = await db.company.findFirst({ where: { source: "workday", slug: { equals: row.name, mode: "insensitive" } }, select: { slug: true } });
+        if (twin) {
+          await db.discoveryCandidate.update({ where: { source_name: { source: "workday", name: row.name } }, data: { status: "duplicate", slug: twin.slug, checkedAt: new Date() } });
+          totals.duplicate += 1;
+          console.log(`${index + 1}/${queue.length} ${row.name} | duplicate of ${twin.slug}`);
+          continue;
+        }
         const result = await checkCandidate({ slugs: [row.name] }, board);
         const status = await recordChecked(board, { name: row.name, stage: row.stage, from: row.from }, result);
         totals.checked += 1;
