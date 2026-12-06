@@ -12,7 +12,7 @@ import { BackTopBar } from "@/components/patterns/top-bar";
 import { getCurrentUser } from "@/lib/auth";
 import { boardLabel } from "@/lib/board-label";
 import { db } from "@/lib/db";
-import { describe, previewCount, type DescriptionBlock } from "@/lib/description";
+import { describe, previewCount } from "@/lib/description";
 import { feedHref, feedQuery } from "@/lib/feed-url";
 import { daysSince, experienceChip, postedLabel, STAGE_LABEL, whereLabel } from "@/lib/job-facts";
 import { APPLY_BOARDS, DEFAULT_FEED_DAYS, FEED_BOARDS, DEFAULT_PLACES, listFeed, parseFeedFilters, type FeedView } from "@/modules/jobs";
@@ -24,7 +24,7 @@ import { SITES } from "@/modules/sources/sites";
 import { FeedBackLink } from "./feed-back-link";
 import { ShareButton } from "./share-button";
 import { JobActions, NextJobLink, type NextJob } from "./job-actions";
-import { JobFacts, MatchHero, ScoreBreakdown, Section, SkillsPanel, WhyMatch } from "./match-sections";
+import { Block, JobFacts, MatchHero, ScoreBreakdown, Section, SkillsPanel, WhyMatch } from "./match-sections";
 
 type Query = Record<string, string | string[] | undefined>;
 
@@ -32,26 +32,6 @@ const FEED_PARAMS = ["boards", "country", "expMax", "days", "level", "stage", "t
 
 function one(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
-}
-
-/** One block of the description (lib/description.ts), as plain text: nothing from the job board is rendered as markup. */
-function Block({ block }: { block: DescriptionBlock }) {
-  if (block.kind === "heading") {
-    return <h3 className="m-0 pt-2 type-section leading-snug font-semibold text-balance">{block.text.replace(/\s*:$/, "")}</h3>;
-  }
-  if (block.kind === "list") {
-    return (
-      <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
-        {block.items.map((item, index) => (
-          <li key={index} className="relative pl-5 text-pretty before:absolute before:top-[0.68em] before:left-1 before:size-1.5 before:rounded-full before:bg-foreground">
-            {item.label ? <span className="font-semibold">{item.label}: </span> : null}
-            {item.text}
-          </li>
-        ))}
-      </ul>
-    );
-  }
-  return <p className="m-0 text-pretty">{block.text}</p>;
 }
 
 /**

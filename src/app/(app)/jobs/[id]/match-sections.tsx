@@ -3,6 +3,7 @@ import Link from "next/link";
 import { cn } from "cn";
 import { Icon } from "@/components/ui/icons";
 import type { FitTier } from "@/components/ui/marks";
+import type { DescriptionBlock } from "@/lib/description";
 import type { FeedJob } from "@/modules/jobs";
 import type { Breakdown, ScorePart } from "@/modules/jobs/match";
 
@@ -35,9 +36,9 @@ export function MatchHero({ score, tier, reason }: { score: number; tier: FitTie
 }
 
 /** The job at a glance as a labelled grid. `gap` underlines a value that works against the candidate (years over). */
-export function JobFacts({ items }: { items: Array<{ label: string; value: string; gap?: boolean; quiet?: boolean }> }) {
+export function JobFacts({ items, className }: { items: Array<{ label: string; value: string; gap?: boolean; quiet?: boolean }>; className?: string }) {
   return (
-    <dl aria-label="The job at a glance" className="m-0 mt-6 grid grid-cols-2 gap-4">
+    <dl aria-label="The job at a glance" className={cn("m-0 mt-6 grid grid-cols-2 gap-4", className)}>
       {items.map((item) => (
         <div key={item.label} className="min-w-0">
           <dt className="type-meta text-muted-foreground">{item.label}</dt>
@@ -222,4 +223,24 @@ export function ScoreBreakdown({ score, breakdown }: { score: number; breakdown:
       ) : null}
     </Section>
   );
+}
+
+/** One block of the description (lib/description.ts), as plain text: nothing from the job board is rendered as markup. */
+export function Block({ block }: { block: DescriptionBlock }) {
+  if (block.kind === "heading") {
+    return <h3 className="m-0 pt-2 type-section leading-snug font-semibold text-balance">{block.text.replace(/\s*:$/, "")}</h3>;
+  }
+  if (block.kind === "list") {
+    return (
+      <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+        {block.items.map((item, index) => (
+          <li key={index} className="relative pl-5 text-pretty before:absolute before:top-[0.68em] before:left-1 before:size-1.5 before:rounded-full before:bg-foreground">
+            {item.label ? <span className="font-semibold">{item.label}: </span> : null}
+            {item.text}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  return <p className="m-0 text-pretty">{block.text}</p>;
 }

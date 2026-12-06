@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { ApplicationActions } from "@/components/application-actions";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { NeedsInputDialog } from "@/components/needs-input-dialog";
 import { buttonVariants } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Icon } from "@/components/ui/icons";
@@ -56,6 +57,27 @@ const STEP_EVENT: Record<string, (event: { type: string; message: string }) => b
   submitted: (event) => event.type === "submit",
 };
 
+/**
+ * The time beside each step of the story, in order down the page: a step takes its first event at or after the step
+ * before it (a rerun logs the same kinds of event again, and one kind can start before another has finished), and
+ * never shows an earlier time than the step above. Null for a step still to come or with no event.
+ */
+function stepTimes(steps: Array<{ key: string; state: string }>, events: Array<{ type: string; message: string; createdAt: Date }>, start: Date): Array<Date | null> {
+  const times: Array<Date | null> = [];
+  let reached = start;
+  for (const step of steps) {
+    const matches = events.filter((item) => STEP_EVENT[step.key]?.(item));
+    const event = matches.find((item) => item.createdAt >= reached) ?? matches[0];
+    if (!event || step.state === "todo") {
+      times.push(null);
+      continue;
+    }
+    if (event.createdAt > reached) reached = event.createdAt;
+    times.push(reached);
+  }
+  return times;
+}
+
 /** One line on where the answers came from: "Every answer came from your resume or from you. 1 note was written by your agent, marked below." */
 function trustText(sources: string[]) {
   const drafts = sources.filter((source) => source === "ai_draft").length;
@@ -89,7 +111,7 @@ export default async function ApplicationPage({ params, searchParams }: { params
   if (!application) {
     return (
       <>
-        <BackTopBar href="/applications" label="Application" backLabel="Back to applications" />
+        <BackTopBar href="/applications" label="Application" backLabel="Back to applications" className="lg:hidden" />
         <EmptyState
           art={<DeckEmptyArt />}
           title="Application not found"
@@ -119,15 +141,17 @@ export default async function ApplicationPage({ params, searchParams }: { params
   // The story: the swipe, then each step that has happened (or is happening) with the time of its event.
   // Like the design, steps still to come are not listed.
   const answers = { yours: fields.filter((field) => field.source !== "ai_draft" && field.source !== "guessed").length, drafted: fields.filter((field) => field.source === "ai_draft" || field.source === "guessed").length };
+  const steps = buildSteps(application.events, application.status, answers);
+  const times = stepTimes(steps, application.events, application.createdAt);
   const story: StoryStep[] = [
     { key: "swiped", time: clock(application.createdAt), title: "You picked this job", state: "done" as const },
-    ...buildSteps(application.events, application.status, answers).map((step): StoryStep => {
-      const event = application.events.find((item) => STEP_EVENT[step.key]?.(item));
+    ...steps.map((step, index): StoryStep => {
+      const at = times[index];
       // A step that waits for the user says so; "working on it now" is for the agent's own steps (e2e finding 7).
       const waitingOnUser = step.state === "current" && ((step.key === "asked" && application.status === "needs_input") || step.key === "code");
       const sub = waitingOnUser ? "waiting for you" : step.state === "current" ? "working on it now" : step.state === "stopped" ? "stopped here" : (step.note ?? null);
       const state: StoryStep["state"] = step.key === "submitted" && step.state === "done" ? "end" : step.state;
-      return { key: step.key, time: event && step.state !== "todo" ? clock(event.createdAt) : "", title: step.label, sub, state };
+      return { key: step.key, time: at ? clock(at) : "", title: step.label, sub, state };
     }),
   ].filter((step) => step.state !== "todo");
 
@@ -151,7 +175,7 @@ export default async function ApplicationPage({ params, searchParams }: { params
 
   return (
     <>
-      <BackTopBar href="/applications" label="Application" backLabel="Back to applications" />
+      <BackTopBar href="/applications" label="Application" backLabel="Back to applications" className="lg:hidden" />
       {/* Checks a small version endpoint and re-renders only on a change: every 3 s while the agent works, every 10 s
           while it waits for the user (that changes only when they answer). */}
       <AutoRefresh
@@ -194,6 +218,9 @@ export default async function ApplicationPage({ params, searchParams }: { params
             note={application.status === "blocked" ? "Nothing was sent. Your agent held it back before opening the form." : undefined}
           />
         ) : null}
+
+        {/* On a large screen the question is answered here, beside the list, instead of in the sheet (design/desktop.html). */}
+        {application.status === "needs_input" ? <NeedsInputDialog mode="inline" /> : null}
 
         {fromShare ? <ArrivalCard picksLeft={await todaysPicksLeft(user.id)} stopped={stopped} /> : null}
 

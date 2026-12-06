@@ -4,6 +4,7 @@ import { forgetVisitedPages } from "@/lib/forget-pages";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { FieldLabel, InputBox, NativeSelect } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icons";
@@ -28,12 +29,22 @@ export function AnswersManager({ initial }: { initial: Row[] }) {
   const [adding, setAdding] = useState(false);
   const [newKey, setNewKey] = useState<string>(ADDABLE_KEYS[0]);
   const [newValue, setNewValue] = useState("");
+  // Large screens only (design/desktop-pages.html): one group at a time, and a search over questions and answers.
+  const [only, setOnly] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
 
   const groups = useMemo(() => {
     const byGroup = new Map<string, Row[]>();
     for (const row of rows) byGroup.set(groupOf(row.key), [...(byGroup.get(groupOf(row.key)) ?? []), row]);
     return GROUP_ORDER.filter((name) => byGroup.has(name)).map((name) => ({ name, rows: byGroup.get(name) ?? [] }));
   }, [rows]);
+  const shown = useMemo(() => {
+    const words = query.trim().toLowerCase();
+    return groups
+      .filter((group) => !only || group.name === only)
+      .map((group) => ({ name: group.name, rows: words ? group.rows.filter((row) => `${titleOf(row)} ${row.answer}`.toLowerCase().includes(words)) : group.rows }))
+      .filter((group) => group.rows.length > 0);
+  }, [groups, only, query]);
 
   async function save(row: Row, value: string) {
     setBusy(true);
@@ -97,19 +108,32 @@ export function AnswersManager({ initial }: { initial: Row[] }) {
           className="py-6"
         />
       ) : (
-        groups.map((group) => (
+        <>
+        <InputBox tone="soft" type="search" boxClassName="hidden h-10 w-80 rounded-control px-3 lg:flex" placeholder="Search your answers" aria-label="Search your answers" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <div className="hidden flex-wrap items-center gap-2 lg:flex">
+          <Chip shape="tab" selected={only === null} count={rows.length} onClick={() => setOnly(null)}>
+            All
+          </Chip>
+          {groups.map((group) => (
+            <Chip key={group.name} shape="tab" selected={only === group.name} count={group.rows.length} onClick={() => setOnly(group.name)}>
+              {group.name}
+            </Chip>
+          ))}
+        </div>
+        {shown.length === 0 ? <p className="m-0 type-body text-muted-foreground">No saved answer matches that.</p> : null}
+        {shown.map((group) => (
           <section key={group.name} className="flex flex-col gap-2.5" aria-label={group.name}>
             <Eyebrow as="h2">{group.name}</Eyebrow>
-            <ul className="m-0 flex list-none flex-col rounded-panel border border-line bg-surface px-4 py-1">
+            <ul className="m-0 flex list-none flex-col rounded-panel border border-line bg-surface px-4 py-1 lg:rounded-none lg:border-0 lg:border-t lg:bg-transparent lg:px-0 lg:py-0">
               {group.rows.map((row, index) => (
-                <li key={row.key} className={index > 0 ? "flex flex-col gap-2 border-t border-line py-3" : "flex flex-col gap-2 py-3"} data-answer-key={row.key}>
-                  <div className="flex items-start justify-between gap-2.5">
-                    <span className="type-meta text-muted-foreground">{titleOf(row)}</span>
-                    <SourceBadge source={row.source} />
+                <li key={row.key} className={index > 0 ? "flex flex-col gap-2 border-t border-line py-3 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_6rem_auto] lg:items-baseline lg:gap-x-4" : "flex flex-col gap-2 py-3 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_6rem_auto] lg:items-baseline lg:gap-x-4"} data-answer-key={row.key}>
+                  <div className="flex items-start justify-between gap-2.5 lg:contents">
+                    <span className="type-meta text-muted-foreground lg:order-1 lg:line-clamp-2 lg:type-body" title={titleOf(row)}>{titleOf(row)}</span>
+                    <span className="flex-none lg:order-3"><SourceBadge source={row.source} /></span>
                   </div>
                   {editing === row.key ? (
                     <form
-                      className="flex flex-col gap-2.5"
+                      className="flex flex-col gap-2.5 lg:order-2 lg:col-span-2"
                       onSubmit={async (event) => {
                         event.preventDefault();
                         if (draft.trim() && (await save(row, draft.trim()))) setEditing(null);
@@ -127,14 +151,14 @@ export function AnswersManager({ initial }: { initial: Row[] }) {
                     </form>
                   ) : (
                     <>
-                      <p className="m-0 text-base font-semibold break-words whitespace-pre-wrap">{row.answer}</p>
+                      <p className="m-0 text-base font-semibold break-words whitespace-pre-wrap lg:order-2 lg:font-medium">{row.answer}</p>
                       {SENSITIVE_KEYS.has(row.key) ? (
-                        <span className="flex items-center gap-1.5 type-meta text-muted-foreground">
+                        <span className="flex items-center gap-1.5 type-meta text-muted-foreground lg:order-5 lg:col-span-full">
                           <Icon name="lock" size={14} className="flex-none" />
                           Sensitive: only ever filled from what you typed, never written by AI.
                         </span>
                       ) : null}
-                      <div className="flex flex-wrap items-center gap-4">
+                      <div className="flex flex-wrap items-center gap-4 lg:order-4 lg:justify-end">
                         {confirming === row.key ? (
                           <>
                             <Button type="button" variant="strong" size="row" disabled={busy} onClick={() => void remove(row)}>
@@ -180,13 +204,14 @@ export function AnswersManager({ initial }: { initial: Row[] }) {
               ))}
             </ul>
           </section>
-        ))
+        ))}
+        </>
       )}
 
       <section className="flex flex-col gap-3" aria-label="Add an answer">
         {adding ? (
           <form
-            className="box-border flex flex-col gap-3.5 rounded-panel bg-surface p-4 shadow-lift"
+            className="box-border flex flex-col gap-3.5 rounded-panel bg-surface p-4 shadow-lift lg:max-w-120"
             onSubmit={(event) => {
               event.preventDefault();
               void add();
@@ -221,7 +246,7 @@ export function AnswersManager({ initial }: { initial: Row[] }) {
             </div>
           </form>
         ) : (
-          <Button type="button" variant="line" size="lg" className="w-full" onClick={() => setAdding(true)}>
+          <Button type="button" variant="line" size="lg" className="w-full lg:w-auto lg:self-start" onClick={() => setAdding(true)}>
             Add an answer
           </Button>
         )}

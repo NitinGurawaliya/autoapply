@@ -3,6 +3,7 @@
 import { joinChoices, splitChoices } from "@/lib/choices";
 import { forgetVisitedPages } from "@/lib/forget-pages";
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { useApplicationsSummary } from "@/components/applications-summary";
 import { Button } from "@/components/ui/button";
 import { AccentPill, Chip } from "@/components/ui/chip";
@@ -11,6 +12,7 @@ import { CompanyMark } from "@/components/ui/marks";
 import { OtpInput } from "@/components/ui/otp-input";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { InfoNote } from "@/components/patterns/content";
+import { useDesktop } from "@/lib/use-desktop";
 
 type PendingQuestion = {
   key: string;
@@ -38,7 +40,11 @@ const MAX_ANSWER_BUTTONS = 4;
  * application in line is waiting for answers or an emailed code, and it cannot be dismissed: it closes when the
  * answer is saved or the application stops waiting.
  */
-export function NeedsInputDialog() {
+export function NeedsInputDialog({ mode = "sheet" }: { mode?: "sheet" | "inline" }) {
+  // On a large screen, on the waiting application's own page, the question is answered in the page (mode "inline",
+  // mounted by /applications/[id]) and the sheet stays closed; everywhere else the sheet opens as before.
+  const pathname = usePathname();
+  const desktop = useDesktop();
   const [waiting, setWaiting] = useState<Waiting | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
@@ -126,13 +132,14 @@ export function NeedsInputDialog() {
     }
   }
 
-  const open = Boolean(current && current.questions.length > 0);
+  const inPage = Boolean(desktop && current && pathname === `/applications/${current.id}`);
+  const inline = mode === "inline";
+  const open = Boolean(current && current.questions.length > 0) && inPage === inline;
   const single = current?.questions.length === 1;
+  const Title = inline ? "h2" : SheetTitle;
+  const Description = inline ? "p" : SheetDescription;
 
-  return (
-    <Sheet open={open}>
-      <SheetContent aria-label="The agent needs you">
-        {current ? (
+  const form = current ? (
           <form onSubmit={onSubmit} className="flex flex-col">
             <div className="mt-3 flex h-11 items-center">
               <AccentPill>
@@ -142,17 +149,17 @@ export function NeedsInputDialog() {
             <div className="mt-2.5 flex items-center gap-3">
               <CompanyMark name={current.company} size={44} />
               <div className="flex min-w-0 flex-col gap-0.5">
-                <SheetTitle className="m-0 type-body font-semibold">
+                <Title className="m-0 type-body font-semibold">
                   <span className="sr-only">{current.company} asks. </span>
                   <span aria-hidden="true">
                     {current.company} · {current.title}
                   </span>
-                </SheetTitle>
-                <SheetDescription className="m-0 type-meta text-muted-foreground">
+                </Title>
+                <Description className="m-0 type-meta text-muted-foreground">
                   <span className="sr-only">{current.title}. </span>
                   {isCode ? "Their job board emailed you a code" : "Your answer is saved and the application continues."}
                   {others > 0 ? ` ${others} more waiting after this.` : ""}
-                </SheetDescription>
+                </Description>
               </div>
             </div>
 
@@ -228,7 +235,7 @@ export function NeedsInputDialog() {
             })}
 
             {/* Pinned to the bottom of the sheet: with many questions, Save and its message stay in view. */}
-            <div className="sticky bottom-[-30px] -mx-5 mt-5 -mb-7.5 border-t border-line bg-surface px-5 pt-3.5 pb-7.5">
+            <div className={inline ? "mt-5 border-t border-line pt-3.5" : "sticky bottom-[-30px] -mx-5 mt-5 -mb-7.5 border-t border-line bg-surface px-5 pt-3.5 pb-7.5"}>
               {error ? <FieldError className="mb-3">{error}</FieldError> : null}
               <Button type="submit" variant="primary" size="xl" className="w-full" disabled={saving}>
                 {saving ? "Saving…" : "Save"}
@@ -238,8 +245,18 @@ export function NeedsInputDialog() {
               </InfoNote>
             </div>
           </form>
-        ) : null}
-      </SheetContent>
+        ) : null;
+
+  if (inline) {
+    return open ? (
+      <section aria-label="The agent needs you" className="mt-5 rounded-card bg-surface px-5 pb-7.5 shadow-lift">
+        {form}
+      </section>
+    ) : null;
+  }
+  return (
+    <Sheet open={open}>
+      <SheetContent aria-label="The agent needs you">{form}</SheetContent>
     </Sheet>
   );
 }

@@ -118,7 +118,7 @@ export default async function CompanyPage({ params, searchParams }: Props) {
     </JobCards>
   );
   return (
-    <Screen className="px-5 pb-10 lg:max-w-4xl lg:px-8">
+    <Screen className="px-5 pb-10 lg:max-w-270 lg:pb-16">
       <JsonLd
         data={{
           "@context": "https://schema.org",
@@ -151,7 +151,9 @@ export default async function CompanyPage({ params, searchParams }: Props) {
           ) : null}
         </div>
       </header>
-      <dl className="m-0 mt-6 flex gap-8 border-y border-line py-4 lg:gap-12">
+      {/* Large screens (design/desktop-company.html): the numbers and the line about your applications share one band. */}
+      <div className="lg:mt-6 lg:flex lg:items-center lg:justify-between lg:gap-12 lg:border-y lg:border-line">
+      <dl className="m-0 mt-6 flex gap-8 border-y border-line py-4 lg:mt-0 lg:gap-12 lg:border-0">
         {[
           { n: employer.openJobs, label: employer.openJobs === 1 ? "Open role" : "Open roles" },
           { n: departments.length, label: departments.length === 1 ? "Department" : "Departments" },
@@ -163,9 +165,10 @@ export default async function CompanyPage({ params, searchParams }: Props) {
           </div>
         ))}
       </dl>
-      {boards ? <p className="m-0 mt-3 type-meta text-muted-foreground">Hires through {boards}</p> : null}
+      <div className="lg:flex lg:max-w-96 lg:flex-col-reverse lg:gap-1 lg:text-right">
+      {boards ? <p className="m-0 mt-3 type-meta text-muted-foreground lg:mt-0">Hires through {boards}</p> : null}
       {user ? (
-        <div className="mt-4 rounded-card bg-surface p-4 ring-1 ring-line">
+        <div className="mt-4 rounded-card bg-surface p-4 ring-1 ring-line lg:mt-0 lg:rounded-none lg:bg-transparent lg:p-0 lg:ring-0">
           {mine && mine.applied > 0 ? (
             <p className="m-0 type-body">
               <span className="font-semibold">
@@ -183,8 +186,10 @@ export default async function CompanyPage({ params, searchParams }: Props) {
           )}
         </div>
       ) : (
-        <p className="m-0 mt-3 type-meta text-muted-foreground">Upload your resume once. Your agent fills in the forms and sends them.</p>
+        <p className="m-0 mt-3 type-meta text-muted-foreground lg:mt-0">Upload your resume once. Your agent fills in the forms and sends them.</p>
       )}
+      </div>
+      </div>
 
       <Filters slug={employer.slug} name={employer.name} departments={departments} all={all} filters={filters} />
 

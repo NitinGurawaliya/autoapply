@@ -7,6 +7,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { companyPagesEnabled } from "@/lib/company-pages-gate";
 import { ApplicationsSummaryProvider } from "@/components/applications-summary";
 import { ShellProvider } from "@/components/patterns/shell-context";
+import { DesktopNav } from "@/components/patterns/desktop-nav";
+import { ShellMain } from "@/components/patterns/shell-main";
 import { TabBar } from "@/components/patterns/tab-bar";
 
 // One shell for every signed-in page (design/feed.html, applications.html): each page draws its own top bar
@@ -19,9 +21,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <ApplicationsSummaryProvider>
       <ShellProvider value={{ name: user.name, email: user.email, signOut: <SignOutForm />, companies: companyPagesEnabled() }}>
-        <main className="mx-auto flex min-h-dvh w-full max-w-120 flex-1 flex-col bg-background pt-[max(12px,env(safe-area-inset-top))] pb-[calc(82px+max(0px,env(safe-area-inset-bottom)-24px))]">
-          {children}
-        </main>
+        {/* From 1024 px up: a top bar instead of the tab bar, and two columns on Discover and Applications (design/desktop.html). */}
+        <DesktopNav />
+        <ShellMain>{children}</ShellMain>
         <TabBar />
         <NeedsInputNotifier />
         <NeedsInputDialog />

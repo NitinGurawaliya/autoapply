@@ -205,7 +205,8 @@ export function JobCard({ job, stamps }: { job: JobCardData; stamps?: ReactNode 
             onPointerDown={(event) => event.stopPropagation()}
             // The card itself opens the job on a tap: stop here so the page is not pushed twice.
             onClick={(event) => event.stopPropagation()}
-            className="flex-none type-body font-medium text-foreground underline decoration-1 underline-offset-4"
+            // From 1024 px up the job's page is beside the card (design/desktop.html), so the link is not shown.
+            className="flex-none type-body font-medium text-foreground underline decoration-1 underline-offset-4 lg:hidden"
           >
             Details
           </Link>

@@ -32,7 +32,7 @@ export default async function GapsPage() {
       />
       <div className="flex flex-col gap-5 px-5 pt-4 pb-6">
         {!scan ? (
-          <div className="flex flex-col gap-3 rounded-panel bg-subtle p-4" aria-busy="true">
+          <div className="flex flex-col gap-3 rounded-panel bg-subtle p-4 lg:max-w-120" aria-busy="true">
             <p className="m-0 type-body font-semibold">Reading the application questions of your top jobs</p>
             <p className="m-0 text-sm text-muted-foreground">This takes a minute.</p>
             <div className="h-1.5 animate-pulse rounded-full bg-track" />
@@ -40,7 +40,7 @@ export default async function GapsPage() {
           </div>
         ) : (
           <>
-            <div className="flex flex-col gap-2.5 rounded-panel bg-subtle p-4">
+            <div className="flex flex-col gap-2.5 rounded-panel bg-subtle p-4 lg:max-w-120">
               <Eyebrow>Ready to apply without asking</Eyebrow>
               <p className="m-0 type-score leading-none font-semibold ">{percent === null ? "–" : `${percent}%`}</p>
               {percent !== null ? <ProgressBar value={percent} /> : null}

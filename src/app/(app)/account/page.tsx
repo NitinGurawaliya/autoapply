@@ -24,10 +24,8 @@ export default async function AccountPage() {
   return (
     <>
       <TitleTopBar title="Account and data" sub={`${user.email ? `Signed in as ${user.email}.` : "No email yet."} Your data is yours: take a copy or remove it.`} />
-      <div className="px-5 pt-4">
-        <ConnectedSites initial={sources} />
-      </div>
       <AccountActions hasResume={Boolean(profile?.resumeKey)}>
+        <ConnectedSites initial={sources} />
         <BriefSection brief={brief.brief} avoid={profile?.avoid ?? []} learned={brief.learned} failed={brief.failed} />
         <EmployerAccounts accounts={rows} passwordSet={password.set} allowed={allowed} />
         {/* Phase Y: off unless WHATSAPP_ENABLED=1 (docs/whatsapp/TDD.md 4.13). */}

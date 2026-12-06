@@ -23,7 +23,7 @@ export function TabBar({ placement = "fixed" }: { placement?: "fixed" | "static"
       aria-label="Main"
       className={cn(
         placement === "fixed" && "fixed inset-x-0 bottom-0 z-40",
-        "mx-auto box-border grid w-full max-w-120 grid-cols-2 border-t border-line bg-background pt-1.5 pb-[max(24px,env(safe-area-inset-bottom))]",
+        "mx-auto box-border grid w-full max-w-120 grid-cols-2 lg:hidden border-t border-line bg-background pt-1.5 pb-[max(24px,env(safe-area-inset-bottom))]",
       )}
     >
       {TABS.map((tab) => {

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ApplicationActions } from "@/components/application-actions";
 import { buttonVariants } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
@@ -78,6 +79,8 @@ function pageGroup(tab: Tab) {
 }
 
 export function ApplicationsList() {
+  // The application open beside the list on a large screen (design/desktop.html): its row is outlined.
+  const pathname = usePathname();
   // The first page (everything active, the newest finished, the counts) and the finished pages loaded after it.
   const [first, setFirst] = useState<Page | null>(() => lastFirst.get("all") ?? null);
   const [more, setMore] = useState<{ rows: Row[]; cursor: string | null } | null>(null);
@@ -183,6 +186,7 @@ export function ApplicationsList() {
 
   function rowFor(row: Row) {
     const href = `/applications/${row.id}`;
+    const current = pathname === href;
     const group = statusMeta(row.status).group;
     if (group === "needs") {
       const code = row.waitingFor === "code";
@@ -192,6 +196,7 @@ export function ApplicationsList() {
         <NeedsRow
           key={row.id}
           href={href}
+          current={current}
           company={row.company}
           logoUrl={row.logoUrl}
           role={row.title}
@@ -207,6 +212,7 @@ export function ApplicationsList() {
         <ProgressRow
           key={row.id}
           href={href}
+          current={current}
           company={row.company}
           logoUrl={row.logoUrl}
           role={row.title}
@@ -216,12 +222,13 @@ export function ApplicationsList() {
         />
       );
     }
-    if (group === "sent") return <SentRow key={row.id} href={href} company={row.company} logoUrl={row.logoUrl} role={row.title} when={day(row.submittedAt ?? row.createdAt)} />;
+    if (group === "sent") return <SentRow key={row.id} href={href} current={current} company={row.company} logoUrl={row.logoUrl} role={row.title} when={day(row.submittedAt ?? row.createdAt)} />;
     const outcome = explainOutcome(row.status, row.error, row.waitingFor);
     return (
       <FailedRow
         key={row.id}
         href={href}
+        current={current}
         company={row.company}
         logoUrl={row.logoUrl}
         role={row.title}
@@ -241,7 +248,7 @@ export function ApplicationsList() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div role="group" aria-label="Show" className="flex flex-none gap-2 overflow-x-auto px-5 pt-4 pb-3">
+      <div role="group" aria-label="Show" className="flex flex-none gap-2 overflow-x-auto px-5 pt-4 pb-3 lg:flex-wrap lg:overflow-x-visible">
         {GROUP_TABS.map((item) => (
           <Chip key={item.id} shape="tab" selected={tab === item.id} count={counts[item.id]} onClick={() => selectTab(item.id)}>
             {item.label}
@@ -286,7 +293,7 @@ export function ApplicationsList() {
               <Eyebrow as="h2">
                 {SECTION_TITLE[group]} · {counts[group]}
               </Eyebrow>
-              <ul className="m-0 flex list-none flex-col gap-2.5 p-0">{groups[group].map(rowFor)}</ul>
+              <ul className={group === "sent" ? "m-0 flex list-none flex-col gap-2.5 p-0 lg:gap-0.5" : "m-0 flex list-none flex-col gap-2.5 p-0"}>{groups[group].map(rowFor)}</ul>
             </section>
           ))}
           {nextCursor && !stale && tab !== "needs" && tab !== "progress" ? (

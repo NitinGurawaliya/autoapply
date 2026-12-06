@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { cn } from "cn";
 import { Icon } from "@/components/ui/icons";
 import { ProfileMenu } from "@/components/patterns/profile-menu";
 import { SentCount } from "@/components/patterns/sent-count";
@@ -10,8 +11,11 @@ import { SentCount } from "@/components/patterns/sent-count";
 /** Discover: profile on the left, then the daily usage pill and the filters button on the right. */
 export function FeedTopBar({ usage, filters }: { usage: ReactNode; filters: ReactNode }) {
   return (
-    <header className="flex h-11 flex-none items-center gap-2.5 px-5">
-      <ProfileMenu align="left" />
+    // From 1024 px up the profile is in the top bar (desktop-nav.tsx), and these two sit in it, left of the profile.
+    <header className="flex h-11 flex-none items-center gap-2.5 px-5 lg:fixed lg:top-0 lg:right-22 lg:z-50 lg:h-16 lg:px-0">
+      <span className="flex lg:hidden">
+        <ProfileMenu align="left" />
+      </span>
       <div className="flex-1" />
       {usage}
       {filters}
@@ -25,7 +29,9 @@ export function TitleTopBar({ title, sub }: { title: string; sub?: ReactNode }) 
     <header className="flex flex-none flex-col gap-1 px-5">
       <div className="flex h-11 items-center">
         <h1 className="m-0 flex-1 type-heading">{title}</h1>
-        <ProfileMenu align="right" />
+        <span className="flex lg:hidden">
+          <ProfileMenu align="right" />
+        </span>
       </div>
       {sub ? <span className="type-meta text-muted-foreground">{sub}</span> : null}
     </header>
@@ -33,9 +39,9 @@ export function TitleTopBar({ title, sub }: { title: string; sub?: ReactNode }) 
 }
 
 /** Detail pages: a back arrow and a short label. */
-export function BackTopBar({ href, label, backLabel }: { href: string; label: string; backLabel: string }) {
+export function BackTopBar({ href, label, backLabel, className }: { href: string; label: string; backLabel: string; className?: string }) {
   return (
-    <div className="flex h-11 flex-none items-center gap-1 px-3">
+    <div className={cn("flex h-11 flex-none items-center gap-1 px-3", className)}>
       <Link href={href} aria-label={backLabel} className="flex size-11 items-center justify-center rounded-control text-foreground active:bg-sunk">
         <Icon name="back" size={22} />
       </Link>

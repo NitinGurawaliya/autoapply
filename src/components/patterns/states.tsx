@@ -10,12 +10,12 @@ export function PageLoading({ label, rows = 3 }: { label: string; rows?: number 
   return (
     <div className="flex flex-col gap-3 px-5" aria-busy="true" aria-label={label}>
       <div className="flex h-11 items-center gap-3">
-        <Skeleton className="h-9 flex-1 rounded-tile" />
-        <Skeleton className="size-11 rounded-full" />
+        <Skeleton className="h-9 flex-1 rounded-tile lg:max-w-64" />
+        <Skeleton className="size-11 rounded-full lg:hidden" />
       </div>
-      <Skeleton className="h-4 w-2/3" />
+      <Skeleton className="h-4 w-2/3 lg:max-w-120" />
       {Array.from({ length: rows }, (_, index) => (
-        <Skeleton key={index} className="mt-2 h-24 rounded-card" />
+        <Skeleton key={index} className="mt-2 h-24 rounded-card lg:h-16" />
       ))}
     </div>
   );

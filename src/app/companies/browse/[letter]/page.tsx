@@ -4,9 +4,10 @@ import { notFound } from "next/navigation";
 import { buttonVariants } from "@/components/ui/button";
 import { Screen } from "@/components/patterns/layout";
 import { ShareTopBar } from "@/app/j/[slug]/share-sections";
+import { getCurrentUser } from "@/lib/auth";
 import { absoluteUrl } from "@/lib/job-slug";
-import { employersByLetter, LETTERS } from "@/modules/jobs/employer-pages";
-import { Crumbs, EmployerList, JsonLd, letterLabel, Pager } from "../../parts";
+import { employersByLetter, letterCounts, LETTERS } from "@/modules/jobs/employer-pages";
+import { Crumbs, EmployerList, JsonLd, letterLabel, LetterStrip, Pager } from "../../parts";
 
 type Props = { params: Promise<{ letter: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -29,12 +30,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function LetterPage({ params, searchParams }: Props) {
   const [{ letter }, query] = await Promise.all([params, searchParams]);
   if (!valid(letter)) notFound();
-  const { rows, total, pages } = await employersByLetter(letter, pageOf(query));
+  const [{ rows, total, pages }, counts, user] = await Promise.all([employersByLetter(letter, pageOf(query)), letterCounts(), getCurrentUser()]);
   const page = Math.min(Math.max(1, pageOf(query)), pages || 1);
   const label = letterLabel(letter);
   const base = `/companies/browse/${letter}`;
   return (
-    <Screen className="px-5 pb-6">
+    <Screen className="px-5 pb-6 lg:max-w-270 lg:pb-16">
       <JsonLd
         data={{
           "@context": "https://schema.org",
@@ -45,7 +46,7 @@ export default async function LetterPage({ params, searchParams }: Props) {
           ],
         }}
       />
-      <ShareTopBar right="sign-in" />
+      <ShareTopBar right={user ? "feed" : "sign-in"} />
       <Crumbs />
       <h1 className="m-0 type-heading">Companies starting with {label}</h1>
       {total > 0 ? (
@@ -53,7 +54,11 @@ export default async function LetterPage({ params, searchParams }: Props) {
           <p className="m-0 mt-1.5 type-meta text-muted-foreground">
             {total.toLocaleString("en-IN")} {total === 1 ? "company" : "companies"}
           </p>
-          <div className="mt-5">
+          {/* Large screens (design/desktop-companies.html): the letters stay on top, the open one filled. */}
+          <div className="hidden lg:block">
+            <LetterStrip counts={counts} current={letter} />
+          </div>
+          <div className="mt-5 lg:mt-7">
             <EmployerList rows={rows} />
             <Pager href={(n) => (n <= 1 ? base : `${base}?page=${n}`)} page={page} pages={pages} />
             <Link href="/companies" className="flex min-h-11 items-center type-body underline decoration-1 underline-offset-4">

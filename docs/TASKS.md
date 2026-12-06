@@ -399,3 +399,5 @@ Onboarding on WhatsApp and the phone number as the account (owner, 5 Dec): desig
 - [x] [Y18 — The "what we found" message after the resume](whatsapp-onboarding/TASKS.md#y18)
 - [~] [Y19 — The preferences form (a WhatsApp Flow)](whatsapp-onboarding/TASKS.md#y19)
 - [ ] [Y20 — The roles form, and the timed run](whatsapp-onboarding/TASKS.md#y20)
+- [x] [Z1 — Large screens: Discover and Applications in two columns](tasks/10-large-screens.md#z1)
+- [x] [Z2 — Large screens: the profile pages and the company pages](tasks/10-large-screens.md#z2)

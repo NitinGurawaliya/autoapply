@@ -30,6 +30,18 @@
         "3100"
       ],
       "port": 3100
+    },
+    {
+      "name": "design",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4173",
+        "--directory",
+        "design"
+      ],
+      "port": 4173
     }
   ]
 }

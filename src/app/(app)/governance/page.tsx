@@ -18,7 +18,7 @@ function when(date: Date) {
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="box-border flex flex-col gap-1 rounded-card border border-line bg-surface p-3.5" data-stat={label}>
+    <div className="box-border flex flex-col gap-1 rounded-card border border-line bg-surface p-3.5 lg:rounded-none lg:border-0 lg:bg-transparent lg:px-0 lg:py-5" data-stat={label}>
       <span className="type-heading leading-none font-semibold ">{value}</span>
       <span className="type-meta font-semibold">{label}</span>
       {hint ? <span className="text-xs leading-[1.4] text-muted-foreground">{hint}</span> : null}
@@ -26,7 +26,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   );
 }
 
-const card = "m-0 flex list-none flex-col rounded-panel border border-line bg-surface px-4 py-1";
+const card = "m-0 flex list-none flex-col rounded-panel border border-line bg-surface px-4 py-1 lg:rounded-none lg:border-0 lg:border-t lg:bg-transparent lg:px-0";
 const row = "flex flex-col gap-1 border-t border-line py-3 first:border-t-0";
 
 export default async function GovernancePage() {
@@ -45,7 +45,7 @@ export default async function GovernancePage() {
       <div className="flex flex-col gap-5.5 px-5 pt-4 pb-6">
         <section className="flex flex-col gap-2.5" aria-label="Today">
           <Eyebrow as="h2">Today</Eyebrow>
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-6 lg:gap-4 lg:border-y lg:border-line">
             <Stat label="Started" value={`${counters.started} of ${counters.cap}`} hint="Applications begun, against the daily limit" />
             <Stat label="Submitted" value={String(counters.submitted)} hint="Sent to a company" />
             <Stat label="Blocked" value={String(counters.blocked)} hint="Stopped by a rule" />
@@ -56,6 +56,7 @@ export default async function GovernancePage() {
           <p className="m-0 text-xs text-muted-foreground">Days run on UTC.</p>
         </section>
 
+        <div className="flex flex-col gap-5.5 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-12">
         <section className="flex flex-col gap-2.5" aria-label="Rules">
           <Eyebrow as="h2">Rules in force · {rules.length}</Eyebrow>
           <ul className={card}>
@@ -71,6 +72,7 @@ export default async function GovernancePage() {
           </ul>
         </section>
 
+        <div className="flex flex-col gap-5.5">
         <section className="flex flex-col gap-2.5" aria-label="What was blocked">
           <Eyebrow as="h2">What was blocked, and why</Eyebrow>
           {overview.blocks.length === 0 ? (
@@ -133,6 +135,8 @@ export default async function GovernancePage() {
             </ol>
           )}
         </section>
+        </div>
+        </div>
       </div>
     </>
   );

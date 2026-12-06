@@ -1,6 +1,7 @@
 import { AgentStatus } from "@/components/patterns/agent-status";
 import { Suspense } from "react";
 import Link from "next/link";
+import { SentRow } from "@/components/patterns/application-row";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { boardLabel } from "@/lib/board-label";
@@ -274,7 +275,7 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
       </Suspense>
       {view === "new" && allJobsOn() ? <FeedModeSwitch mode="picks" picksHref={mainHref} /> : null}
       {view === "skipped" ? (
-        <div className="flex items-center justify-between gap-3 px-5 pt-3">
+        <div className="flex items-center justify-between gap-3 px-5 pt-3 lg:max-w-110">
           <h1 className="m-0 type-heading">Jobs you skipped</h1>
           <Link href={mainHref} className="inline-flex min-h-11 flex-none items-center text-sm font-semibold underline decoration-1 underline-offset-4">
             Back to your feed
@@ -369,7 +370,7 @@ async function FeedDeck({
   ]);
   // Inside the set the deck renders even with no card left: it offers the next batch or the end of the set.
   if (jobs.length > 0 || daily) {
-    return <SwipeDeck jobs={jobs} query={query} view={view} mainHref={mainHref} skippedHref={skippedHref} stats={{ sentToday, inProgress }} widenFilters={widenFilters} daily={daily} />;
+    return <SwipeDeck jobs={jobs} query={query} view={view} mainHref={mainHref} skippedHref={skippedHref} stats={{ sentToday, inProgress }} widenFilters={widenFilters} daily={daily} aside={<LastSent userId={userId} />} />;
   }
 
   if (view === "skipped") {
@@ -428,19 +429,52 @@ async function FeedDeck({
       />
     );
   }
+  // From 1024 px up (design/desktop.html) the last applications sent sit beside the message, so the page is not blank.
   return (
-    <EmptyState
-      art={<DeckEmptyArt />}
-      title="No new jobs right now"
-      text="New jobs arrive through the day. We'll let you know."
-      actions={
-        <>
-          <Link href="/applications" className={buttonVariants({ variant: "primary", size: "xl", className: "w-full" })}>
-            See my applications
-          </Link>
-          {lookAgain}
-        </>
-      }
-    />
+    <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[25rem_minmax(0,1fr)] lg:items-start lg:gap-16 lg:pt-10">
+      <EmptyState
+        art={<DeckEmptyArt />}
+        title="No new jobs right now"
+        text="New jobs arrive through the day. We'll let you know."
+        actions={
+          <>
+            <Link href="/applications" className={buttonVariants({ variant: "primary", size: "xl", className: "w-full" })}>
+              See my applications
+            </Link>
+            {lookAgain}
+          </>
+        }
+      />
+      <LastSent userId={userId} />
+    </div>
+  );
+}
+
+/** The five applications sent most recently, for the right column of an empty feed on a large screen. */
+async function LastSent({ userId }: { userId: string }) {
+  const sent = await db.application.findMany({
+    where: { userId, status: "submitted" },
+    orderBy: { submittedAt: "desc" },
+    take: 5,
+    select: { id: true, jobId: true, submittedAt: true },
+  });
+  if (sent.length === 0) return null;
+  const jobs = await db.job.findMany({ where: { id: { in: sent.map((item) => item.jobId) } }, select: { id: true, title: true, company: { select: { name: true, logoUrl: true } } } });
+  const day = (date: Date | null) => (date ? date.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" }) : "");
+  return (
+    <section aria-labelledby="last-sent" className="hidden min-w-0 flex-col lg:flex">
+      <h2 id="last-sent" className="m-0 mb-4 type-section">
+        Last sent
+      </h2>
+      <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+        {sent.map((item) => {
+          const job = jobs.find((entry) => entry.id === item.jobId);
+          return <SentRow key={item.id} href={`/applications/${item.id}`} company={job?.company.name ?? "Unknown company"} logoUrl={job?.company.logoUrl} role={job?.title ?? "Application"} when={day(item.submittedAt)} />;
+        })}
+      </ul>
+      <Link href="/applications" className="mt-4 inline-flex min-h-11 items-center self-start type-body font-medium underline decoration-1 underline-offset-4">
+        All applications
+      </Link>
+    </section>
   );
 }

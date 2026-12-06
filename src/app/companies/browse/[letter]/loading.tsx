@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/eyebrow";
 // design/companies.html 8: the company page's shape in grey; the index and letter pages use the same rows.
 export default function CompaniesLoading() {
   return (
-    <Screen className="px-5">
+    <Screen className="px-5 lg:max-w-270">
       <ShareTopBar right={null} />
       <div className="mt-2 flex items-center gap-3.5">
         <Skeleton className="size-14 rounded-control" />

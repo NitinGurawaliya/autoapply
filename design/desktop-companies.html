@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Large screens · Companies hiring</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Large screens (1024 px and up), the pages under the profile, drawn 7 Dec after desktop.html. The same tokens:
+     five type sizes, radii 6 / 10 / 16, half-pixel hairlines, one lift shadow, the accent on the one main action. */
+  .t-light {
+    --bg:#f6f4ef; --surface:#fffefc; --sunk:#eeebe4; --text:#1a1814; --muted:#77726a; --faint:#a8a39a;
+    --line:rgb(26 24 20 / 10%); --line-strong:rgb(26 24 20 / 18%);
+    --accent:#c2410c; --accent-press:#a8380a; --on-accent:#fffaf5; --accent-text:#b23c0b;
+    --bar:#1a1814; --track:rgb(26 24 20 / 8%);
+    --lift: 0 0 0 0.5px rgb(26 24 20 / 8%), 0 1px 1px rgb(26 24 20 / 3%), 0 28px 56px -18px rgb(26 24 20 / 16%);
+  }
+  .t-dark {
+    --bg:#11100e; --surface:#1b1916; --sunk:#161512; --text:#efebe5; --muted:#9d978e; --faint:#6a655e;
+    --line:rgb(239 235 229 / 9%); --line-strong:rgb(239 235 229 / 16%);
+    --accent:#e2733f; --accent-press:#cc6534; --on-accent:#1a1814; --accent-text:#ec8a5a;
+    --bar:#efebe5; --track:rgb(239 235 229 / 9%);
+    --lift: 0 0 0 0.5px rgb(255 255 255 / 6%), 0 28px 56px -18px rgb(0 0 0 / 60%);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e9e6df; font-family: 'Schibsted Grotesk', system-ui, sans-serif; color: #1a1814; -webkit-font-smoothing: antialiased; }
+  .intro { padding: 32px 32px 8px; max-width: 900px; }
+  .intro h1 { font-size: 24px; font-weight: 600; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .intro p { margin: 0 0 12px; font-size: 15px; color: #5a564f; line-height: 1.5; }
+  .intro ul { margin: 0; padding-left: 18px; font-size: 14px; color: #3d3a35; line-height: 1.6; }
+  .row { display: flex; gap: 32px; padding: 24px 32px 16px; overflow-x: auto; }
+  .frame { flex: none; }
+  .frame > span { display: block; font-size: 13px; color: #77726a; margin: 0 0 8px 4px; }
+
+  .screen { width: 1440px; min-height: 900px; border-radius: 12px; overflow: hidden; background: var(--bg); color: var(--text); position: relative;
+            box-shadow: 0 0 0 1px rgb(0 0 0 / 7%), 0 24px 60px rgb(0 0 0 / 12%); display: flex; flex-direction: column; font-size: 15px; line-height: 1.5; }
+  .num { font-variant-numeric: tabular-nums lining-nums; }
+  svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  svg.i.s { width: 16px; height: 16px; }
+  .meta { font-size: 13px; line-height: 1.5; color: var(--muted); }
+  .u { color: var(--text); font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+
+  /* Companies hiring (public pages, so their own header: the logo and one link), 1080 wide like the rest. */
+  .wrap { width: 1080px; margin: 0 auto; padding: 0 0 56px; }
+  .head { height: 64px; display: flex; align-items: center; justify-content: space-between; }
+  .word { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }
+  .crumb { font-size: 13px; color: var(--muted); margin-top: 20px; }
+  .ttl { font-size: 24px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.2; margin: 24px 0 6px; }
+  .crumb + .ttl { margin-top: 8px; }
+  .letters { display: grid; grid-template-columns: repeat(27, 1fr); gap: 4px; margin-top: 24px; }
+  .letters span { height: 36px; display: grid; place-items: center; border-radius: 6px; background: var(--sunk); font-weight: 500; }
+  .letters span.none { background: none; color: var(--faint); font-weight: 400; }
+  .letters span.on { background: var(--text); color: var(--bg); }
+  h3.sec { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; margin: 36px 0 4px; display: flex; justify-content: space-between; align-items: baseline; }
+  h3.sec small { font-size: 13px; font-weight: 400; color: var(--muted); }
+  .list { columns: 3; column-gap: 40px; margin-top: 8px; }
+  .co { break-inside: avoid; display: flex; align-items: center; gap: 12px; height: 64px; border-top: 1px solid var(--line); }
+  .co i { width: 36px; height: 36px; border-radius: 10px; background: var(--text); color: var(--bg); display: grid; place-items: center; font: 600 13px 'Schibsted Grotesk'; flex: none; }
+  .co div { flex: 1; min-width: 0; }
+  .co b, .co small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .co b { font-weight: 500; }
+  .co small { font-size: 13px; color: var(--muted); }
+  .co em { font-style: normal; font-weight: 500; }
+  .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 20px; }
+</style>
+</head>
+<body>
+<div class="intro">
+  <h1>Large screens · Companies hiring</h1>
+  <p>1440 wide, for windows 1024 px and wider; the phone layout is unchanged below that. These pages are public, so they keep their own header, the logo and one link: "Sign in", or "Your feed" when you are signed in. A company's own page already has its wide layout. The names and numbers are examples.</p>
+  <ul>
+    <li>The same 1080 px width as Discover, Applications and the profile pages</li>
+    <li>A to Z in one row; a letter with no company is plain grey text</li>
+    <li>Companies in three columns under hairlines, not one card: logo, name, places, open jobs</li>
+    <li>A letter's page: the letters stay on top with the open one filled, the same three columns, the pager under them</li>
+  </ul>
+</div>
+<div id="out"></div>
+<script>
+  const most = [['AccorHotel','Mumbai, Jaipur and 34 more',752],['Bosch','Bengaluru, Coimbatore and 31 more',550],['Amgen','Hyderabad',383],['Accenture','Bengaluru, Pune and 6 more',380],['weekday','India, Bengaluru and 26 more',343],['Citibank','Pune, Mumbai and 4 more',331],['BRIK OVEN','Bengaluru, Bangalore and 3 more',322],['hp','Bengaluru and 5 more',244],['Genpact','Hyderabad, Noida and 12 more',231],['TIAA','Pune, Mumbai',204],['Analog Devices','Bengaluru',188],['Sophos','Ahmedabad, Bengaluru',171],['Aptiv','Chennai, Bengaluru',166],['WPP','Mumbai, Gurugram and 3 more',158],['Securin','Chennai',141],['CloudSEK','Bengaluru',127],['KDK Software','Jaipur',119],['Mitsogo','Kochi, Chennai',104],['Fresenius','Pune',98],['News Corp','Bengaluru',91],['Applied Materials','Bengaluru, Chennai',88]];
+  const a = [['Accenture','Bengaluru, Pune and 6 more',380],['AccorHotel','Mumbai, Jaipur and 34 more',752],['Acko','Bengaluru',41],['Adobe','Noida, Bengaluru',96],['Airbnb','Gurugram',12],['Akamai','Bengaluru',58],['Amgen','Hyderabad',383],['Analog Devices','Bengaluru',188],['Angel One','Mumbai, Bengaluru',64],['Apollo.io','Remote in India',17],['Applied Materials','Bengaluru, Chennai',88],['Aptiv','Chennai, Bengaluru',166],['Arcesium','Hyderabad, Bengaluru',49],['Atlan','Remote in India',9],['Atlassian','Bengaluru',73],['Autodesk','Bengaluru, Pune',35],['Avalara','Pune',28],['Axis Bank','Mumbai and 9 more',143],['Ather Energy','Bengaluru, Hosur',52],['Agoda','Gurugram',21],['Aspire','Bengaluru',14]];
+  const row = ([n, p, c]) => `<div class="co"><i>${n.split(' ').map(w => w[0]).join('').slice(0,2).toUpperCase()}</i><div><b>${n}</b><small>${p}</small></div><em class="num">${c}</em></div>`;
+  const letters = (on) => `<div class="letters">${'ABCDEFGHIJKLMNOPQRSTUVWXYZ#'.split('').map(l => `<span class="${l === on ? 'on' : l === 'X' ? 'none' : ''}">${l}</span>`).join('')}</div>`;
+  const screens = {
+    'Companies hiring': `<h2 class="ttl">Companies hiring</h2><span class="meta num">2,279 companies with open jobs</span>${letters('')}<h3 class="sec">Most hiring in India <small>Open jobs in India, today</small></h3><div class="list">${most.map(row).join('')}</div>`,
+    'Companies starting with A': `<div class="crumb"><span class="u" style="font-weight:400">Companies</span> ›</div><h2 class="ttl">Companies starting with A</h2><span class="meta num">214 companies</span>${letters('A')}<div class="list" style="margin-top:28px">${a.map(row).join('')}</div><div class="pager"><span></span><span class="meta num">1 of 2</span><span class="u" style="font-weight:400">Next page</span></div>`,
+  };
+  const out = document.getElementById('out');
+  for (const [name, body] of Object.entries(screens)) {
+    const r = document.createElement('div'); r.className = 'row';
+    for (const [cls, label] of [['t-light', 'light'], ['t-dark', 'dark']]) {
+      r.insertAdjacentHTML('beforeend', `<div class="frame"><span>${name} · ${label}</span><div class="screen ${cls}"><div class="wrap"><div class="head"><span class="word">Wingman</span><span class="u" style="font-weight:400">Your feed</span></div>${body}</div></div></div>`);
+    }
+    out.appendChild(r);
+  }
+</script>
+</body>
+</html>

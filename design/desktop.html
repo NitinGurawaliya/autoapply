@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Large screens · Discover and Applications</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Large screens (1024 px and up), drawn 7 Dec. Direction B's tokens from craft-b2.html, unchanged:
+     five type sizes, radii 6 / 10 / 16, half-pixel hairlines, one lift shadow, the accent on the main action and the match number.
+     Below 1024 px the app stays as it is. */
+  .t-light {
+    --bg:#f6f4ef; --surface:#fffefc; --sunk:#eeebe4; --text:#1a1814; --muted:#77726a; --faint:#a8a39a;
+    --line:rgb(26 24 20 / 10%); --line-strong:rgb(26 24 20 / 18%);
+    --accent:#c2410c; --accent-press:#a8380a; --on-accent:#fffaf5; --accent-text:#b23c0b;
+    --bar:#1a1814; --track:rgb(26 24 20 / 8%);
+    --lift: 0 0 0 0.5px rgb(26 24 20 / 8%), 0 1px 1px rgb(26 24 20 / 3%), 0 28px 56px -18px rgb(26 24 20 / 16%);
+    --edge: none;
+  }
+  /* A proposal (7 Dec), not in the app: the light theme with the yellow taken out of the page and the greys, white
+     cards on a near-white page, the same accent. Shown beside the current light theme for the owner to choose. */
+  .t-neutral {
+    --bg:#f7f7f8; --surface:#ffffff; --sunk:#eeeef0; --text:#18181b; --muted:#6e6e76; --faint:#a4a4ac;
+    --line:rgb(24 24 27 / 10%); --line-strong:rgb(24 24 27 / 18%);
+    --accent:#c2410c; --accent-press:#a8380a; --on-accent:#fffaf5; --accent-text:#b23c0b;
+    --bar:#18181b; --track:rgb(24 24 27 / 8%);
+    --lift: 0 0 0 0.5px rgb(24 24 27 / 8%), 0 1px 1px rgb(24 24 27 / 3%), 0 28px 56px -18px rgb(24 24 27 / 16%);
+    --edge: none;
+  }
+  .t-dark {
+    --bg:#11100e; --surface:#1b1916; --sunk:#161512; --text:#efebe5; --muted:#9d978e; --faint:#6a655e;
+    --line:rgb(239 235 229 / 9%); --line-strong:rgb(239 235 229 / 16%);
+    --accent:#e2733f; --accent-press:#cc6534; --on-accent:#1a1814; --accent-text:#ec8a5a;
+    --bar:#efebe5; --track:rgb(239 235 229 / 9%);
+    --lift: 0 0 0 0.5px rgb(255 255 255 / 6%), 0 28px 56px -18px rgb(0 0 0 / 60%);
+    --edge: inset 0 1px 0 rgb(255 255 255 / 6%);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e9e6df; font-family: 'Schibsted Grotesk', system-ui, sans-serif; color: #1a1814; -webkit-font-smoothing: antialiased; }
+  .intro { padding: 32px 32px 8px; max-width: 900px; }
+  .intro h1 { font-size: 24px; font-weight: 600; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .intro p { margin: 0 0 12px; font-size: 15px; color: #5a564f; line-height: 1.5; }
+  .intro ul { margin: 0; padding-left: 18px; font-size: 14px; color: #3d3a35; line-height: 1.6; }
+  .row { display: flex; gap: 32px; padding: 24px 32px 16px; overflow-x: auto; }
+  .frame { flex: none; }
+  .frame > span { display: block; font-size: 13px; color: #77726a; margin: 0 0 8px 4px; }
+
+  .screen { width: 1440px; height: 900px; border-radius: 12px; overflow: hidden; background: var(--bg); color: var(--text); position: relative;
+            box-shadow: 0 0 0 1px rgb(0 0 0 / 7%), 0 24px 60px rgb(0 0 0 / 12%); display: flex; flex-direction: column; font-size: 15px; line-height: 1.5; }
+  .num { font-variant-numeric: tabular-nums lining-nums; }
+  svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  svg.i.s { width: 16px; height: 16px; }
+  .meta { font-size: 13px; line-height: 1.5; color: var(--muted); }
+  a.u, .u { color: var(--text); font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+
+  /* Top bar: replaces the bottom tab bar. Wordmark, the two places, today's count, the profile. */
+  .top { height: 64px; flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 32px; box-shadow: inset 0 -0.5px 0 var(--line-strong); }
+  .word { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }
+  .nav { display: flex; gap: 32px; height: 64px; }
+  .nav span { display: flex; align-items: center; gap: 8px; color: var(--muted); position: relative; }
+  .nav span.on { color: var(--text); font-weight: 500; }
+  .nav span.on::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1.5px; background: var(--text); }
+  .nav small { font-size: 13px; font-weight: 600; color: var(--text); }
+  .right { display: flex; justify-content: flex-end; align-items: center; gap: 24px; }
+  .me { width: 36px; height: 36px; border-radius: 10px; background: var(--sunk); display: grid; place-items: center; font-size: 13px; font-weight: 600; }
+  .link { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; }
+
+  /* Page: 1080 wide, a pinned left column and a scrolling right one. */
+  .page { flex: 1; min-height: 0; width: 1080px; margin: 0 auto; display: grid; grid-template-columns: 400px 1fr; gap: 64px; }
+  .left { padding: 40px 0 0; display: flex; flex-direction: column; min-height: 0; }
+  .rightcol { padding: 40px 0 0; overflow: hidden; position: relative; }
+
+  /* The job card, as on the phone, less the "Details" link: the detail is beside it. */
+  .deck { position: relative; height: 368px; flex: none; }
+  .card { position: absolute; inset: 0; background: var(--surface); border-radius: 16px; box-shadow: var(--lift), var(--edge); padding: 24px; display: flex; flex-direction: column; }
+  .card.behind { transform: translateY(12px) scale(0.95); opacity: .55; box-shadow: 0 0 0 0.5px var(--line); }
+  .head { display: flex; align-items: flex-start; gap: 12px; }
+  .logo { width: 40px; height: 40px; border-radius: 10px; background: var(--text); color: var(--bg); display: grid; place-items: center; font-weight: 600; font-size: 15px; flex: none; }
+  .logo.sm { width: 36px; height: 36px; font-size: 13px; }
+  .who { flex: 1; min-width: 0; padding-top: 1px; }
+  .who b { display: block; font-weight: 600; letter-spacing: -0.005em; }
+  .big { text-align: right; line-height: 1; }
+  .big b { display: block; font-size: 40px; font-weight: 500; color: var(--accent-text); letter-spacing: -0.035em; }
+  .big span { display: block; font-size: 13px; color: var(--muted); margin-top: 6px; }
+  h2.title { font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.025em; margin: 24px 0 8px; }
+  .where { margin-top: 16px; }
+  .where b { display: block; font-weight: 500; }
+  .where span { color: var(--muted); }
+  .split { display: flex; gap: 4px; margin-top: 16px; height: 4px; }
+  .split i { position: relative; border-radius: 2px; background: var(--track); overflow: hidden; }
+  .split i::after { content: ""; position: absolute; inset: 0; width: var(--f); background: var(--bar); border-radius: 2px; }
+  .rule { height: 0.5px; background: var(--line-strong); margin: 24px 0 16px; }
+  .sk { margin: 0 0 8px; display: flex; gap: 8px; white-space: nowrap; overflow: hidden; }
+  .sk > em { font-style: normal; color: var(--muted); width: 72px; flex: none; }
+  .gap { color: var(--muted); }
+  .gap.req { color: var(--text); text-decoration: underline dashed; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+  .actions { display: flex; gap: 8px; padding-top: 32px; flex: none; }
+  .keys { margin: 16px 0 0; text-align: center; }
+  kbd { font: inherit; display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 4px; border-radius: 6px; box-shadow: inset 0 0 0 0.5px var(--line-strong); color: var(--text); margin: 0 2px; }
+
+  .btn { height: 48px; padding: 0 20px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: 600 15px 'Schibsted Grotesk'; letter-spacing: -0.005em; border: none; cursor: pointer; }
+  .btn.quiet { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .btn.primary { background: var(--accent); color: var(--on-accent); }
+  .f1 { flex: 1; } .f2 { flex: 2; }
+
+  /* Right column: the job page's own sections. */
+  .lead { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.4; max-width: 560px; }
+  .facts { margin-top: 24px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .facts span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 2px; }
+  .facts b { font-weight: 500; }
+  section { box-shadow: inset 0 0.5px 0 var(--line-strong); margin-top: 32px; padding-top: 24px; }
+  section h3 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 16px; display: flex; justify-content: space-between; align-items: baseline; }
+  section h3 small { font-size: 13px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
+  .li { display: flex; gap: 12px; padding: 0 0 12px; }
+  .li svg { margin-top: 3px; }
+  .li.no { color: var(--text); }
+  .li.no span { text-decoration: underline dashed; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; }
+  .desc p { margin: 0 0 16px; line-height: 1.65; max-width: 600px; }
+
+  /* Empty feed */
+  .empty h2 { font-size: 24px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.2; margin: 0 0 8px; }
+  .empty p { margin: 0 0 32px; color: var(--muted); }
+  .stack { display: flex; flex-direction: column; gap: 8px; }
+
+  /* Applications: the list on the left, the picked application on the right. */
+  .ttl { font-size: 24px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.2; margin: 0 0 4px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 16px; }
+  .chip { height: 36px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; box-shadow: inset 0 0 0 0.5px var(--line-strong); }
+  .chip em { font-style: normal; color: var(--muted); font-weight: 400; }
+  .chip.on { background: var(--text); color: var(--bg); box-shadow: none; }
+  .chip.on em { color: inherit; opacity: .7; }
+  .list { flex: 1; min-height: 0; overflow: hidden; margin: 0 -12px; position: relative; }
+  .group { font-size: 13px; color: var(--muted); padding: 8px 12px; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 10px; }
+  .item.on { background: var(--surface); box-shadow: 0 0 0 0.5px var(--line-strong); }
+  .item div { flex: 1; min-width: 0; }
+  .item b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .meta { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item.failed { box-shadow: inset 0 0 0 1px transparent; outline: 1px dashed var(--line-strong); outline-offset: -1px; }
+  .needs { font-size: 13px; font-weight: 600; }
+  .seg { display: flex; gap: 3px; width: 56px; height: 4px; flex: none; }
+  .seg i { flex: 1; border-radius: 2px; background: var(--track); }
+  .seg i.on { background: var(--bar); }
+  .seg.wide { width: 100%; height: 4px; gap: 4px; margin-top: 16px; }
+
+  .status { display: inline-flex; align-items: center; gap: 8px; margin-top: 16px; font-weight: 500; }
+  .story { display: grid; grid-template-columns: 48px 18px 1fr; gap: 0 12px; }
+  .story > span { font-size: 13px; color: var(--muted); padding-top: 2px; }
+  .story > i { position: relative; }
+  .story > i::before { content: ""; position: absolute; left: 5px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--text); }
+  .story > i::after { content: ""; position: absolute; left: 8.75px; top: 18px; bottom: -4px; width: 0.5px; background: var(--line-strong); }
+  .story > i.last::after { display: none; }
+  .story > i.todo::before { background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .story > div { padding-bottom: 16px; }
+  .story > div b { font-weight: 500; display: block; }
+  .field { display: grid; grid-template-columns: 200px 1fr auto; gap: 16px; padding: 12px 0; box-shadow: inset 0 -0.5px 0 var(--line); align-items: baseline; }
+  .field > span:first-child { color: var(--muted); }
+  .field small { display: block; font-size: 13px; color: var(--muted); }
+  .src { font-size: 13px; height: 24px; padding: 0 8px; border-radius: 6px; display: inline-flex; align-items: center; box-shadow: inset 0 0 0 0.5px var(--line-strong); white-space: nowrap; }
+  .src.guess { box-shadow: none; outline: 1px dashed var(--line-strong); outline-offset: -1px; }
+  .ask { background: var(--surface); border-radius: 16px; box-shadow: var(--lift), var(--edge); padding: 24px; margin-top: 24px; }
+  .ask h3 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; margin: 4px 0 4px; }
+  .ask .chips { margin: 16px 0 24px; }
+  .ask .chip { height: 44px; padding: 0 18px; font-size: 15px; }
+</style>
+</head>
+<body>
+<div class="intro">
+  <h1>Large screens · Discover and Applications</h1>
+  <p>1440 × 900, for windows 1024 px and wider. The phone layout is unchanged below that. Nothing new in the visual language: the same tokens, type and shapes as the phone, arranged in two columns.</p>
+  <ul>
+    <li>A top bar replaces the bottom tab bar: wordmark, Discover and Applications, today's count, the profile</li>
+    <li>Discover: the job card pinned on the left with Skip and Apply under it; the job's full page scrolls on the right, so the card loses its "Details" link</li>
+    <li>Applications: the list on the left, the picked application on the right; a "Needs you" question is answered in place</li>
+    <li>Filter chips wrap to two lines; nothing scrolls sideways</li>
+    <li>In the list only the role is semibold; company and time are regular</li>
+    <li>An empty feed shows today's sent applications beside the message</li>
+  </ul>
+</div>
+
+<div id="out"></div>
+
+<template id="top-feed">
+  <div class="top">
+    <span class="word">Wingman</span>
+    <div class="nav"><span class="on">Discover</span><span>Applications <small class="num">2</small></span></div>
+    <div class="right">
+      <span class="meta num"><b style="color:var(--text);font-weight:600">18</b> sent today</span>
+      <span class="link"><svg class="i s" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Filters</span>
+      <span class="me">N</span>
+    </div>
+  </div>
+</template>
+
+<template id="top-apps">
+  <div class="top">
+    <span class="word">Wingman</span>
+    <div class="nav"><span>Discover</span><span class="on">Applications <small class="num">2</small></span></div>
+    <div class="right">
+      <span class="meta num"><b style="color:var(--text);font-weight:600">18</b> sent today</span>
+      <span class="me">N</span>
+    </div>
+  </div>
+</template>
+
+<template id="feed" data-top="top-feed" data-name="Discover">
+  <div class="page">
+    <div class="left">
+      <div class="deck">
+        <div class="card behind"></div>
+        <div class="card">
+          <div class="head">
+            <div class="logo">A</div>
+            <div class="who"><b>Aiprise</b><span class="meta">via Ashby</span></div>
+            <div class="big"><b class="num">86</b><span>match</span></div>
+          </div>
+          <h2 class="title">Software Engineer I, Frontend</h2>
+          <span class="meta">Posted 6 days ago</span>
+          <div class="where">
+            <b>Bengaluru, on-site</b>
+            <span class="num">0–2 years · ₹15–30L a year</span>
+          </div>
+          <div class="split" title="Work 40 of 50, skills 36 of 40, experience 10 of 10">
+            <i style="flex:50;--f:80%"></i><i style="flex:40;--f:90%"></i><i style="flex:10;--f:100%"></i>
+          </div>
+          <div class="rule"></div>
+          <p class="sk"><em>You have</em><span>React, TypeScript, Next.js <span class="meta num">+2</span></span></p>
+          <p class="sk"><em>Missing</em><span><span class="gap req">Jest</span><span class="gap">, Storybook</span></span></p>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn quiet f1">Skip</button>
+        <button class="btn primary f2">Apply</button>
+      </div>
+      <p class="meta keys"><kbd>←</kbd> skips, <kbd>→</kbd> applies</p>
+    </div>
+    <div class="rightcol">
+      <p class="lead">React and TypeScript, the stack on your resume, on a small team that ships to customers every week.</p>
+      <div class="facts">
+        <div><span>Place</span><b>Bengaluru, on-site</b></div>
+        <div><span>Experience</span><b class="num">0–2 years</b></div>
+        <div><span>Pay</span><b class="num">₹15–30L a year</b></div>
+        <div><span>Company</span><b>Series A, 40 people</b></div>
+      </div>
+      <section>
+        <h3>What they ask for <small class="num">5 of 7 on your resume</small></h3>
+        <div class="two">
+          <div class="li"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>React with TypeScript</span></div>
+          <div class="li"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Next.js in production</span></div>
+          <div class="li"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>REST and GraphQL APIs</span></div>
+          <div class="li"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Git and code review</span></div>
+          <div class="li"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>A degree in computer science</span></div>
+          <div class="li no"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg><span>Unit tests with Jest</span></div>
+          <div class="li" style="color:var(--muted)"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg><span>Storybook, nice to have</span></div>
+        </div>
+      </section>
+      <section class="desc">
+        <h3>About the role</h3>
+        <p>You will build the dashboard our customers use to verify their users: the review queue, the case page and the rules editor. The team is four engineers and a designer, and each engineer owns a feature from the first sketch to the release.</p>
+        <p>In the first month you will ship a change to the review queue and take a turn on support, so you hear what customers ask for. After that you will own the case page.</p>
+        <p>We work from the Bengaluru office five days a week. Interviews are a take-home task, a pairing session on your own code, and a conversation with the founders.</p>
+        <a class="u">Open the original posting</a>
+      </section>
+    </div>
+  </div>
+</template>
+
+<template id="empty" data-top="top-feed" data-name="Discover, no new jobs">
+  <div class="page">
+    <div class="left empty">
+      <h2>No new jobs right now</h2>
+      <p>New jobs arrive through the day. We'll let you know.</p>
+      <div class="stack">
+        <button class="btn primary">See my applications</button>
+        <button class="btn quiet">Look at the 33 jobs you skipped</button>
+      </div>
+    </div>
+    <div class="rightcol">
+      <h3 style="font-size:17px;font-weight:600;letter-spacing:-0.01em;margin:0 0 16px;display:flex;justify-content:space-between;align-items:baseline">Sent today <small class="meta num" style="font-weight:400">18</small></h3>
+      <div style="margin:0 -12px">
+        <div class="item"><span class="logo sm">K</span><div><b>React JS Developer</b><span class="meta">KDK Software, 12:45 am</span></div><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+        <div class="item"><span class="logo sm">J</span><div><b>Software Engineer, AI</b><span class="meta">Job Square Consultancy, 12:43 am</span></div><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+        <div class="item"><span class="logo sm">S</span><div><b>Python Developer</b><span class="meta">Shashwath Solution, 12:41 am</span></div><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+        <div class="item"><span class="logo sm">G</span><div><b>AI Engineer</b><span class="meta">Genpact, yesterday</span></div><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+        <div class="item"><span class="logo sm">F</span><div><b>ATL Knowledge Engineer</b><span class="meta">FIS Solutions, yesterday</span></div><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+      </div>
+      <p style="margin:16px 0 0"><a class="u">All 18</a></p>
+    </div>
+  </div>
+</template>
+
+<template id="list-part">
+  <h2 class="ttl">Applications</h2>
+  <span class="meta num">18 sent today</span>
+  <div class="chips">
+    <span class="chip on">All <em class="num">933</em></span>
+    <span class="chip">Needs you <em class="num">2</em></span>
+    <span class="chip">In progress <em class="num">1</em></span>
+    <span class="chip">Sent <em class="num">609</em></span>
+    <span class="chip">Didn't go through <em class="num">321</em></span>
+  </div>
+</template>
+
+<template id="apps" data-top="top-apps" data-name="Applications, a sent one open">
+  <div class="page">
+    <div class="left">
+      <div data-use="list-part"></div>
+      <div class="list">
+        <div class="group">Needs you</div>
+        <div class="item"><span class="logo sm">G</span><div><b>AI Engineer</b><span class="meta">Genpact, 2 questions</span></div><span class="needs">Needs you</span></div>
+        <div class="item"><span class="logo sm">Z</span><div><b>Frontend Developer</b><span class="meta">Zeta, 1 question</span></div><span class="needs">Needs you</span></div>
+        <div class="group">In progress</div>
+        <div class="item"><span class="logo sm">R</span><div><b>Full Stack Engineer</b><span class="meta">Razorpay, filling in the form</span></div><span class="seg"><i class="on"></i><i class="on"></i><i></i></span></div>
+        <div class="group">Sent</div>
+        <div class="item on"><span class="logo sm">K</span><div><b>React JS Developer</b><span class="meta">KDK Software, today 12:45 am</span></div><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+        <div class="item"><span class="logo sm">J</span><div><b>Software Engineer, AI</b><span class="meta">Job Square Consultancy, today 12:43 am</span></div><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+        <div class="item"><span class="logo sm">S</span><div><b>Python Developer</b><span class="meta">Shashwath Solution, today 12:41 am</span></div><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+        <div class="group">Didn't go through</div>
+        <div class="item failed"><span class="logo sm">N</span><div><b>Associate Software Engineer</b><span class="meta">The job closed before we applied</span></div><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></svg></div>
+      </div>
+    </div>
+    <div class="rightcol">
+      <div class="head">
+        <div class="logo">K</div>
+        <div class="who"><b>KDK Software</b><span class="meta">Jaipur, via Naukri</span></div>
+        <a class="u" style="font-size:13px">Open the original posting</a>
+      </div>
+      <h2 class="title" style="margin-top:16px">React JS Developer</h2>
+      <div class="status"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Sent today, 12:45 am</div>
+      <section>
+        <h3>The story</h3>
+        <div class="story">
+          <span class="num">12:41</span><i></i><div><b>You picked this job</b></div>
+          <span class="num">12:41</span><i></i><div><b>Read the application form</b><span class="meta">9 questions</span></div>
+          <span class="num">12:42</span><i></i><div><b>Wrote your answers</b><span class="meta">7 from your resume, 2 best guesses</span></div>
+          <span class="num">12:44</span><i></i><div><b>Filled in the form</b></div>
+          <span class="num">12:45</span><i class="last"></i><div><b>Submitted</b><span class="meta">The job board confirmed it</span></div>
+        </div>
+      </section>
+      <section>
+        <h3>Everything that was sent <small class="num">9 answers</small></h3>
+        <div class="field"><span>Full name</span><span>Nitin N</span><span class="src">resume</span></div>
+        <div class="field"><span>Total experience</span><span class="num">1 year</span><span class="src">resume</span></div>
+        <div class="field"><span>Expected CTC</span><span class="num">₹8L a year</span><span class="src">you</span></div>
+        <div class="field"><span>Notice period</span><span>Can join at once</span><span class="src">you</span></div>
+        <div class="field"><span>Shift preference</span><span>Day shift<small>The job lists office hours of 10 to 7</small></span><span class="src guess">Best guess</span></div>
+        <div class="field"><span>Willing to relocate</span><span>Yes<small>You said yes to Jaipur for another job</small></span><span class="src">reused</span></div>
+      </section>
+    </div>
+  </div>
+</template>
+
+<template id="needs" data-top="top-apps" data-name="Applications, answering a question in place">
+  <div class="page">
+    <div class="left">
+      <div data-use="list-part"></div>
+      <div class="list">
+        <div class="group">Needs you</div>
+        <div class="item on"><span class="logo sm">G</span><div><b>AI Engineer</b><span class="meta">Genpact, 2 questions</span></div><span class="needs">Needs you</span></div>
+        <div class="item"><span class="logo sm">Z</span><div><b>Frontend Developer</b><span class="meta">Zeta, 1 question</span></div><span class="needs">Needs you</span></div>
+        <div class="group">In progress</div>
+        <div class="item"><span class="logo sm">R</span><div><b>Full Stack Engineer</b><span class="meta">Razorpay, filling in the form</span></div><span class="seg"><i class="on"></i><i class="on"></i><i></i></span></div>
+        <div class="group">Sent</div>
+        <div class="item"><span class="logo sm">K</span><div><b>React JS Developer</b><span class="meta">KDK Software, today 12:45 am</span></div><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+        <div class="item"><span class="logo sm">J</span><div><b>Software Engineer, AI</b><span class="meta">Job Square Consultancy, today 12:43 am</span></div><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+        <div class="item"><span class="logo sm">S</span><div><b>Python Developer</b><span class="meta">Shashwath Solution, today 12:41 am</span></div><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+        <div class="group">Didn't go through</div>
+        <div class="item failed"><span class="logo sm">N</span><div><b>Associate Software Engineer</b><span class="meta">The job closed before we applied</span></div><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></svg></div>
+      </div>
+    </div>
+    <div class="rightcol">
+      <div class="head">
+        <div class="logo">G</div>
+        <div class="who"><b>Genpact</b><span class="meta">Hyderabad, via Workday</span></div>
+        <a class="u" style="font-size:13px">Open the original posting</a>
+      </div>
+      <h2 class="title" style="margin-top:16px">AI Engineer</h2>
+      <div class="ask">
+        <span class="meta">Question 1 of 2, asked by Genpact's form</span>
+        <h3>Please share your shift preference</h3>
+        <span class="meta">The form is on page 4 of 6 and waits for this.</span>
+        <div class="chips">
+          <span class="chip on">Day shift</span>
+          <span class="chip">Night shift</span>
+          <span class="chip">Rotational</span>
+          <span class="chip">Any shift</span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="btn primary">Send answer</button>
+          <button class="btn quiet">Cancel this application</button>
+        </div>
+      </div>
+      <section>
+        <h3>The story</h3>
+        <div class="story">
+          <span class="num">5:29</span><i></i><div><b>You picked this job</b></div>
+          <span class="num">5:30</span><i></i><div><b>Read the application form</b><span class="meta">6 pages</span></div>
+          <span class="num">5:31</span><i></i><div><b>Wrote your answers</b><span class="meta">Waiting for 2 from you</span></div>
+          <span></span><i class="todo"></i><div><b style="color:var(--muted)">Fill in the form</b></div>
+          <span></span><i class="todo last"></i><div><b style="color:var(--muted)">Submit</b></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</template>
+
+<script>
+  const out = document.getElementById('out');
+  const fill = (root) => root.querySelectorAll('[data-use]').forEach(el => el.replaceWith(document.getElementById(el.dataset.use).content.cloneNode(true)));
+  for (const id of ['feed', 'apps', 'needs', 'empty']) {
+    const t = document.getElementById(id);
+    const row = document.createElement('div'); row.className = 'row';
+    for (const [cls, label] of [['t-light', 'light, as it is now'], ['t-neutral', 'light, neutral (proposed)'], ['t-dark', 'dark']]) {
+      const frame = document.createElement('div'); frame.className = 'frame';
+      const cap = document.createElement('span'); cap.textContent = t.dataset.name + ' · ' + label;
+      const screen = document.createElement('div'); screen.className = 'screen ' + cls;
+      screen.appendChild(document.getElementById(t.dataset.top).content.cloneNode(true));
+      screen.appendChild(t.content.cloneNode(true));
+      fill(screen);
+      frame.append(cap, screen); row.appendChild(frame); out.appendChild(row);
+    }
+  }
+</script>
+</body>
+</html>

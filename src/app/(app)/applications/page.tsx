@@ -1,27 +1,10 @@
-import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
-import { db } from "@/lib/db";
-import { dailySent, dailyUsage, loadRules } from "@/modules/governance";
-import { TitleTopBar } from "@/components/patterns/top-bar";
-import { ApplicationsList } from "./applications-list";
-
-export default async function ApplicationsPage() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/sign-in");
-  const [used, sent, working] = await Promise.all([
-    dailyUsage(user.id),
-    dailySent(user.id),
-    db.application.count({ where: { userId: user.id, status: { in: ["queued", "inspecting", "filling"] } } }),
-  ]);
-  const cap = loadRules().max_applications_per_day;
-  // "19 sent today · Your agent is working on 3"; how many are left only as the daily limit comes near (24 Oct, owner).
-  const sub = [`${sent} sent today`, used >= cap ? "Done for today" : cap - used <= 5 ? `${cap - used} left` : null, working > 0 ? `${working} in progress` : null]
-    .filter(Boolean)
-    .join(" · ");
+// The list itself is in the layout (layout.tsx). This is what sits beside it on a large screen until an application
+// is picked; on a phone the shell does not show it.
+export default function ApplicationsPage() {
   return (
-    <>
-      <TitleTopBar title="Applications" sub={sub} />
-      <ApplicationsList />
-    </>
+    <div className="flex min-h-[60dvh] flex-col items-center justify-center gap-1 px-6 text-center">
+      <h2 className="m-0 type-section">Pick an application</h2>
+      <p className="m-0 type-body text-muted-foreground">What was sent, and what happened, shows here.</p>
+    </div>
   );
 }

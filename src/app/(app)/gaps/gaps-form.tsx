@@ -38,9 +38,9 @@ export function GapsForm({ gaps }: { gaps: Gap[] }) {
   }
 
   return (
-    <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+    <ul className="m-0 flex list-none flex-col gap-2.5 p-0 lg:gap-0">
       {gaps.map((gap) => (
-        <li key={gap.key} className="box-border flex flex-col gap-3 rounded-panel bg-surface p-4 shadow-lift">
+        <li key={gap.key} className="box-border flex flex-col gap-3 rounded-panel bg-surface p-4 shadow-lift lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-8 lg:rounded-none lg:border-t lg:border-line lg:bg-transparent lg:px-0 lg:shadow-none">
           <div className="flex flex-col gap-1">
             <p className="m-0 type-section font-semibold">{gap.label}</p>
             <p className="m-0 type-meta text-muted-foreground">
@@ -55,7 +55,7 @@ export function GapsForm({ gaps }: { gaps: Gap[] }) {
               Saved. We will use it from now on.
             </p>
           ) : (
-            <div className="flex flex-col gap-2.5">
+            <div className="flex flex-col gap-2.5 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
               {gap.options && gap.options.length > 0 ? (
                 <NativeSelect
                   aria-label={gap.label}
@@ -76,7 +76,7 @@ export function GapsForm({ gaps }: { gaps: Gap[] }) {
               ) : (
                 <InputBox tone="soft" aria-label={gap.label} value={values[gap.key] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [gap.key]: event.target.value }))} />
               )}
-              {error[gap.key] ? <FieldError>{error[gap.key]}</FieldError> : null}
+              {error[gap.key] ? <FieldError className="lg:order-last lg:col-span-full">{error[gap.key]}</FieldError> : null}
               <Button type="button" variant="primary" size="row" className="w-full shadow-none" disabled={saving === gap.key} onClick={() => void save(gap)}>
                 {saving === gap.key ? "Saving…" : "Save"}
               </Button>

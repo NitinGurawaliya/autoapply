@@ -11,6 +11,7 @@ import { AgentStatus } from "@/components/patterns/agent-status";
 /** Waiting for the user: raised card with what they asked and a lime button. */
 export function NeedsRow({
   href,
+  current,
   company,
   logoUrl,
   role,
@@ -20,6 +21,8 @@ export function NeedsRow({
   actions,
 }: {
   href: string;
+  /** The application open beside the list (large screens): outlined. */
+  current?: boolean;
   company: string;
   logoUrl?: string | null;
   role: string;
@@ -29,7 +32,7 @@ export function NeedsRow({
   actions?: ReactNode;
 }) {
   return (
-    <li data-row="needs" className="box-border flex flex-col gap-3 rounded-panel bg-surface p-4 shadow-lift">
+    <li data-row="needs" data-current={current ? "" : undefined} className="box-border flex flex-col gap-3 rounded-panel bg-surface p-4 shadow-lift data-current:outline data-current:outline-1 data-current:outline-foreground">
       <Link href={href} prefetch={false} className="flex flex-col gap-3 text-foreground no-underline">
         <div className="flex items-center gap-3">
           <CompanyMark name={company} logoUrl={logoUrl} size={44} />
@@ -53,6 +56,7 @@ export function NeedsRow({
 /** The agent is working on it: the agent's mark, breathing, and what it is doing in its own words. */
 export function ProgressRow({
   href,
+  current,
   company,
   logoUrl,
   role,
@@ -61,6 +65,8 @@ export function ProgressRow({
   actions,
 }: {
   href: string;
+  /** The application open beside the list (large screens): outlined. */
+  current?: boolean;
   company: string;
   logoUrl?: string | null;
   role: string;
@@ -69,7 +75,7 @@ export function ProgressRow({
   actions?: ReactNode;
 }) {
   return (
-    <li data-row="progress" className="box-border flex flex-col gap-2 rounded-card border border-line bg-surface p-3.5">
+    <li data-row="progress" data-current={current ? "" : undefined} className="box-border flex flex-col gap-2 rounded-card border border-line bg-surface p-3.5 lg:border-transparent lg:bg-transparent lg:hover:bg-surface lg:data-current:bg-surface data-current:outline data-current:outline-1 data-current:outline-foreground">
       <Link href={href} prefetch={false} className="flex flex-col gap-3 text-foreground no-underline">
         <div className="flex items-center gap-3">
           <CompanyMark name={company} logoUrl={logoUrl} size={40} tone="subtle" />
@@ -88,13 +94,14 @@ export function ProgressRow({
 }
 
 /** Sent: a quiet row with an ink check. */
-export function SentRow({ href, company, logoUrl, role, when }: { href: string; company: string; logoUrl?: string | null; role: string; when: string }) {
+export function SentRow({ href, current, company, logoUrl, role, when }: { href: string; current?: boolean; company: string; logoUrl?: string | null; role: string; when: string }) {
   return (
-    <li data-row="sent">
+    <li data-row="sent" data-current={current ? "" : undefined} className="rounded-card data-current:outline data-current:outline-1 data-current:outline-foreground">
       <Link
         href={href}
         prefetch={false}
-        className="box-border flex min-h-16 items-center gap-3 rounded-card border border-line bg-surface py-2.5 pr-3 pl-3.5 text-foreground no-underline"
+        // From 1024 px up (design/desktop.html) a sent row is flat: no box until it is hovered or open beside the list.
+        className="box-border flex min-h-16 items-center gap-3 rounded-card border border-line bg-surface py-2.5 pr-3 pl-3.5 text-foreground no-underline lg:border-transparent lg:bg-transparent lg:hover:bg-surface lg:in-data-current:bg-surface"
       >
         <CompanyMark name={company} logoUrl={logoUrl} size={40} tone="subtle" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -113,6 +120,7 @@ export function SentRow({ href, company, logoUrl, role, when }: { href: string; 
 /** Didn't go through: dashed, with the reason and what to do (Retry, or nothing). */
 export function FailedRow({
   href,
+  current,
   company,
   logoUrl,
   role,
@@ -120,6 +128,8 @@ export function FailedRow({
   action,
 }: {
   href: string;
+  /** The application open beside the list (large screens): outlined. */
+  current?: boolean;
   company: string;
   logoUrl?: string | null;
   role: string;
@@ -129,7 +139,8 @@ export function FailedRow({
   return (
     <li
       data-row="failed"
-      className="box-border flex min-h-16 items-center gap-3 rounded-card border border-dashed border-dash py-3 pr-3 pl-3.5"
+      data-current={current ? "" : undefined}
+      className="box-border flex min-h-16 items-center gap-3 rounded-card border border-dashed border-dash py-3 pr-3 pl-3.5 data-current:outline data-current:outline-1 data-current:outline-foreground"
     >
       <Link href={href} prefetch={false} className="flex min-w-0 flex-1 items-center gap-3 text-foreground no-underline">
         <CompanyMark name={company} logoUrl={logoUrl} size={40} tone="outline" />

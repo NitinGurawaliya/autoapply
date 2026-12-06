@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Large screens · a company's page</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Large screens (1024 px and up), the pages under the profile, drawn 7 Dec after desktop.html. The same tokens:
+     five type sizes, radii 6 / 10 / 16, half-pixel hairlines, one lift shadow, the accent on the one main action. */
+  .t-light {
+    --bg:#f6f4ef; --surface:#fffefc; --sunk:#eeebe4; --text:#1a1814; --muted:#77726a; --faint:#a8a39a;
+    --line:rgb(26 24 20 / 10%); --line-strong:rgb(26 24 20 / 18%);
+    --accent:#c2410c; --accent-press:#a8380a; --on-accent:#fffaf5; --accent-text:#b23c0b;
+    --bar:#1a1814; --track:rgb(26 24 20 / 8%);
+    --lift: 0 0 0 0.5px rgb(26 24 20 / 8%), 0 1px 1px rgb(26 24 20 / 3%), 0 28px 56px -18px rgb(26 24 20 / 16%);
+  }
+  .t-dark {
+    --bg:#11100e; --surface:#1b1916; --sunk:#161512; --text:#efebe5; --muted:#9d978e; --faint:#6a655e;
+    --line:rgb(239 235 229 / 9%); --line-strong:rgb(239 235 229 / 16%);
+    --accent:#e2733f; --accent-press:#cc6534; --on-accent:#1a1814; --accent-text:#ec8a5a;
+    --bar:#efebe5; --track:rgb(239 235 229 / 9%);
+    --lift: 0 0 0 0.5px rgb(255 255 255 / 6%), 0 28px 56px -18px rgb(0 0 0 / 60%);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e9e6df; font-family: 'Schibsted Grotesk', system-ui, sans-serif; color: #1a1814; -webkit-font-smoothing: antialiased; }
+  .intro { padding: 32px 32px 8px; max-width: 900px; }
+  .intro h1 { font-size: 24px; font-weight: 600; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .intro p { margin: 0 0 12px; font-size: 15px; color: #5a564f; line-height: 1.5; }
+  .intro ul { margin: 0; padding-left: 18px; font-size: 14px; color: #3d3a35; line-height: 1.6; }
+  .row { display: flex; gap: 32px; padding: 24px 32px 16px; overflow-x: auto; }
+  .frame { flex: none; }
+  .frame > span { display: block; font-size: 13px; color: #77726a; margin: 0 0 8px 4px; }
+
+  .screen { width: 1440px; min-height: 900px; border-radius: 12px; overflow: hidden; background: var(--bg); color: var(--text); position: relative;
+            box-shadow: 0 0 0 1px rgb(0 0 0 / 7%), 0 24px 60px rgb(0 0 0 / 12%); display: flex; flex-direction: column; font-size: 15px; line-height: 1.5; }
+  .num { font-variant-numeric: tabular-nums lining-nums; }
+  svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  svg.i.s { width: 16px; height: 16px; }
+  .meta { font-size: 13px; line-height: 1.5; color: var(--muted); }
+  .u { color: var(--text); font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+
+  /* A company's page: 1080 wide like the rest, its jobs in two columns. */
+  .wrap { width: 1080px; margin: 0 auto; padding: 0 0 56px; }
+  .head { height: 64px; display: flex; align-items: center; justify-content: space-between; }
+  .word { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }
+  .crumb { font-size: 13px; color: var(--muted); margin-top: 20px; }
+  .who { display: flex; align-items: center; gap: 24px; margin-top: 12px; }
+  .who i { width: 56px; height: 56px; border-radius: 10px; background: var(--text); color: var(--bg); display: grid; place-items: center; font: 600 17px 'Schibsted Grotesk'; }
+  .who b { display: block; font-size: 32px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.15; }
+  .band { display: flex; align-items: center; gap: 48px; margin-top: 24px; padding: 16px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .band div b { display: block; font-size: 24px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.2; }
+  .band div span { font-size: 13px; color: var(--muted); }
+  .band p { margin: 0 0 0 auto; text-align: right; max-width: 380px; }
+  .tools { display: flex; gap: 16px; align-items: flex-start; margin-top: 24px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .chip { height: 36px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; box-shadow: inset 0 0 0 0.5px var(--line-strong); background: var(--surface); }
+  .chip em { font-style: normal; color: var(--muted); font-weight: 400; }
+  .chip.on { background: var(--text); color: var(--bg); box-shadow: none; }
+  .chip.on em { color: inherit; opacity: .7; }
+  .search { height: 40px; width: 280px; flex: none; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 0.5px var(--line-strong); display: flex; align-items: center; gap: 8px; padding: 0 16px; color: var(--faint); }
+  h3.sec { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; margin: 32px 0 12px; display: flex; justify-content: space-between; align-items: baseline; }
+  h3.sec small { font-size: 13px; font-weight: 400; color: var(--muted); }
+  .jobs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .job { background: var(--surface); border-radius: 16px; box-shadow: 0 0 0 0.5px var(--line-strong); padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+  .job .t { display: flex; gap: 16px; }
+  .job .t i { width: 48px; height: 48px; border-radius: 10px; background: var(--sunk); flex: none; display: grid; place-items: center; color: var(--muted); font-style: normal; }
+  .job small { display: block; font-size: 13px; color: var(--muted); }
+  .job small.k { letter-spacing: .06em; text-transform: uppercase; font-size: 11px; }
+  .job small.k u { text-decoration: none; color: var(--accent-text); margin-left: 6px; }
+  .job b { display: block; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; margin: 2px 0; }
+  .job .b { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); }
+  .job .b span b { display: inline; font-size: 24px; color: var(--accent-text); margin-right: 6px; }
+  .btn { height: 40px; border-radius: 999px; }
+  .btn.ink { background: var(--text); color: var(--bg); }
+  .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 20px; }
+</style>
+</head>
+<body>
+<div class="intro">
+  <h1>Large screens · a company's page</h1>
+  <p>1440 wide, for windows 1024 px and wider; the phone layout is unchanged below that. Today this page is 896 px wide with one job a row; here it takes the 1080 px of the other pages. The names and numbers are examples.</p>
+  <ul>
+    <li>The same width as Companies hiring, so nothing jumps going from the list into a company</li>
+    <li>The three numbers and the line about your applications share one band</li>
+    <li>Departments on the left, the search on the right</li>
+    <li>Jobs in two columns: the role on top, your match and the one action on a line under it</li>
+  </ul>
+</div>
+<div id="out"></div>
+<script>
+  const no = 'Doesn\u2019t match your profile: ';
+  const jobs = [['Engineering','Security Analyst, SOC','Bengaluru, India · 0–2 yrs · Posted today','',82,'Apply',1],['Engineering','Embedded SW Developer','Bengaluru, India · Posted today',no + 'Embedded / Hardware: not one of your fields',31,'View job',1],['Operations','Associate Project Manager','Bengaluru, India · 8+ yrs · Posted 1 day ago',no + 'Not a tech role · Manager role',0,'View job',1],['Data & AI','Data Analyst, Mobility','Pune, India · 2+ yrs · Posted 2 days ago','',64,'Apply',0],['Engineering','Hardware Design Engineer','Bengaluru, India · 4+ yrs · Posted 1 day ago',no + 'Asks 4+ years',0,'View job',1],['Finance','Accounts Executive','Coimbatore, India · Posted 3 days ago','',null,'Sent',0]];
+  const job = ([d, t, f, why, m, act, isNew]) => `<div class="job"><div class="t"><i>${d[0]}</i><div><small class="k">${d}${isNew ? '<u>New</u>' : ''}</small><b>${t}</b><small>${f}</small>${why ? `<small style="margin-top:6px">${why}</small>` : ''}</div></div><div class="b"><span>${m == null ? '' : `<b class="num">${m}</b><span class="meta">match</span>`}</span><button class="btn ${act === 'Apply' ? 'ink' : 'quiet'}">${act === 'Sent' ? '✓ Sent' : act}</button></div></div>`;
+  const chips = [['All',550],['Engineering',228],['Other roles',198],['Operations',44],['Data & AI',42],['Finance',12],['Sales & Business',11],['Product',6],['Design',4],['Marketing',3],['People',2]];
+  const body = `<div class="crumb"><span class="u" style="font-weight:400">Companies</span> ›</div>
+    <div class="who"><i>B</i><div><b>Bosch</b><span class="meta u" style="font-weight:400">bosch.com</span></div></div>
+    <div class="band"><div><b class="num">550</b><span>Open roles</span></div><div><b class="num">10</b><span>Departments</span></div><div><b class="num">83</b><span>New this week</span></div><p><span style="font-weight:500">You have applied to 1 job here</span>, 1 sent. <span class="u" style="font-weight:400">See your applications</span><br><span class="meta">Hires through SmartRecruiters</span></p></div>
+    <div class="tools"><div class="chips">${chips.map(([n, c], i) => `<span class="chip ${i ? '' : 'on'}">${n} <em class="num">${c}</em></span>`).join('')}</div><span class="search">Search Bosch jobs</span></div>
+    <h3 class="sec">Matches your profile <small>2 roles</small></h3><div class="jobs">${[jobs[0], jobs[3]].map(job).join('')}</div>
+    <h3 class="sec">In India <small>548 roles</small></h3><div class="jobs">${[jobs[1], jobs[2], jobs[4], jobs[5]].map(job).join('')}</div>
+    <div class="pager"><span></span><span class="meta num">1 of 12</span><span class="u" style="font-weight:400">Next page</span></div>`;
+  const out = document.getElementById('out');
+  const r = document.createElement('div'); r.className = 'row';
+  for (const [cls, label] of [['t-light', 'light'], ['t-dark', 'dark']]) {
+    r.insertAdjacentHTML('beforeend', `<div class="frame"><span>A company · ${label}</span><div class="screen ${cls}"><div class="wrap"><div class="head"><span class="word">Wingman</span><span class="u" style="font-weight:400">Your feed</span></div>${body}</div></div></div>`);
+  }
+  out.appendChild(r);
+</script>
+</body>
+</html>

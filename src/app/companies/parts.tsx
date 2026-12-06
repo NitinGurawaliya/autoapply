@@ -25,17 +25,22 @@ export function Crumbs() {
 }
 
 /** A to Z and #: a letter with a company is a tag; one with none is plain grey text, not a dead button. */
-export function LetterStrip({ counts }: { counts: Array<{ letter: string; count: number }> }) {
+export function LetterStrip({ counts, current }: { counts: Array<{ letter: string; count: number }>; current?: string }) {
   const has = new Set(counts.filter((row) => row.count > 0).map((row) => row.letter));
   return (
-    <nav aria-label="Companies by letter" className="mt-4 grid grid-cols-7 gap-1.5">
+    <nav aria-label="Companies by letter" className="mt-4 grid grid-cols-7 gap-1.5 lg:mt-6 lg:grid-cols-[repeat(27,minmax(0,1fr))] lg:gap-1">
       {[...LETTERS, "0"].map((letter) =>
         has.has(letter) ? (
-          <Link key={letter} href={`/companies/browse/${letter}`} className="flex h-11 items-center justify-center rounded-tag bg-sunk type-body font-medium active:bg-line">
+          <Link
+            key={letter}
+            href={`/companies/browse/${letter}`}
+            aria-current={letter === current ? "page" : undefined}
+            className={cn("flex h-11 items-center justify-center rounded-tag type-body font-medium lg:h-9", letter === current ? "bg-inverse text-inverse-foreground" : "bg-sunk active:bg-line")}
+          >
             {letterLabel(letter)}
           </Link>
         ) : (
-          <span key={letter} aria-hidden="true" className="flex h-11 items-center justify-center type-body text-faint">
+          <span key={letter} aria-hidden="true" className="flex h-11 items-center justify-center type-body text-faint lg:h-9">
             {letterLabel(letter)}
           </span>
         ),
@@ -47,10 +52,10 @@ export function LetterStrip({ counts }: { counts: Array<{ letter: string; count:
 /** One card of employers, rows split by hairlines: tile, name, places, open jobs. */
 export function EmployerList({ rows }: { rows: EmployerRow[] }) {
   return (
-    <ul className="m-0 list-none overflow-hidden rounded-card bg-surface p-0 shadow-lift">
+    <ul className="m-0 list-none overflow-hidden rounded-card bg-surface p-0 shadow-lift lg:columns-3 lg:gap-10 lg:overflow-visible lg:rounded-none lg:bg-transparent lg:shadow-none">
       {rows.map((row) => (
-        <li key={row.slug} className="border-t border-line first:border-t-0">
-          <Link href={`/companies/${row.slug}`} className="flex min-h-16 items-center gap-3 px-3.5 py-3 active:bg-sunk">
+        <li key={row.slug} className="border-t border-line first:border-t-0 lg:break-inside-avoid lg:first:border-t">
+          <Link href={`/companies/${row.slug}`} className="flex min-h-16 items-center gap-3 px-3.5 py-3 active:bg-sunk lg:px-0">
             <CompanyMark name={row.name} logoUrl={row.logoUrl} size={40} />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate type-body font-semibold" title={row.name}>

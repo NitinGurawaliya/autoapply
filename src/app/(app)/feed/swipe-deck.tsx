@@ -18,8 +18,10 @@ import { useApplicationsSummary } from "@/components/applications-summary";
 import { boardLabel } from "@/lib/board-label";
 import { experienceChip, postedLabel, STAGE_LABEL, whereLabel } from "@/lib/job-facts";
 import { statusMeta } from "@/lib/status-meta";
+import { useDesktop } from "@/lib/use-desktop";
 import type { DailyView, FeedJob, FeedView } from "@/modules/jobs";
 import { markOpenedFromFeed } from "../jobs/[id]/feed-back-link";
+import { JobPane } from "./job-pane";
 
 // More cards are fetched in the background while this many or fewer are left, so the deck never runs dry while more
 // jobs match (owner, 27 Nov: "keep fetching in the background so the user doesn't have to reload").
@@ -141,6 +143,7 @@ export function SwipeDeck({
   stats,
   widenFilters,
   daily = null,
+  aside,
 }: {
   jobs: FeedJob[];
   query: string;
@@ -152,6 +155,8 @@ export function SwipeDeck({
   widenFilters: ReactNode;
   /** Today's set (P7): the deck shows its release, offers the next batch, then the end state. Its refill is off. */
   daily?: DailyView | null;
+  /** Large screens: shown beside "You're all caught up" (the last applications sent). */
+  aside?: ReactNode;
 }) {
   // Cards decided this visit stay gone; in the skipped view only the applied ones (a skipped one belongs there).
   const [initial] = useState(() => jobs.filter((job) => !(view === "skipped" ? appliedThisVisit : swipedThisVisit).has(job.id)));
@@ -165,6 +170,7 @@ export function SwipeDeck({
   // Keys and buttons throw the card through the stage, which commits the swipe when the card is off screen.
   const stage = useRef<SwipeStageHandle>(null);
   const router = useRouter();
+  const desktop = useDesktop();
   const { refresh: refreshSummary, sentToday, inProgress, waiting } = useApplicationsSummary();
 
   const [agent, setAgent] = useState<Toast | null>(null);
@@ -521,7 +527,7 @@ export function SwipeDeck({
 
   if (!top) {
     return (
-      <>
+      <div className="lg:grid lg:grid-cols-[25rem_minmax(0,1fr)] lg:items-start lg:gap-16 lg:pt-10">
         <EmptyState
           art={<DeckDoneArt />}
           title="You're all caught up"
@@ -545,13 +551,16 @@ export function SwipeDeck({
             </>
           }
         />
+        {aside}
         {toastNode}
-      </>
+      </div>
     );
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col justify-center gap-6 px-5 pb-0">
+    // From 1024 px up (design/desktop.html): the card and its buttons stay put on the left, the job's page scrolls beside them.
+    <div className="flex min-h-0 flex-1 flex-col justify-center gap-6 px-5 pb-0 lg:grid lg:grid-cols-[25rem_minmax(0,1fr)] lg:items-start lg:justify-normal lg:gap-16 lg:pt-4 lg:pb-16">
+      <div className="flex flex-col gap-6 lg:sticky lg:top-24">
       {/* Capture phase: the card's "See details" link stops the click from bubbling to the stage, not from here. */}
       <div
         className="flex flex-col"
@@ -579,7 +588,9 @@ export function SwipeDeck({
           }}
         />
       </div>
-      <p className="m-0 hidden text-center text-xs text-muted-foreground md:block">Use the left and right arrow keys to skip or apply.</p>
+      <p className="m-0 hidden text-center type-meta text-muted-foreground md:block">Use the left and right arrow keys to skip or apply.</p>
+      </div>
+      {desktop ? <JobPane key={top.id} job={top} href={jobHref(top.id, feedQuery)} /> : null}
       {toastNode}
     </div>
   );

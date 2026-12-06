@@ -17,7 +17,7 @@
  "src/app/(app)/gaps/page.tsx": {
   "pill": 1
  },
- "src/app/(app)/jobs/[id]/page.tsx": {
+ "src/app/(app)/jobs/[id]/match-sections.tsx": {
   "pill": 1
  },
  "src/app/(auth)/sign-in/page.tsx": {

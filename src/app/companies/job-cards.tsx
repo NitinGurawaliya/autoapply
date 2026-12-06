@@ -48,7 +48,7 @@ export function JobCards({ children, className }: { children: ReactNode; classNa
   }, []);
   return (
     <ActiveJob.Provider value={active}>
-      <ul ref={list} className={cn("m-0 flex list-none flex-col gap-3 p-0", className)}>
+      <ul ref={list} className={cn("m-0 flex list-none flex-col gap-3 p-0 lg:grid lg:grid-cols-2", className)}>
         {children}
       </ul>
     </ActiveJob.Provider>
@@ -193,7 +193,7 @@ export function JobCard({ id, title, department, departmentLabel, isNew, facts, 
       )}
     >
       <span aria-hidden="true" className={cn("dept-bar absolute top-4 bottom-4 left-0 w-0.75 rounded-r-full transition-opacity duration-200", active ? "opacity-100" : "opacity-0")} />
-      <div className="flex flex-col gap-4 p-4 lg:flex-row lg:items-center lg:gap-6 lg:p-5">
+      <div className="flex flex-col gap-4 p-4 lg:h-full lg:p-5">
         <div className="flex min-w-0 flex-1 gap-4">
           <span className="dept-tint flex size-12 flex-none items-center justify-center rounded-control">
             <DepartmentIcon id={department} />
@@ -224,14 +224,14 @@ export function JobCard({ id, title, department, departmentLabel, isNew, facts, 
             ) : null}
           </div>
         </div>
-        <div className="flex flex-none items-center justify-between gap-4 lg:justify-end">
+        <div className="flex flex-none items-center justify-between gap-4 lg:mt-auto lg:border-t lg:border-line lg:pt-3.5">
           {score != null && !status ? (
-            <span className="flex items-baseline gap-1.5 lg:flex-col lg:items-end lg:gap-0">
+            <span className="flex items-baseline gap-1.5">
               <span className="type-heading text-brand-text tabular-nums">{score}</span>
               <span className="type-meta text-muted-foreground">match</span>
             </span>
           ) : (
-            <span className="lg:hidden" />
+            <span />
           )}
           {status ? (
             <StatusLink status={status} />
