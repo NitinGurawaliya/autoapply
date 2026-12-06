@@ -1,6 +1,6 @@
 import { hostname } from "node:os";
 import { db } from "@/lib/db";
-import { APPLY_QUEUE, getBoss, INGEST_SOURCE_QUEUE, LEGACY_APPLY_QUEUES, READER_PLAN_QUEUE, READER_RUN_QUEUE, SITE_APPLY_QUEUE, SOURCE_CONNECT_QUEUE, SOURCE_INGEST_TICK, WHATSAPP_INBOUND_QUEUE, WHATSAPP_NUDGE_QUEUE, WHATSAPP_RESUME_QUEUE, WHATSAPP_SEND_QUEUE, WHATSAPP_WARM_QUEUE } from "@/lib/queue";
+import { APPLY_QUEUE, getBoss, INGEST_SOURCE_QUEUE, LEGACY_APPLY_QUEUES, READER_PLAN_QUEUE, READER_RUN_QUEUE, SITE_APPLY_QUEUE, SOURCE_CONNECT_QUEUE, SOURCE_INGEST_TICK, WHATSAPP_INBOUND_POLL_SECONDS, WHATSAPP_INBOUND_QUEUE, WHATSAPP_NUDGE_QUEUE, WHATSAPP_RESUME_QUEUE, WHATSAPP_SEND_QUEUE, WHATSAPP_WARM_QUEUE } from "@/lib/queue";
 import { guardUndiciParserAssertions } from "@/lib/undici-guard";
 import { sealKeyReady } from "@/lib/sealed";
 import { sitesOn } from "@/lib/site-flags";
@@ -131,7 +131,7 @@ async function main() {
   console.log(applies ? `worker listening for apply (x${concurrency}), ${signedIn ? `${SOURCE_CONNECT_QUEUE}, ${INGEST_SOURCE_QUEUE} and ` : "no signed-in sites (no BROWSER_STATE_KEY), "}ingest` : "worker listening for ingest only (no screen, so no applications)");
   // Phase Y, Y2: WhatsApp messages need no screen, so the Docker worker takes them too. One job per sender at a time (the
   // group), so a user's messages are handled in order. Off unless WHATSAPP_ENABLED=1.
-  if (whatsappEnabled()) await boss.work(WHATSAPP_INBOUND_QUEUE, { localConcurrency: 4, groupConcurrency: 1 }, handleWhatsAppInbound);
+  if (whatsappEnabled()) await boss.work(WHATSAPP_INBOUND_QUEUE, { localConcurrency: 4, groupConcurrency: 1, pollingIntervalSeconds: WHATSAPP_INBOUND_POLL_SECONDS }, handleWhatsAppInbound);
   // Y3: the nudge (plan the day, send the morning digest) is a cron every 5 minutes; any worker may take it, so the Docker one does too.
   if (whatsappEnabled()) await boss.work(WHATSAPP_NUDGE_QUEUE, handleWhatsAppNudge);
   // Y4: questions and results for linked users (the runner's pauses and ends queue them); no screen needed either.

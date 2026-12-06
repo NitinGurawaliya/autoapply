@@ -35,7 +35,7 @@ import { changeSettings, drawPlan, dropCheck, dropLimit, due, inQuietHours, loca
 import { HISTORY_TURNS, liveHistory, maskDigits, maskPhone, normalizePhone, phoneKey, readPlan, readState, whatsappEnabled, type ConversationState, type DayPlan } from "../src/modules/whatsapp/state";
 import { agentTimeoutMs, firstPerson, respond, type AgentDeps, type AgentTrace } from "../src/modules/whatsapp/agent";
 import type { CodeRow, LinkRow, MessageRow, Store } from "../src/modules/whatsapp/store";
-import { parseEvents, processWebhook, sign, verifyChallenge, verifySignature, type InboundJob, type InboundMessage } from "../src/modules/whatsapp/webhook";
+import { inboundTiming, parseEvents, processWebhook, sign, verifyChallenge, verifySignature, type InboundJob, type InboundMessage } from "../src/modules/whatsapp/webhook";
 
 let failed = 0;
 let total = 0;
@@ -1245,6 +1245,47 @@ async function main() {
     const linkedBody = JSON.stringify(textPayload("wamid.KNOWN", "919876543210", "jobs"));
     await processWebhook(linkedBody, sign(linkedBody, process.env.WHATSAPP_APP_SECRET!), { ...deps, store: known.store });
     check("webhook: a message from a linked number is stored against its user", known.messages.get("wamid.KNOWN")?.userId === "u1");
+  }
+
+  // ---- Y17: the typing dots from the webhook, before the queue; the job's receivedAt; the timing line
+  {
+    const memory = memoryStore();
+    const order: string[] = [];
+    const reads: Array<{ wamid: string; typing?: boolean }> = [];
+    const queued: InboundJob[] = [];
+    const deps = {
+      store: memory.store,
+      enqueue: async (job: InboundJob) => void (order.push("enqueue"), queued.push(job)),
+      markRead: async (wamid: string, options?: { typing?: boolean }) => void (order.push("read"), reads.push({ wamid, typing: options?.typing })),
+    };
+    const body = JSON.stringify(textPayload("wamid.Y17A", "919876543210", "hi"));
+    const before = Date.now();
+    check("y17 webhook: a new message is 200 and marked read with the dots", (await processWebhook(body, sign(body, process.env.WHATSAPP_APP_SECRET!), deps)) === 200 && reads.length === 1 && reads[0].wamid === "wamid.Y17A" && reads[0].typing === true);
+    check("y17 webhook: the dots go before the queue", order[0] === "read" && order.includes("enqueue"));
+    check("y17 webhook: the job carries receivedAt from the webhook's clock", typeof queued[0]?.receivedAt === "number" && queued[0].receivedAt! >= before && queued[0].receivedAt! <= Date.now());
+    const statusBody = JSON.stringify(metaBody({ statuses: [{ id: "wamid.Y17A", status: "delivered" }] }));
+    await processWebhook(statusBody, sign(statusBody, process.env.WHATSAPP_APP_SECRET!), deps);
+    check("y17 webhook: a status is not marked read", reads.length === 1);
+    check("y17 webhook: a 403 marks nothing", (await processWebhook(body, null, deps)) === 403 && reads.length === 1);
+    const failing = { ...deps, markRead: async () => { throw new Error("meta down"); } };
+    const body2 = JSON.stringify(textPayload("wamid.Y17B", "919876543210", "hello"));
+    check("y17 webhook: a failed markRead still stores, enqueues and answers 200", (await processWebhook(body2, sign(body2, process.env.WHATSAPP_APP_SECRET!), failing)) === 200 && memory.messages.has("wamid.Y17B") && queued.length === 2);
+    const hanging = { ...deps, markRead: () => new Promise<void>(() => undefined) };
+    const body3 = JSON.stringify(textPayload("wamid.Y17C", "919876543210", "hey"));
+    const raced = await Promise.race([processWebhook(body3, sign(body3, process.env.WHATSAPP_APP_SECRET!), hanging), new Promise((resolve) => setTimeout(() => resolve("stuck"), 4000))]);
+    check("y17 webhook: a markRead that never answers does not hold the 200 past its cap", raced === 200 && queued.length === 3);
+    delete process.env.WHATSAPP_ENABLED;
+    const readsBefore = reads.length;
+    await processWebhook(body, null, deps);
+    check("y17 webhook: switched off, nothing is marked read", reads.length === readsBefore);
+    process.env.WHATSAPP_ENABLED = "1";
+    const noRead = { store: memoryStore().store, enqueue: async (job: InboundJob) => void queued.push(job) };
+    const body4 = JSON.stringify(textPayload("wamid.Y17D", "919876543210", "hi"));
+    check("y17 webhook: without markRead bound (no token on the web) it works as before", (await processWebhook(body4, sign(body4, process.env.WHATSAPP_APP_SECRET!), noRead)) === 200 && queued.length === 4);
+    const line = inboundTiming({ kind: "text", timestamp: 1_000, receivedAt: 1_001_500 }, 1_002_100, 1_004_600);
+    check("y17 timing: meta to webhook, the queue and the handling, in seconds", line === "whatsapp timing (text): meta→webhook 1.5s, queue 0.6s, handled 2.5s");
+    check("y17 timing: without receivedAt or Meta's time it says so", inboundTiming({ kind: "button", timestamp: 0 }, 5_000, 6_000) === "whatsapp timing (button): meta→webhook ?, queue ?, handled 1.0s");
+    check("y17 timing: the line carries no number or text", !/\d{8}/.test(line) && !line.includes("hi"));
   }
 
   // ---- the link code

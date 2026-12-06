@@ -28,6 +28,8 @@ export type InboundMessage = {
   size?: number;
   /** Y13: the sender's WhatsApp profile name (`contacts[].profile.name`), for the queue only: never stored or logged here. */
   name?: string;
+  /** Y17: when the webhook got it (ms, the web's clock), for the worker's timing line. */
+  receivedAt?: number;
 };
 
 export type StatusEvent = { wamid: string; status: "sent" | "delivered" | "read" | "failed"; errorCode: string | null };
@@ -158,12 +160,40 @@ export function parseEvents(body: unknown): { messages: InboundMessage[]; status
   return { messages, statuses };
 }
 
+/** Y17: the longest the webhook waits on the read receipt before it answers Meta. */
+const READ_CAP_MS = 2500;
+
+/** Settles within `ms` whatever the promise does; never rejects. */
+function capped(promise: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)));
+  return Promise.race([promise.then(() => undefined, () => undefined), late]).finally(() => clearTimeout(timer));
+}
+
+const seconds = (ms: number) => `${(Math.max(0, ms) / 1000).toFixed(1)}s`;
+
+/**
+ * Y17: one line per handled message: Meta's send time to the webhook, the wait on the queue, and the handling (the sends
+ * included). Kinds and seconds only, never a number or a text.
+ */
+export function inboundTiming(message: Pick<InboundMessage, "kind" | "timestamp" | "receivedAt">, startedAt: number, endedAt: number) {
+  const received = message.receivedAt;
+  const meta = received && message.timestamp > 0 ? seconds(received - message.timestamp * 1000) : "?";
+  const queue = received ? seconds(startedAt - received) : "?";
+  return `whatsapp timing (${message.kind}): meta→webhook ${meta}, queue ${queue}, handled ${seconds(endedAt - startedAt)}`;
+}
+
 /** What the queue job carries: the message the worker acts on (the row holds none of it). */
 export type InboundJob = InboundMessage;
 
 export type WebhookDeps = {
   store: Store;
   enqueue: (job: InboundJob) => Promise<unknown>;
+  /**
+   * Y17 (docs/whatsapp-onboarding/TDD.md 4.14.2): the read receipt and the typing dots, sent as the signature passes, beside
+   * the row and the queue, so they show within a second. Bound only where the web has the token; best effort.
+   */
+  markRead?: (wamid: string, options: { typing: boolean }) => Promise<void>;
   /** Called with a short code word when something is dropped; never with a number or text. */
   warn?: (what: string) => void;
 };
@@ -184,15 +214,20 @@ export async function processWebhook(rawBody: string, signatureHeader: string | 
     return 200;
   }
   const { messages, statuses } = parseEvents(body);
+  const receivedAt = Date.now();
+  // Y17: the dots first, all at once; waited for after the rows and the queue, capped, so a slow Meta never holds the 200.
+  const markRead = deps.markRead;
+  const reads = markRead ? messages.map((message) => capped(markRead(message.wamid, { typing: true }), READ_CAP_MS)) : [];
   for (const message of messages) {
     try {
       const link = await deps.store.findLinkByPhone(message.from);
       const created = await deps.store.insertMessage({ wamid: message.wamid, userId: link?.userId ?? null, direction: "in", kind: message.kind });
-      if (created) await deps.enqueue(message);
+      if (created) await deps.enqueue({ ...message, receivedAt });
     } catch {
       deps.warn?.("message_not_handled");
     }
   }
+  await Promise.all(reads);
   for (const status of statuses) {
     try {
       await deps.store.applyStatus(status.wamid, status.status, status.errorCode);

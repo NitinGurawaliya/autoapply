@@ -31,6 +31,8 @@ export function receiveWebhook(rawBody: string, signature: string | null) {
   return processWebhook(rawBody, signature, {
     store: prismaStore,
     enqueue: (message) => enqueueWhatsAppInbound({ ...message }, phoneKey(message.from)),
+    // Y17: the dots from the webhook where the web has the token (else the worker's own markRead is the first).
+    ...(process.env.WHATSAPP_ACCESS_TOKEN ? { markRead: (wamid: string, options: { typing: boolean }) => whatsappClient.markRead(wamid, options) } : {}),
     warn: (what) => console.warn(`whatsapp webhook: ${what}`),
   });
 }

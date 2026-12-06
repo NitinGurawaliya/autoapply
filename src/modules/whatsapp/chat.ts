@@ -67,7 +67,8 @@ export function sendReply(client: Pick<WhatsAppClient, "sendText" | "sendButtons
 export async function handleLinkedMessage(link: LinkRow, message: InboundMessage, deps: ChatDeps): Promise<void> {
   const { store, client } = deps;
   // The read receipt and the typing dots while the cards load and the agent's model answers (Y6): a courtesy, never an error.
-  await client.markRead(message.wamid, { typing: true });
+  // Y17: not waited for (it never throws); the webhook already showed the dots, this refreshes them while the step runs.
+  void client.markRead(message.wamid, { typing: true });
   const state = readState(link.state);
   // Y11: a sign-in link for the web, never while a question is open (there the text is the answer).
   if (deps.signInUrl && state?.mode !== "ask" && asksForApp(message)) {

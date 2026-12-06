@@ -53,6 +53,8 @@ export const INGEST_TICK_QUEUE = "ingest-tick";
 export const INGEST_COMPANY_QUEUE = "ingest-company";
 /** Phase Y, Y2: one job per inbound WhatsApp message (modules/whatsapp, worker/handlers/whatsapp-inbound.ts). */
 export const WHATSAPP_INBOUND_QUEUE = "whatsapp-inbound";
+/** Y17 (docs/whatsapp-onboarding/TDD.md 4.14.2): a person waits on this queue, so it is polled every 0.5 s (pg-boss's default is 2 s). */
+export const WHATSAPP_INBOUND_POLL_SECONDS = 0.5;
 /** Phase Y, Y3: the cron that plans the day and sends the morning digest (worker/handlers/whatsapp-nudge.ts). */
 export const WHATSAPP_NUDGE_QUEUE = "whatsapp-nudge";
 /** Phase Y, Y4: a question or a result for a linked user (modules/whatsapp outbox.ts, worker/handlers/whatsapp-send.ts). */

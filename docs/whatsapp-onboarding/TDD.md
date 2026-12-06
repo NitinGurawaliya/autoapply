@@ -349,6 +349,50 @@ WHATSAPP_MEDIA_MAX_BYTES=5000000    # the resume cap, as the web upload's
 
 `WHATSAPP_ENABLED`, `WHATSAPP_TEST_NUMBERS` and the rest of the WhatsApp env stay as they are. Both new switches need `WHATSAPP_ENABLED=1`.
 
+### 4.14 Faster replies and fewer messages (Y17–Y20, owner 6 Dec)
+
+The first live run (6 Dec, from a test number, 251 s from Get started to the first card) worked, but the owner found it slow and tiring: "it was not even showing typing", "the user is sending the message, waiting, sending a message, waiting", too many basic questions. Two goals: the dots within a second and the reply within 2.5 s of every message, and 5 messages from "hi" to the first card in place of 13.
+
+#### 4.14.1 Where a reply's time goes (measured 6 Dec)
+
+From the row the webhook writes to the first reply's row: 2–7 s per message (median 3 s; 6 s for the PDF, 7 s for the last step, which checks the day's set). The time before the webhook (Meta to Vercel, a cold start at times) is on top. The path:
+
+1. Meta posts to `/api/whatsapp/webhook` on Vercel; it stores the row and puts a `whatsapp-inbound` job on the queue.
+2. The worker polls the queue every 2 s (pg-boss's default), so a job waits 1 s on average and up to 2 s.
+3. `handleLinkedMessage` awaits `markRead` with the typing dots (a round trip to Meta), so the dots appear only now, about a second before the reply, and a number nobody linked (the first "hi") never gets them.
+4. The step reads the facts and saves (4–6 queries to Neon), then sends each reply in turn (a round trip to Meta each).
+
+#### 4.14.2 Faster replies (Y17)
+
+- **The dots from the webhook.** `processWebhook` calls `markRead(wamid, {typing: true})` for each message as soon as the signature passes, at the same time as the row is stored, before the queue. It is best effort and never changes the 200. It needs `WHATSAPP_ACCESS_TOKEN` on Vercel as well (until now worker side only); without it the webhook skips the call and the worker's own `markRead` stays as it is. Strangers get the dots too.
+- **A faster queue.** `whatsapp-inbound` is polled every 0.5 s (`pollingIntervalSeconds` on its `boss.work`), the other queues stay at 2 s. LISTEN/NOTIFY (pg-boss 12's `notify`) is the next step if 0.5 s is not enough.
+- **The worker's `markRead` no longer waits.** `handleLinkedMessage` starts it and goes on; the dots are refreshed while the step runs.
+- **A timing line per message.** The job carries `receivedAt` (the webhook's clock); the worker logs `whatsapp timing (<kind>): meta→webhook Ns, queue Ns, handled Ns` (no number, no text). The live run reads the same from the rows.
+
+Target: dots under 1.5 s and the first reply under 2.5 s after the webhook, median.
+
+#### 4.14.3 The "what we found" message (Y18)
+
+Once the resume is read, one message in place of the email and tracks steps: the first name, the current role and years, three top skills, the masked email, the suggested roles, and the count of open jobs that fit when it is known in 2 s (else the line goes without it), with the buttons Looks right, Change roles and Other email. Looks right saves the email (confirmed) and the suggested tracks in one tap and starts the warm. It shows the user something back before asking more, which the run lacked: the resume was read in silence.
+
+#### 4.14.4 One form for the rest (Y19, Y20)
+
+WhatsApp's buttons offer 3 choices and its lists one pick, so several answers in one message need a WhatsApp Flow: a form that opens inside the chat (dropdowns, radio buttons, checkboxes, number fields, values filled in) and comes back as one `nfm_reply` message (`kind: "flow"` is already parsed). Without an endpoint of ours, the values to fill in go in the message (`flow_action: "navigate"` with the screen's data).
+
+- **Preferences (Y19)**, sent right after the PDF so it is filled while the resume is read: notice period (dropdown), current CTC and expected CTC (number fields, the expected one suggested at current + 30%), where to work (India, India and US, anywhere), citizenship (filled with the home country from the number's code), and the routine consents as an explicit Yes or No (never ticked for the user). The answers are saved with the same keys and `source = user`, so `nextStep` skips those steps as it does today.
+- **Roles (Y20)**: Change roles opens a second small Flow, a checkbox group of the tracks with the suggested ones ticked.
+- **The fallback is today's steps.** A Flow that fails to send, a client too old to open it, or a user who types instead: the button steps run as now, unchanged.
+
+| # | The user | We send |
+|---|---|---|
+| 1 | hi | the welcome and Get started (dots at once) |
+| 2 | Get started | "Send your resume (PDF)" |
+| 3 | the PDF | "Reading it", then the preferences form ("Step 2 of 3") |
+| 4 | submits the form | the "what we found" message with the job count |
+| 5 | Looks right | the first card at once, "11 more today" |
+
+Open with the owner: whether a Yes or No field in a form satisfies "asked once" for the acknowledgements (§11, D3; the rule in CLAUDE.md); whether sending the PDF can be the agreement (Get started's tap goes, 4 messages); whether Meta asks for business verification before Flows (Y19's first step sends a test Flow to find out). The LinkedIn tip stays the answer for people without a resume: LinkedIn's own More → Save to PDF, read by the same reader.
+
 ---
 
 ## 5. Copy of every message
@@ -549,7 +593,7 @@ All are Zod-validated; a malformed body is 400, never 500. The routes live under
 
 ## 10. Tasks
 
-[TASKS.md](TASKS.md): Y10 (identity and the migration), Y11 (phone codes and sessions), Y12 (the sign-in and link screens), Y13 (a resume from a WhatsApp document), Y14 (the onboarding conversation), Y15 (the first cards and the timed run, switch-on), Y16 (the move off Google, and Change number). Y13 takes over the old Y8 ("a resume sent as a document"), which waited on Y7's first month; the owner's 5 Dec ask makes it needed now.
+[TASKS.md](TASKS.md): Y10 (identity and the migration), Y11 (phone codes and sessions), Y12 (the sign-in and link screens), Y13 (a resume from a WhatsApp document), Y14 (the onboarding conversation), Y15 (the first cards and the timed run, switch-on), Y16 (the move off Google, and Change number), and after the first live run (6 Dec, §4.14) Y17 (faster replies), Y18 (the "what we found" message), Y19 (the preferences form), Y20 (the roles form). Y13 takes over the old Y8 ("a resume sent as a document"), which waited on Y7's first month; the owner's 5 Dec ask makes it needed now.
 
 ---
 

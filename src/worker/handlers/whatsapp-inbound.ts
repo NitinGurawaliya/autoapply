@@ -1,5 +1,6 @@
 import type { Job } from "pg-boss";
 import { pruneStrangerMessages, type InboundMessage } from "@/modules/whatsapp";
+import { inboundTiming } from "@/modules/whatsapp/webhook";
 import { isInternalEvent, type InternalEvent } from "@/modules/whatsapp/resume";
 import { handleInboundMessage, handleInternalEvent } from "@/modules/whatsapp/worker";
 
@@ -15,8 +16,11 @@ export async function handleWhatsAppInbound(jobs: Job<InboundMessage | InternalE
       continue;
     }
     if (!job.data?.wamid || !job.data.from) continue;
+    const startedAt = Date.now();
     const outcome = await handleInboundMessage(job.data);
     console.log(`whatsapp inbound (${job.data.kind}): ${outcome}`);
+    // Y17 (docs/whatsapp-onboarding/TDD.md 4.14.2): where the reply's time went.
+    console.log(inboundTiming(job.data, startedAt, Date.now()));
   }
   // Messages from numbers nobody linked are kept 24 hours (TDD 4.3).
   await pruneStrangerMessages().catch(() => undefined);
