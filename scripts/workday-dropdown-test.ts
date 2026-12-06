@@ -24,6 +24,25 @@ const PAGE = `<!doctype html><body><div data-automation-id="applyFlowMyInfoPage"
   <div data-automation-id="formField-city" data-swipe-field="3"><label>City*</label><input type="text"></div>
 </div></body>`;
 
+// C (7 Dec, second try at Genpact): Enter on a search takes its only match and hides the input under the chosen item.
+// "How did you hear" opens on categories; "Job Boards" lists boards without LinkedIn, so "LinkedIn" is searched for.
+const SEARCHES = `<!doctype html><body><div data-automation-id="applyFlowMyInfoPage">
+  <div data-automation-id="formField-source" data-swipe-field="0"><label>How Did You Hear About Us?*</label>
+    <div data-automation-id="multiselectInputContainer"><ul data-automation-id="selectedItemList"></ul><input data-uxi-widget-type="selectinput" id="src"></div><div id="popup"></div></div>
+  <div data-automation-id="formField-school" data-swipe-field="1"><label>School or University*</label>
+    <div data-automation-id="multiselectInputContainer"><ul data-automation-id="selectedItemList"></ul><input data-uxi-widget-type="selectinput" id="sch"></div></div>
+  <script>
+    const popup = document.getElementById("popup");
+    const show = (items) => { popup.innerHTML = items.map((t) => '<p data-automation-id="promptOption">' + t + "</p>").join(""); };
+    const choose = (input, text) => { popup.innerHTML = ""; input.previousElementSibling.innerHTML = '<li data-automation-id="selectedItem">' + text + "</li>"; input.style.display = "none"; };
+    const src = document.getElementById("src"), sch = document.getElementById("sch");
+    src.addEventListener("click", () => show(["Campus", "Job Boards", "Social Media"]));
+    popup.addEventListener("click", (e) => { if (e.target.textContent === "Job Boards") show(["BestJobs", "CN-51job", "CN-Boss"]); });
+    src.addEventListener("keydown", (e) => { if (e.key === "Enter" && /linkedin/i.test(src.value)) choose(src, "Linkedin"); });
+    sch.addEventListener("keydown", (e) => { if (e.key === "Enter" && /jaypee/i.test(sch.value)) choose(sch, "Jaypee University of Information Technology"); });
+  </script>
+</div></body>`;
+
 async function main() {
   check("chosen item that is the answer holds", promptHolds(["Jaypee University of Information Technology"], "Jaypee University of Information Technology", "school"));
   check("how did you hear: any chosen entry holds", promptHolds(["Linkedin"], "Job Board", "how_heard"));
@@ -60,6 +79,18 @@ async function main() {
     await page.setContent(PAGE);
     const required = await workdayAdapter.fill(page, [{ ...values[2], required: true }]).then(() => "", (thrown: Error) => thrown.message);
     check("a required list that never opens still fails", required !== "");
+
+    await page.setContent(SEARCHES);
+    const searchStarted = Date.now();
+    const searched = await workdayAdapter
+      .fill(page, [
+        { key: "how_heard", label: "How Did You Hear About Us?", value: "Job Board - Other", source: "user", selector: at(0), type: "text", required: true },
+        { key: "school", label: "School or University", value: "Jaypee University of Information Technology", source: "resume", selector: at(1), type: "text", required: true },
+      ])
+      .then((fields) => ({ fields, error: "" }), (thrown: Error) => ({ fields: [], error: thrown.message.split("\n")[0] }));
+    const searchSeconds = (Date.now() - searchStarted) / 1000;
+    check("C: a search whose Enter chose the match ends there", searched.error === "" && searched.fields.length === 2 && searchSeconds < 40, `${searched.error} ${searchSeconds.toFixed(1)} s`);
+    check("C: the chosen items are the answers", (await page.locator(`${at(0)} [data-automation-id="selectedItem"]`).innerText()) === "Linkedin" && (await page.locator(`${at(1)} [data-automation-id="selectedItem"]`).count()) === 1);
   } finally {
     await browser.close();
   }

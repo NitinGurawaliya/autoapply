@@ -614,6 +614,13 @@ async function fillPrompt(page: Page, block: Locator, search: Locator, value: Re
       await typeInto(search, query);
       await page.keyboard.press("Enter");
       await page.waitForTimeout(1500);
+      // Enter takes a search's only match itself and hides the input under it (7 Dec, Genpact: the school was chosen,
+      // and the next query's click waited 30 s on the hidden input). The answer is then in; anything else is refused.
+      if (await chosen()) {
+        await page.keyboard.press("Escape").catch(() => undefined);
+        if (promptHolds(await promptChosen(block), value.value, value.key)) return;
+        throw new Error(`Workday chose another entry than "${value.value.slice(0, 40)}" for "${value.label.slice(0, 60)}"`);
+      }
       texts = await promptEntries(page);
       pick = choose(texts);
       if (pick) break;
@@ -641,9 +648,13 @@ async function fillPrompt(page: Page, block: Locator, search: Locator, value: Re
         await typeInto(search, query);
         await page.keyboard.press("Enter");
         await page.waitForTimeout(1500);
+        // 7 Dec, Genpact: Enter chose the only match, "Linkedin", and the next query ("Naukri") then waited 30 s to
+        // click the input hidden under it. A search that chose its match ends the search.
+        if (await chosen()) break;
         inner = await promptEntries(page);
         next = inner.find((text) => norm(text).includes(norm(query)));
       }
+      if (await chosen()) break;
       // The search's own answer, or the list as it first opened.
       next ??= inner.length > 0 ? inner[0] : first;
     }
