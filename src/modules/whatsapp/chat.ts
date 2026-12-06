@@ -2,7 +2,7 @@ import { respond, type AgentDeps } from "./agent";
 import { WhatsAppSendError, type SendTarget, type WhatsAppClient } from "./client";
 import { converse, type ConversationDeps, type FunnelNote, type Reply } from "./conversation";
 import { copy } from "./copy";
-import { onboardMessage, wantsOnboarding, type OnboardDeps } from "./onboard";
+import { onboardMessage, testReset, wantsOnboarding, type OnboardDeps } from "./onboard";
 import { documentProblem, isMediaId } from "./resume";
 import { readState } from "./state";
 import type { LinkRow, Store } from "./store";
@@ -69,6 +69,8 @@ export async function handleLinkedMessage(link: LinkRow, message: InboundMessage
   // The read receipt and the typing dots while the cards load and the agent's model answers (Y6): a courtesy, never an error.
   // Y17: not waited for (it never throws); the webhook already showed the dots, this refreshes them while the step runs.
   void client.markRead(message.wamid, { typing: true });
+  // Y17: a test number's "reset" from any mode (a finished onboarding is in the chat, where the agent would answer it).
+  if (deps.onboard && (await testReset(link, message, deps.onboard))) return;
   const state = readState(link.state);
   // Y11: a sign-in link for the web, never while a question is open (there the text is the answer).
   if (deps.signInUrl && state?.mode !== "ask" && asksForApp(message)) {

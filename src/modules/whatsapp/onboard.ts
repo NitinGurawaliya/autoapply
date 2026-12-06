@@ -282,7 +282,7 @@ function advance(session: Session) {
   session.replies.push(ask(step, session.facts, session.onboard));
 }
 
-async function send(deps: OnboardDeps, target: SendTarget, replies: Reply[]) {
+async function send(deps: Pick<OnboardDeps, "client" | "warn">, target: SendTarget, replies: Reply[]) {
   for (const reply of replies) {
     try {
       if (reply.buttons) await deps.client.sendButtons(target, reply.text, reply.buttons, reply.footer);
@@ -377,6 +377,16 @@ export async function startOrContinue(message: InboundMessage, deps: OnboardDeps
   return "onboard_welcomed";
 }
 
+/**
+ * The test reset (TDD 4.8): "reset" from a test number deletes its phone-made user, so the run can start again from "hi".
+ * Y17: checked for every linked message (chat.ts), not only while onboarding, since a finished run is in the chat.
+ */
+export async function testReset(link: LinkRow, message: InboundMessage, deps: Pick<OnboardDeps, "resetTestUser" | "client" | "warn">): Promise<boolean> {
+  if (!isReset(message) || !testNumbers().includes(link.phone) || !(await deps.resetTestUser(link.userId))) return false;
+  await send(deps, { to: message.from, userId: null }, [{ text: say.testReset }]);
+  return true;
+}
+
 /** One message from a linked user who is onboarding (TDD 4.4 "Transitions inside mode: onboard"). */
 export async function onboardMessage(link: LinkRow, message: InboundMessage, deps: OnboardDeps): Promise<string> {
   const now = (deps.now ?? (() => new Date()))();
@@ -384,11 +394,7 @@ export async function onboardMessage(link: LinkRow, message: InboundMessage, dep
   const state = readState(link.state);
   const onboard: OnboardState = state?.onboard ?? emptyOnboard(now);
 
-  // The test reset: a test number's phone-made user goes, so the run can start again from "hi".
-  if (isReset(message) && testNumbers().includes(link.phone) && (await deps.resetTestUser(link.userId))) {
-    await send(deps, { to: message.from, userId: null }, [{ text: say.testReset }]);
-    return "onboard_reset";
-  }
+  if (await testReset(link, message, deps)) return "onboard_reset";
 
   // Consent words first, as for any linked user. A stop keeps the link and the answers; the next message continues.
   const word = readConsentWord(message);

@@ -348,6 +348,14 @@ async function main() {
   await t.tap(TEST_PHONE, "ob:start");
   const reset = await t.text(TEST_PHONE, "reset");
   check("reset from a test number deletes its user", reset[0]?.text === say.testReset && t.deleted.length === 1 && t.links.size === 0);
+  // Y17 (6 Dec, the second live run): a test user who finished onboarding is in the chat, not onboarding; reset still works.
+  const finished = world();
+  await finished.tap(TEST_PHONE, "ob:start");
+  const finishedId = finished.created[0];
+  finished.facts.get(finishedId)!.hasResume = true;
+  finished.links.get(finishedId)!.state = { mode: "idle", updatedAt: finished.now().toISOString() };
+  const finishedReset = await finished.text(TEST_PHONE, "reset");
+  check("reset from a test number after onboarding (idle, a resume) still deletes its user", finishedReset[0]?.text === say.testReset && finished.deleted.length === 1 && finished.modelCalls() === 0);
   const r = world();
   await r.tap("+15550106666", "ob:start");
   const notReset = await r.text("+15550106666", "reset");
