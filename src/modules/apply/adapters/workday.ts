@@ -446,8 +446,10 @@ async function fillPanel(page: Page, kind: HistoryKind, at: number, item: Workda
 /** One entry per profile job and school, newest first (workdayHistory caps them), once per page. */
 async function fillHistory(page: Page): Promise<FilledField[]> {
   const history = HISTORY.get(page);
+  // Before the step is read: on a page without Workday's progress bar the read waits 30 s.
+  if (!history) return [];
   const step = await activeStep(page);
-  if (!history || HISTORY_DONE.get(page) === step) return [];
+  if (HISTORY_DONE.get(page) === step) return [];
   HISTORY_DONE.set(page, step);
   const filled: FilledField[] = [];
   for (const kind of ["work", "education"] as const) {
