@@ -11,14 +11,15 @@ export const dynamic = "force-dynamic";
 export default async function robots(): Promise<MetadataRoute.Robots> {
   const companies = companyPagesEnabled();
   const jobs = shareLinksEnabled();
-  if (!companies && !jobs) return { rules: { userAgent: "*", disallow: "/" } };
+  // The landing page, the blog and the legal pages are always open (L1); the app itself never is.
+  const site = ["/$", "/blog", "/privacy", "/terms"];
   const files = companies ? 1 + (jobs ? Math.ceil((await indexableJobCount()) / SITEMAP_JOBS_PER_FILE) : 0) : 0;
   return {
     rules: {
       userAgent: "*",
-      allow: [...(companies ? ["/companies"] : []), ...(jobs ? ["/j/"] : [])],
+      allow: [...site, ...(companies ? ["/companies"] : []), ...(jobs ? ["/j/"] : [])],
       disallow: ["/api/", "/feed", "/applications", "/account", "/answers", "/gaps", "/governance", "/jobs/", "/onboarding", "/mock", "/dev", "/sign-in"],
     },
-    sitemap: Array.from({ length: files }, (_, id) => absoluteUrl(`/sitemap/${id}.xml`)),
+    sitemap: Array.from({ length: Math.max(1, files) }, (_, id) => absoluteUrl(`/sitemap/${id}.xml`)),
   };
 }

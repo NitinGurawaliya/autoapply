@@ -26,10 +26,14 @@ export default auth(async (req) => {
     return response;
   }
 
+  // The public site (docs/tasks/11-landing.md, L1): the blog and the legal pages, for everyone, signed in or not.
+  if (pathname === "/blog" || pathname.startsWith("/blog/") || pathname === "/privacy" || pathname === "/terms") return NextResponse.next();
+
   const signedIn = Boolean(req.auth?.user?.id);
 
   if (!signedIn) {
-    if (pathname === "/sign-in") return NextResponse.next();
+    // "/" is the landing page for a visitor; a signed-in user is sent on to the feed below.
+    if (pathname === "/sign-in" || pathname === "/") return NextResponse.next();
     const url = req.nextUrl.clone();
     url.pathname = "/sign-in";
     url.search = "";

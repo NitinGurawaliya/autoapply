@@ -524,6 +524,20 @@
 
 /* Direction B's scale (Phase O2): five sizes, three weights, the face of the current look. Rebuilt components and
    screens (O3, O4) use only these; the type-display-* and type-lead/callout/caption utilities above retire with them. */
+/* The public site only (design/landing.html, L1): the landing page's headline and its section headlines. They scale
+   with the window between a phone's size and a wide screen's; nothing in the signed-in app uses them. */
+@utility type-banner {
+  font-size: clamp(2.5rem, 1.6rem + 3.6vw, 4rem);
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.045em;
+}
+@utility type-headline {
+  font-size: clamp(2rem, 1.7rem + 1.2vw, 2.5rem);
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
 @utility type-score {
   font-size: 2.5rem;
   line-height: 1;

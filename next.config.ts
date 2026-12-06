@@ -14,7 +14,8 @@ const nextConfig: NextConfig = {
   // pdf-parse and its canvas stay outside the bundle, as its guide says for Vercel (the parse fails bundled).
   serverExternalPackages: ["pdf-parse", "@napi-rs/canvas"],
   // The governance rules are read from disk at runtime (modules/governance/rules.ts): ship them with every server route.
-  outputFileTracingIncludes: { "/**": ["./config/rules.json"] },
+  // The blog and legal pages read content/ (lib/content.ts); the landing page lists the posts at request time.
+  outputFileTracingIncludes: { "/**": ["./config/rules.json", "./content/**/*"] },
   poweredByHeader: false,
   experimental: {
     // Keep a page the user has just visited in the browser for a minute, so going feed → applications → feed does not

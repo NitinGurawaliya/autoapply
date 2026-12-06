@@ -71,6 +71,9 @@
  "src/components/sent-celebration.tsx": {
   "pill": 3
  },
+ "src/components/site/site-header.tsx": {
+  "pill": 2
+ },
  "src/components/ui/chip.tsx": {
   "pill": 3
  },
