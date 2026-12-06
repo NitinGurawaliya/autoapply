@@ -6,7 +6,7 @@ import { consentStep, readConsentWord } from "./consent";
 import { jobCard } from "./cards";
 import type { Reply, View } from "./conversation";
 import { onboardCopy as say } from "./copy";
-import { formatLpa, maskEmail, matchLocation, matchTrack, parseCountries, parseCtc, parseEmail, parseNoticeDays, TRACK_ROW } from "./onboard-parse";
+import { formatLpa, maskEmail, matchLocation, matchTrack, parseCountries, parseCtc, parseCtcPair, parseEmail, parseNoticeDays, TRACK_ROW } from "./onboard-parse";
 import type { InternalEvent } from "./resume";
 import { documentProblem, isMediaId } from "./resume";
 import { inQuietHours } from "./schedule";
@@ -144,6 +144,20 @@ const suggested = (facts: OnboardFacts) => facts.suggestedTracks.filter((id) => 
  */
 const showsFound = (facts: OnboardFacts, onboard: OnboardState) => onboard.resume === "read" && Boolean(facts.email) && onboard.emailConfirmed !== true && facts.tracks.length === 0;
 const FIT_WAIT_MS = 2000;
+const home = (facts: OnboardFacts) => facts.country?.trim() || "India";
+
+/**
+ * The 6 Dec cut: "what we found" also shows where to work (India, for a home in India) and the citizenship (the home
+ * country), each only while unanswered; Looks right saves them with the email and the tracks. The user sees and confirms
+ * them, so they are the user's answers (source user), not guesses.
+ */
+function foundGuesses(facts: OnboardFacts): Array<[OnboardStep, string]> {
+  const out: Array<[OnboardStep, string]> = [];
+  if (!facts.answers.preferred_location?.trim() && home(facts).toLowerCase() === "india") out.push(["preferred_location", "India"]);
+  if (!facts.answers[CITIZENSHIP_KEY]?.trim()) out.push(["citizenship", home(facts)]);
+  return out;
+}
+const guessOf = (facts: OnboardFacts, step: OnboardStep) => foundGuesses(facts).find(([key]) => key === step)?.[1] ?? null;
 
 /** The track list: the suggested ones first, then the rest, 9 at most, and "Other (type it)" as the 10th row. */
 function trackList(facts: OnboardFacts, picked: string[]): Reply {
@@ -168,8 +182,8 @@ export function ask(step: OnboardStep, facts: OnboardFacts, onboard: OnboardStat
     }
     case "email":
       if (showsFound(facts, onboard)) {
-        const text = say.found({ name: facts.firstName, role: facts.role?.trim() || null, years: facts.years ?? null, skills: (facts.skills ?? []).slice(0, 3), email: maskEmail(facts.email), roles: suggested(facts).map(trackName), count: facts.fitCount ?? null });
-        return { text, buttons: [say.foundOk, say.foundRoles, say.foundEmail] };
+        const text = say.found({ name: facts.firstName, role: facts.role?.trim() || null, years: facts.years ?? null, skills: (facts.skills ?? []).slice(0, 3), email: maskEmail(facts.email), roles: suggested(facts).map(trackName), location: guessOf(facts, "preferred_location"), citizenship: guessOf(facts, "citizenship"), count: facts.fitCount ?? null });
+        return { text, buttons: [say.foundOk, say.foundChange] };
       }
       return facts.email ? { text: say.emailConfirm(maskEmail(facts.email)), buttons: [say.emailYes, say.emailOther] } : { text: say.emailType };
     case "tracks": {
@@ -199,7 +213,7 @@ const MISS: Record<OnboardStep, string> = {
 };
 
 type Outcome =
-  | { kind: "save"; key?: OnboardStep; value?: string; email?: string; confirmEmail?: true; tracks?: string[]; prefix?: string; pickRoles?: true }
+  | { kind: "save"; key?: OnboardStep; value?: string; email?: string; confirmEmail?: true; tracks?: string[]; prefix?: string; pickRoles?: true; answers?: Array<[OnboardStep, string]>; typeEmail?: true }
   | { kind: "sub"; sub?: OnboardState["sub"]; picked?: string[]; reply: Reply }
   | { kind: "resume"; mediaId: string }
   | { kind: "problem"; reply: Reply }
@@ -229,8 +243,12 @@ function answer(step: OnboardStep, message: InboundMessage, facts: OnboardFacts,
     }
     case "current_ctc": {
       if (tap === say.fresher.id || /^(fresher|i m a fresher|not working|unemployed|student|none|nil|na|0)$/.test(fold(text))) return { kind: "save", key: step, value: "0", prefix: say.saved };
-      const lakhs = parseCtc(text);
-      return lakhs === null ? { kind: "miss" } : { kind: "save", key: step, value: formatLpa(lakhs), prefix: say.saved };
+      // 6 Dec: both CTCs in one message; one number is the current CTC and the expected step follows, as before.
+      const pair = parseCtcPair(text);
+      if (!pair) return { kind: "miss" };
+      const [current, expected] = pair;
+      if (expected !== null && expected > 0) return { kind: "save", answers: [["current_ctc", formatLpa(current)], ["expected_ctc", formatLpa(expected)]], prefix: say.saved };
+      return { kind: "save", key: step, value: formatLpa(current), prefix: say.saved };
     }
     case "expected_ctc": {
       if (tap === say.typeIt.id) return { kind: "sub", sub: "type", reply: { text: say.expectedType } };
@@ -241,10 +259,19 @@ function answer(step: OnboardStep, message: InboundMessage, facts: OnboardFacts,
       return lakhs === null || lakhs <= 0 ? { kind: "miss" } : { kind: "save", key: step, value: formatLpa(lakhs) };
     }
     case "email": {
-      if (!sub && showsFound(facts, onboard)) {
-        const yes = tap === say.foundOk.id || /^(yes|y|yeah|yep|correct|right|looks right|all right|ok|okay|haan|ha)$/.test(fold(text));
-        if (yes) return suggested(facts).length ? { kind: "save", confirmEmail: true, tracks: suggested(facts) } : { kind: "save", confirmEmail: true, pickRoles: true };
-        if (tap === say.foundRoles.id) return { kind: "save", confirmEmail: true, pickRoles: true };
+      if ((!sub || sub === "fix") && showsFound(facts, onboard)) {
+        const roles = suggested(facts);
+        const guesses = foundGuesses(facts);
+        const without = (step: OnboardStep) => guesses.filter(([key]) => key !== step);
+        const tracksOrPick = roles.length ? { tracks: roles } : { pickRoles: true as const };
+        const yes = tap === say.foundOk.id || (!sub && /^(yes|y|yeah|yep|correct|right|looks right|all right|ok|okay|haan|ha)$/.test(fold(text)));
+        if (yes) return { kind: "save", confirmEmail: true, answers: guesses, ...tracksOrPick };
+        if (tap === say.foundChange.id) return { kind: "sub", sub: "fix", reply: { text: say.fixPick, list: { label: say.fixLabel, rows: say.fixRows } } };
+        // Change one thing: the rest is saved as shown, and that one is asked as its own step.
+        if (tap === "ob:fix:roles") return { kind: "save", confirmEmail: true, answers: guesses, pickRoles: true };
+        if (tap === "ob:fix:email") return { kind: "save", answers: guesses, ...(roles.length ? { tracks: roles } : {}), typeEmail: true };
+        if (tap === "ob:fix:location") return { kind: "save", confirmEmail: true, answers: without("preferred_location"), ...tracksOrPick };
+        if (tap === "ob:fix:citizenship") return { kind: "save", confirmEmail: true, answers: without("citizenship"), ...tracksOrPick };
       }
       if (tap === say.emailYes.id && facts.email) return { kind: "save", confirmEmail: true };
       if (tap === say.emailOther.id) return { kind: "sub", sub: "type", reply: { text: say.emailType } };
@@ -530,10 +557,11 @@ export async function onboardMessage(link: LinkRow, message: InboundMessage, dep
       result = "onboard_resume_reading";
       break;
     case "save": {
-      if (outcome.key && outcome.value !== undefined) {
-        const key = KEY[outcome.key] ?? outcome.key;
-        await deps.saveAnswer(link.userId, key, QUESTION[outcome.key] ?? outcome.key, outcome.value);
-        facts.answers = { ...facts.answers, [key]: outcome.value };
+      const answers: Array<[OnboardStep, string]> = [...(outcome.answers ?? []), ...(outcome.key && outcome.value !== undefined ? [[outcome.key, outcome.value] as [OnboardStep, string]] : [])];
+      for (const [step, value] of answers) {
+        const key = KEY[step] ?? step;
+        await deps.saveAnswer(link.userId, key, QUESTION[step] ?? step, value);
+        facts.answers = { ...facts.answers, [key]: value };
       }
       if (outcome.email) {
         await deps.saveEmail(link.userId, outcome.email);
@@ -552,6 +580,11 @@ export async function onboardMessage(link: LinkRow, message: InboundMessage, dep
       if (outcome.pickRoles && session.onboard.asking === "tracks") {
         session.onboard = { ...session.onboard, sub: "pick", picked: [] };
         session.replies[session.replies.length - 1] = trackList(facts, []);
+      }
+      // The change list's Email: the address typed, not the "is that right" question.
+      if (outcome.typeEmail && session.onboard.asking === "email") {
+        session.onboard = { ...session.onboard, sub: "type" };
+        session.replies[session.replies.length - 1] = { text: say.emailType };
       }
       const first = session.replies[0];
       if (outcome.prefix && first && !session.done) session.replies[0] = { ...first, text: `${outcome.prefix} ${first.text}` };

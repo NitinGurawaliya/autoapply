@@ -98,13 +98,14 @@ export const conversationStateSchema = z.object({
   /**
    * Y14 (docs/whatsapp-onboarding/TDD.md 4.4): the onboarding in progress, kept while the user is stopped (their next
    * message continues it) and dropped when it ends. `asking` is the step on screen (null while a step waits on the resume),
-   * `sub` its follow-up (the days typed, a CTC typed, an email typed, the track list or one typed, another country),
+   * `sub` its follow-up (the days typed, a CTC typed, an email typed, the track list or one typed, another country, the
+   * "what we found" change list),
    * `resume` the resume sent in this chat, `picked` the tracks chosen so far. Keys and choices only: no answer text.
    */
   onboard: z
     .object({
       asking: z.enum(ONBOARD_STEPS).nullable(),
-      sub: z.enum(["days", "type", "pick", "other"]).optional(),
+      sub: z.enum(["days", "type", "pick", "other", "fix"]).optional(),
       resume: z.enum(["reading", "read", "failed"]).optional(),
       misses: z.number().int().min(0).optional(),
       emailConfirmed: z.boolean().optional(),

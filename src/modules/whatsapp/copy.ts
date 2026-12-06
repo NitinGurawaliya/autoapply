@@ -201,9 +201,9 @@ export const onboardCopy = {
   noticeDays: "How many days?",
   noticeMiss: "Pick one from the list, or type the days, like *30*.",
 
-  currentCtc: "What's your current yearly CTC? Type it like *12 LPA* or *850000*. It only goes on job forms that ask for it.",
+  currentCtc: "What's your current yearly CTC, and what do you expect? Type both, like *12, 15* (in lakhs) or *850000, 1100000*. They only go on job forms that ask.",
   fresher: { id: "ob:fresher", title: "I'm a fresher" },
-  currentMiss: "I need a number, like *12 LPA* or *850000*. If you're not earning now, tap *I'm a fresher*.",
+  currentMiss: "I need the numbers, like *12, 15*. If you're not earning now, tap *I'm a fresher*.",
   saved: "Saved.",
   expectedCtc: "And what CTC do you expect?",
   expectedTyped: "And what CTC do you expect? Type it like *12 LPA*.",
@@ -219,7 +219,7 @@ export const onboardCopy = {
   emailMiss: "That doesn't look like an email. Type it like *name@gmail.com*.",
 
   // Y18 (TDD 4.14.3): what the resume gave, in one message, in place of the email and tracks questions.
-  found: (f: { name: string | null; role: string | null; years: number | null; skills: string[]; email: string; roles: string[]; count: number | null }) => {
+  found: (f: { name: string | null; role: string | null; years: number | null; skills: string[]; email: string; roles: string[]; location: string | null; citizenship: string | null; count: number | null }) => {
     const years = f.years === null || f.years <= 0 ? null : f.years < 1 ? "under a year" : `${Math.round(f.years)} ${Math.round(f.years) === 1 ? "year" : "years"}`;
     const who = [f.role, years].filter(Boolean).join(", ");
     return [
@@ -227,15 +227,24 @@ export const onboardCopy = {
       ...(who ? [`*${who}*`] : []),
       ...(f.skills.length ? [`Skills: ${f.skills.join(", ")}`] : []),
       `Email for employers: *${f.email}*`,
+      ...(f.location ? [`Jobs in: *${f.location}*`] : []),
+      ...(f.citizenship ? [`Citizen of: *${f.citizenship}*`] : []),
       ...(f.roles.length ? [`I'll look for ${listWords(f.roles.map((name) => `*${name}*`))} roles.`] : []),
       ...(f.count && f.count > 0 ? [`*${f.count}* open jobs in India for these roles, posted this month.`] : []),
       "",
-      f.roles.length ? "All right?" : "Is the email right? Then pick the roles to look for.",
+      f.roles.length ? "All right?" : "All right? Then pick the roles to look for.",
     ].join("\n");
   },
   foundOk: { id: "ob:found:ok", title: "Looks right" },
-  foundRoles: { id: "ob:found:roles", title: "Change roles" },
-  foundEmail: { id: "ob:email:other", title: "Other email" },
+  foundChange: { id: "ob:found:change", title: "Change something" },
+  fixPick: "What should I change?",
+  fixLabel: "Choose",
+  fixRows: [
+    { id: "ob:fix:roles", title: "Roles" },
+    { id: "ob:fix:email", title: "Email" },
+    { id: "ob:fix:location", title: "Where to work" },
+    { id: "ob:fix:citizenship", title: "Citizenship" },
+  ],
   tracks: (names: string[]) => `From your resume, I'll look for ${listWords(names.map((name) => `*${name}*`))} roles. Is that right?`,
   tracksOk: { id: "ob:tracks:ok", title: "Looks right" },
   tracksChange: { id: "ob:tracks:change", title: "Change" },

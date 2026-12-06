@@ -393,6 +393,15 @@ WhatsApp's buttons offer 3 choices and its lists one pick, so several answers in
 
 Open with the owner: whether a Yes or No field in a form satisfies "asked once" for the acknowledgements (§11, D3; the rule in CLAUDE.md); whether sending the PDF can be the agreement (Get started's tap goes, 4 messages); whether Meta asks for business verification before Flows: it does (6 Dec: a draft Flow sent to an open window was refused with `139000 Blocked by Integrity`; the WABA's business verification is `pending_submission`), so the form waits on the owner verifying the business. The LinkedIn tip stays the answer for people without a resume: LinkedIn's own More → Save to PDF, read by the same reader.
 
+
+#### 4.14.5 Fewer messages without Flows (owner, 6 Dec)
+
+Flows wait on business verification (4.14.4), so the owner chose to cut the messages with buttons alone in the meantime; it stays as the fallback once Flows send.
+
+- **Both CTCs in one message.** The current-CTC step asks both ("Type both, like *12, 15*"); `parseCtcPair` reads two numbers split by ", ", "and", "to", "/" or " - " (a comma splits only with a space after it, so "12,00,000" is one number). Two save both and skip the expected step; one is the current CTC and the expected step follows with its +20% and +30% buttons, as before. *I'm a fresher* is unchanged.
+- **"What we found" carries location and citizenship.** It adds "Jobs in: India" (for a home in India) and "Citizen of: <home country>", each only while unanswered, and Looks right saves them with the email and the tracks (`source = user`: the user saw and confirmed them). The buttons become Looks right and Change something; Change something opens a list (Roles, Email, Where to work, Citizenship) that saves the rest as shown and asks that one as its own step.
+
+From the PDF on, the answers are: notice (one tap), both CTCs (one message), Looks right, the consents: 4, where the first live run had 9. Messages from "hi" to the first card: 7 (hi, Get started, the PDF and those 4), from 13.
 ---
 
 ## 5. Copy of every message

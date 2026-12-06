@@ -29,6 +29,23 @@ export function parseCtc(input: string | null | undefined): number | null {
   return Math.round(lakhs * 100) / 100;
 }
 
+/**
+ * Both CTCs typed in one message (6 Dec): "12, 15", "12 lpa and 15 lpa", "8.5 to 11", "1200000 / 1500000". Two that read
+ * give [current, expected]; otherwise the whole text as one CTC, [current, null]; null when nothing reads. A comma splits
+ * only with a space after it, so "12,00,000" stays one number.
+ */
+export function parseCtcPair(input: string | null | undefined): [number, number | null] | null {
+  const text = (input ?? "").trim();
+  const parts = text.split(/\s*(?:,\s+|;|\/|\bto\b|\band\b|->|→|–|\s-\s)\s*/i).map((part) => part.trim()).filter(Boolean);
+  if (parts.length === 2) {
+    const current = parseCtc(parts[0]);
+    const expected = parseCtc(parts[1]);
+    if (current !== null && expected !== null) return [current, expected];
+  }
+  const one = parseCtc(text);
+  return one === null ? null : [one, null];
+}
+
 /** "12 LPA", "12.5 LPA"; 0 as "0" (a fresher). One decimal at most. */
 export function formatLpa(lakhs: number) {
   if (lakhs <= 0) return "0";
