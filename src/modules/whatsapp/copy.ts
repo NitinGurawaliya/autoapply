@@ -218,6 +218,24 @@ export const onboardCopy = {
   emailType: "What email should employers use? Type it.",
   emailMiss: "That doesn't look like an email. Type it like *name@gmail.com*.",
 
+  // Y18 (TDD 4.14.3): what the resume gave, in one message, in place of the email and tracks questions.
+  found: (f: { name: string | null; role: string | null; years: number | null; skills: string[]; email: string; roles: string[]; count: number | null }) => {
+    const years = f.years === null || f.years <= 0 ? null : f.years < 1 ? "under a year" : `${Math.round(f.years)} ${Math.round(f.years) === 1 ? "year" : "years"}`;
+    const who = [f.role, years].filter(Boolean).join(", ");
+    return [
+      `Here's what I read${f.name ? `, ${f.name}` : ""}:`,
+      ...(who ? [`*${who}*`] : []),
+      ...(f.skills.length ? [`Skills: ${f.skills.join(", ")}`] : []),
+      `Email for employers: *${f.email}*`,
+      ...(f.roles.length ? [`I'll look for ${listWords(f.roles.map((name) => `*${name}*`))} roles.`] : []),
+      ...(f.count && f.count > 0 ? [`*${f.count}* open jobs in India for these roles, posted this month.`] : []),
+      "",
+      f.roles.length ? "All right?" : "Is the email right? Then pick the roles to look for.",
+    ].join("\n");
+  },
+  foundOk: { id: "ob:found:ok", title: "Looks right" },
+  foundRoles: { id: "ob:found:roles", title: "Change roles" },
+  foundEmail: { id: "ob:email:other", title: "Other email" },
   tracks: (names: string[]) => `From your resume, I'll look for ${listWords(names.map((name) => `*${name}*`))} roles. Is that right?`,
   tracksOk: { id: "ob:tracks:ok", title: "Looks right" },
   tracksChange: { id: "ob:tracks:change", title: "Change" },

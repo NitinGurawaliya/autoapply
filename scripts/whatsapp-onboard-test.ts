@@ -243,9 +243,12 @@ async function main() {
   const read = w.sent.length;
   await w.event(userId, "resume_read");
   const afterRead = w.sent.slice(read);
-  check("resume_read asks Q4a with the email masked", afterRead.length === 1 && afterRead[0].text === say.emailConfirm("r•••@gmail.com") && afterRead[0].ids.join() === "ob:email:yes,ob:email:other");
-  const yes = await w.tap(phone, "ob:email:yes");
-  check("Yes keeps the email; Q5 names the suggested tracks", yes[0]?.text === say.tracks(["Backend", "Full-stack"]) && yes[0].ids.join() === "ob:tracks:ok,ob:tracks:change");
+  // Y18: the resume read gives the "what we found" message (no role, years or skills in this fixture).
+  check("resume_read sends what was found, the email masked", afterRead.length === 1 && afterRead[0].text === say.found({ name: "Asha", role: null, years: null, skills: [], email: "r•••@gmail.com", roles: ["Backend", "Full-stack"], count: null }) && afterRead[0].ids.join() === "ob:found:ok,ob:found:roles,ob:email:other");
+  const another = await w.tap(phone, "ob:email:other");
+  check("Other email asks for it", another[0]?.text === say.emailType);
+  const yes = await w.text(phone, "rahul.work@gmail.com");
+  check("a typed email is kept; Q5 names the suggested tracks", w.facts.get(userId)?.email === "rahul.work@gmail.com" && yes[0]?.text === say.tracks(["Backend", "Full-stack"]) && yes[0].ids.join() === "ob:tracks:ok,ob:tracks:change");
 
   // Change the tracks: the list, a pick, another, That's all.
   const change = await w.tap(phone, "ob:tracks:change");
@@ -325,6 +328,57 @@ async function main() {
   f.setSignups(0);
   const full = await f.tap("+15550104444", "ob:start");
   check("signups over the rule get W12 and no user", full[0]?.text === say.signupsFull && f.created.length === 0);
+
+  // ---- Y18 (TDD 4.14.3): the "what we found" message after a resume read in the chat.
+  const foundWorld = async (phone: string, over: Partial<OnboardFacts>, fit?: () => Promise<number | null>) => {
+    const y = world();
+    const warms: string[] = [];
+    y.deps.cards = { ready: async () => false, view: async () => null, warm: async (userId) => void warms.push(userId) };
+    if (fit) y.deps.fitCount = fit;
+    await y.tap(phone, "ob:start");
+    const id = y.created[0];
+    Object.assign(y.facts.get(id)!.answers, { notice_period: "30", current_ctc: "12 LPA", expected_ctc: "15 LPA" });
+    await y.doc(phone);
+    Object.assign(y.facts.get(id)!, { hasResume: true, email: "rahul.k@gmail.com", suggestedTracks: ["backend", "fullstack"], country: "India", role: "Software Engineer", years: 2, skills: ["Go", "Python", "Kafka", "AWS"], ...over });
+    const at = y.sent.length;
+    await y.event(id, "resume_read");
+    return { y, id, warms, found: y.sent.slice(at) };
+  };
+  {
+    const { y, id, warms, found } = await foundWorld("+15550108881", {}, async () => 121);
+    const want = say.found({ name: "Asha", role: "Software Engineer", years: 2, skills: ["Go", "Python", "Kafka"], email: "r•••@gmail.com", roles: ["Backend", "Full-stack"], count: 121 });
+    check("y18: one message with the name, role, years, three skills, masked email, roles and the fit count", found.length === 1 && found[0].text === want && found[0].ids.join() === "ob:found:ok,ob:found:roles,ob:email:other" && found[0].titles.join() === "Looks right,Change roles,Other email");
+    check("y18: the message has no full email and no number", !found[0].text.includes("rahul.k@") && !/\d{8}/.test(found[0].text));
+    const ok = await y.tap("+15550108881", "ob:found:ok");
+    check("y18: Looks right saves the confirmed email and the tracks in one step, queues the warm, asks the location", y.facts.get(id)?.tracks.join() === "backend,fullstack" && y.state(id)?.onboard?.emailConfirmed === true && warms.length === 1 && ok.length === 1 && ok[0].text === say.location);
+  }
+  {
+    const { y, id } = await foundWorld("+15550108882", {});
+    const typed = await y.text("+15550108882", "yes");
+    check("y18: a typed yes is Looks right", y.facts.get(id)?.tracks.join() === "backend,fullstack" && typed[0]?.text === say.location);
+  }
+  {
+    const { y, id, warms } = await foundWorld("+15550108883", {});
+    const roles = await y.tap("+15550108883", "ob:found:roles");
+    check("y18: Change roles confirms the email and opens the track list, suggested first", y.state(id)?.onboard?.emailConfirmed === true && roles.length === 1 && roles[0].how === "list" && roles[0].rows[0] === "Backend" && y.state(id)?.onboard?.sub === "pick" && warms.length === 0);
+    const pick = await y.tap("+15550108883", "ob:track:data_engineering", "list");
+    check("y18: a pick from there works as before", pick[0]?.text === say.trackAdded("Data engineering"));
+  }
+  {
+    const { y, id, found } = await foundWorld("+15550108884", { suggestedTracks: [] });
+    check("y18: no tracks found: the message names none", found[0]?.text === say.found({ name: "Asha", role: "Software Engineer", years: 2, skills: ["Go", "Python", "Kafka"], email: "r•••@gmail.com", roles: [], count: null }));
+    const ok = await y.tap("+15550108884", "ob:found:ok");
+    check("y18: no tracks found: Looks right goes straight to the track list", y.state(id)?.onboard?.emailConfirmed === true && ok[0]?.how === "list");
+  }
+  {
+    const started = Date.now();
+    const { found } = await foundWorld("+15550108885", {}, () => new Promise<number | null>(() => undefined));
+    check("y18: a fit count not known in 2 s is left out", found.length === 1 && !found[0].text.includes("open jobs") && Date.now() - started < 4000);
+  }
+  {
+    const { found } = await foundWorld("+15550108886", { email: "" });
+    check("y18: no email on the resume: it is asked as before", found[0]?.text === say.emailType);
+  }
 
   // ---- Test numbers: isTest, and reset deletes only a phone-made test user.
   const identity: IdentityStore & { rows: Map<string, { createdVia: string; phone: string }> } = {

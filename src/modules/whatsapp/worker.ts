@@ -231,7 +231,7 @@ function onboardDeps(): OnboardDeps | undefined {
     client: whatsappClient,
     async facts(userId) {
       const [profile, user, answers] = await Promise.all([
-        db.profile.findUnique({ where: { userId }, select: { resumeKey: true, email: true, tracks: true, country: true, fullName: true, currentTitle: true, skills: true, experience: true } }),
+        db.profile.findUnique({ where: { userId }, select: { resumeKey: true, email: true, tracks: true, country: true, fullName: true, currentTitle: true, skills: true, experience: true, yearsExperience: true } }),
         db.user.findUnique({ where: { id: userId }, select: { name: true } }),
         db.answer.findMany({ where: { userId, source: "user" }, select: { key: true, answer: true } }),
       ]);
@@ -244,7 +244,18 @@ function onboardDeps(): OnboardDeps | undefined {
         country: profile?.country ?? null,
         firstName: name,
         answers: Object.fromEntries(answers.map((row) => [row.key, row.answer])),
+        // Y18: for the "what we found" message.
+        role: profile?.currentTitle ?? null,
+        years: profile?.yearsExperience ?? null,
+        skills: Array.isArray(profile?.skills) ? profile.skills.filter((skill): skill is string => typeof skill === "string") : [],
       };
+    },
+    // Y18: open jobs posted in the last 30 days with these tracks, in India; another home country gets no count.
+    async fitCount(userId, tracks) {
+      const profile = await db.profile.findUnique({ where: { userId }, select: { country: true } });
+      const home = profile?.country?.trim().toLowerCase();
+      if (home && home !== "india" && home !== "in") return null;
+      return db.job.count({ where: { closedAt: null, country: "IN", track: { in: tracks }, postedAt: { gt: new Date(Date.now() - 30 * 24 * 3600_000) } } });
     },
     saveAnswer: async (userId, key, question, answer) => void (await upsertAnswer(userId, { key, question, answer, source: "user" })),
     async saveEmail(userId, email) {

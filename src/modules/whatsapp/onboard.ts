@@ -35,6 +35,12 @@ export type OnboardFacts = {
   firstName: string | null;
   /** The user's own answers (source = user), by key. */
   answers: Record<string, string>;
+  /** Y18: what the resume gave, for the "what we found" message: the current title, the years, the skills in order. */
+  role?: string | null;
+  years?: number | null;
+  skills?: string[];
+  /** Y18: open jobs that fit the suggested tracks, set just before the message goes (null when not known in time). */
+  fitCount?: number | null;
 };
 
 export type OnboardRules = { signupsPerDay: number; reminders: number; quietHours: [string, string] };
@@ -62,6 +68,8 @@ export type OnboardDeps = {
    */
   cards?: { ready: (userId: string) => Promise<boolean>; view: (userId: string) => Promise<View | null>; warm: (userId: string, phone: string) => Promise<void> };
   track: (step: OnboardFunnel, userId: string, detail: string) => Promise<void>;
+  /** Y18: open jobs in the user's country with these tracks; left out, the message has no count. Waited for 2 s at most. */
+  fitCount?: (userId: string, tracks: string[]) => Promise<number | null>;
   now?: () => Date;
   warn?: (what: string) => void;
 };
@@ -128,6 +136,14 @@ export function nextStep(facts: OnboardFacts, onboard: OnboardState): OnboardSte
 }
 
 const trackName = (id: string) => (TRACKS as readonly string[]).includes(id) ? TRACK_ROW[id as Track] : id;
+const suggested = (facts: OnboardFacts) => facts.suggestedTracks.filter((id) => (TRACKS as readonly string[]).includes(id));
+
+/**
+ * Y18 (TDD 4.14.3): the email step becomes "what we found" when the resume was read in this chat, it has an email not yet
+ * confirmed, and no tracks are saved: one message for the email and the tracks.
+ */
+const showsFound = (facts: OnboardFacts, onboard: OnboardState) => onboard.resume === "read" && Boolean(facts.email) && onboard.emailConfirmed !== true && facts.tracks.length === 0;
+const FIT_WAIT_MS = 2000;
 
 /** The track list: the suggested ones first, then the rest, 9 at most, and "Other (type it)" as the 10th row. */
 function trackList(facts: OnboardFacts, picked: string[]): Reply {
@@ -151,6 +167,10 @@ export function ask(step: OnboardStep, facts: OnboardFacts, onboard: OnboardStat
       return { text: say.expectedCtc, buttons: [say.raise(20, formatLpa(current * 1.2)), say.raise(30, formatLpa(current * 1.3)), say.typeIt] };
     }
     case "email":
+      if (showsFound(facts, onboard)) {
+        const text = say.found({ name: facts.firstName, role: facts.role?.trim() || null, years: facts.years ?? null, skills: (facts.skills ?? []).slice(0, 3), email: maskEmail(facts.email), roles: suggested(facts).map(trackName), count: facts.fitCount ?? null });
+        return { text, buttons: [say.foundOk, say.foundRoles, say.foundEmail] };
+      }
       return facts.email ? { text: say.emailConfirm(maskEmail(facts.email)), buttons: [say.emailYes, say.emailOther] } : { text: say.emailType };
     case "tracks": {
       const names = facts.suggestedTracks.filter((id) => (TRACKS as readonly string[]).includes(id)).map(trackName);
@@ -179,7 +199,7 @@ const MISS: Record<OnboardStep, string> = {
 };
 
 type Outcome =
-  | { kind: "save"; key?: OnboardStep; value?: string; email?: string; confirmEmail?: true; tracks?: string[]; prefix?: string }
+  | { kind: "save"; key?: OnboardStep; value?: string; email?: string; confirmEmail?: true; tracks?: string[]; prefix?: string; pickRoles?: true }
   | { kind: "sub"; sub?: OnboardState["sub"]; picked?: string[]; reply: Reply }
   | { kind: "resume"; mediaId: string }
   | { kind: "problem"; reply: Reply }
@@ -221,6 +241,11 @@ function answer(step: OnboardStep, message: InboundMessage, facts: OnboardFacts,
       return lakhs === null || lakhs <= 0 ? { kind: "miss" } : { kind: "save", key: step, value: formatLpa(lakhs) };
     }
     case "email": {
+      if (!sub && showsFound(facts, onboard)) {
+        const yes = tap === say.foundOk.id || /^(yes|y|yeah|yep|correct|right|looks right|all right|ok|okay|haan|ha)$/.test(fold(text));
+        if (yes) return suggested(facts).length ? { kind: "save", confirmEmail: true, tracks: suggested(facts) } : { kind: "save", confirmEmail: true, pickRoles: true };
+        if (tap === say.foundRoles.id) return { kind: "save", confirmEmail: true, pickRoles: true };
+      }
       if (tap === say.emailYes.id && facts.email) return { kind: "save", confirmEmail: true };
       if (tap === say.emailOther.id) return { kind: "sub", sub: "type", reply: { text: say.emailType } };
       if (!sub && facts.email && /^(yes|y|yeah|yep|correct|right|ok|okay|haan|ha)$/.test(fold(text))) return { kind: "save", confirmEmail: true };
@@ -280,6 +305,19 @@ function advance(session: Session) {
   }
   session.onboard.asking = step;
   session.replies.push(ask(step, session.facts, session.onboard));
+}
+
+/** Y18: the fit count put into a "what we found" message about to go, when known within 2 s; else it goes without. */
+async function fillFit(session: Session, deps: OnboardDeps, userId: string) {
+  const at = session.replies.findIndex((reply) => reply.buttons?.some((button) => button.id === say.foundOk.id));
+  const tracks = suggested(session.facts);
+  if (at < 0 || !deps.fitCount || tracks.length === 0) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), FIT_WAIT_MS)));
+  const count = await Promise.race([deps.fitCount(userId, tracks).catch(() => null), late]).finally(() => clearTimeout(timer));
+  if (!count) return;
+  session.facts.fitCount = count;
+  session.replies[at] = ask("email", session.facts, session.onboard);
 }
 
 async function send(deps: Pick<OnboardDeps, "client" | "warn">, target: SendTarget, replies: Reply[]) {
@@ -510,11 +548,17 @@ export async function onboardMessage(link: LinkRow, message: InboundMessage, dep
         await deps.cards?.warm(link.userId, message.from).catch(() => deps.warn?.("onboard_warm_not_queued"));
       }
       advance(session);
+      // Y18: Change roles (or Looks right with no tracks found) opens the list itself, not the "is that right" question.
+      if (outcome.pickRoles && session.onboard.asking === "tracks") {
+        session.onboard = { ...session.onboard, sub: "pick", picked: [] };
+        session.replies[session.replies.length - 1] = trackList(facts, []);
+      }
       const first = session.replies[0];
       if (outcome.prefix && first && !session.done) session.replies[0] = { ...first, text: `${outcome.prefix} ${first.text}` };
       break;
     }
   }
+  await fillFit(session, deps, link.userId);
   await end(session, deps, link.userId, message.from, now);
   await send(deps, target, session.replies);
   await deps.store.saveState(link.userId, finish(session, now));
@@ -540,6 +584,7 @@ export async function onboardEvent(link: LinkRow, event: InternalEvent, deps: On
     session.replies.push({ text: line });
   } else if (onboard.asking === null) {
     advance(session);
+    await fillFit(session, deps, link.userId);
     await end(session, deps, link.userId, link.phone, now);
   }
   // A stopped user, or one deciding on a stop, hears nothing now; the state still moves, so the next message carries on.

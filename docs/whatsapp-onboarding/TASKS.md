@@ -71,10 +71,11 @@ Progress 6 Dec: built (268f231; whatsapp-test 410 PASS), the token added on Verc
 Done 6 Dec: webhook row to first reply median 2.4 s over 11 messages (3 s on the first run), the dots seen by the owner on every message, the first "hi" included. `processWebhook` marks read with the dots (WHATSAPP_ACCESS_TOKEN now on Vercel too), `whatsapp-inbound` polled every 0.5 s, the timing line, reset after onboarding (66d890c). The 7.2 s and 9.0 s outliers are left for Y18 to look at with the timing lines kept.
 
 <a id="y18"></a>
-### [ ] Y18 — The "what we found" message after the resume
+### [x] Y18 — The "what we found" message after the resume
 Do: `src/modules/whatsapp/onboard.ts` (a `found` step in place of `email` and `tracks` when the resume was read in the chat: Looks right saves the confirmed email and the suggested tracks, then the warm; Change roles and Other email lead to today's steps), `src/modules/whatsapp/copy.ts` (the message), the facts binding in `src/modules/whatsapp/worker.ts` (current role, years, three skills, the fit count when known in 2 s); `scripts/whatsapp-onboard-test.ts`.
 Design: [4.14.3 The "what we found" message](TDD.md#4143-the-what-we-found-message-y18).
 **Done when:** `npx tsx scripts/whatsapp-onboard-test.ts` prints PASS with the cases: a resume read in the chat gives one message with the name, role, years, skills, masked email and suggested roles; Looks right saves the email as confirmed and the tracks in one step and queues the warm; Change roles and Other email reach today's steps; a resume with no tracks found goes straight to the track list. The message carries no full email and no number.
+Done 6 Dec: `scripts/whatsapp-onboard-test.ts` PASS with 13 new cases (Looks right saves the confirmed email and the tracks in one tap and queues the warm; Change roles and no tracks found open the list; a typed yes; the count left out past 2 s; no email asks as before). The count is open jobs in India with the suggested tracks posted in the last 30 days (`fitCount`, 0.2-0.5 s on Neon warm; 603 for backend and full-stack), worded as jobs for these roles, not fits. `onboard.ts` (`showsFound`, `fillFit`), `copy.ts found`, `worker.ts` facts. Not yet live; the 7.2 s and 9.0 s replies of Y17 are not looked at yet (they need the timing lines kept).
 
 <a id="y19"></a>
 ### [ ] Y19 — The preferences form (a WhatsApp Flow)

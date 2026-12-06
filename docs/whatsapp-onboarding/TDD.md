@@ -373,7 +373,7 @@ Target: dots under 1.5 s and the first reply under 2.5 s after the webhook, medi
 
 #### 4.14.3 The "what we found" message (Y18)
 
-Once the resume is read, one message in place of the email and tracks steps: the first name, the current role and years, three top skills, the masked email, the suggested roles, and the count of open jobs that fit when it is known in 2 s (else the line goes without it), with the buttons Looks right, Change roles and Other email. Looks right saves the email (confirmed) and the suggested tracks in one tap and starts the warm. It shows the user something back before asking more, which the run lacked: the resume was read in silence.
+Once the resume is read, one message in place of the email and tracks steps: the first name, the current role and years, three top skills, the masked email, the suggested roles, and the count of open jobs in India for the suggested roles posted in the last 30 days, when it is known in 2 s (else the line goes without it; it is a count of the roles, not of judged fits), with the buttons Looks right, Change roles and Other email. Looks right saves the email (confirmed) and the suggested tracks in one tap and starts the warm. It shows the user something back before asking more, which the run lacked: the resume was read in silence.
 
 #### 4.14.4 One form for the rest (Y19, Y20)
 
