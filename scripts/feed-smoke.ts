@@ -12,11 +12,11 @@ function check(name: string, ok: boolean, detail = "") {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? ` (${detail})` : ""}`);
 }
 const BASE = "http://localhost:3000";
-const OUT = process.argv[2] ?? `${process.env.TEMP ?? "."}/swipeapply-feed`;
+const OUT = process.argv[2] ?? `${process.env.TEMP ?? "."}/wingman-feed`;
 
 async function main() {
   mkdirSync(OUT, { recursive: true });
-  const user = await db.user.findUnique({ where: { email: "t12-check@swipeapply.local" } });
+  const user = await db.user.findUnique({ where: { email: "t12-check@wingman.local" } });
   if (!user) throw new Error("test user missing");
   const token = randomBytes(16).toString("hex");
   const session = await db.session.create({ data: { sessionToken: token, userId: user.id, expires: new Date(Date.now() + 1_800_000) } });

@@ -2,7 +2,7 @@
 # a single apply worker"). The same screen image as the Naukri container (Dockerfile.worker --target screen: every
 # adapter, the stealthy Chrome, Xvfb), run WITHOUT --only=sources, so one container takes every board's applies, Naukri
 # and Hirist sign-ins and applies, the shared readers and the reaper. It replaces both the laptop's `npm run worker:prod`
-# and `swipeapply-naukri`; never run either beside it (they would split the queue and fight over port 8787).
+# and `wingman-naukri`; never run either beside it (they would split the queue and fight over port 8787).
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\worker-container.ps1            (build and replace)
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\worker-container.ps1 -NoBuild   (replace, same image)
 # Its env file lives outside the repo (secrets): C:\Users\USER\swipeapply-tasks\allinone.env = the Naukri container's
@@ -13,8 +13,8 @@ param(
   [string]$Source = 'C:\Users\USER\Desktop\projects\autoapply-worker',
   [string]$EnvFile = 'C:\Users\USER\swipeapply-tasks\allinone.env',
   [string]$KeyFile = 'C:\Users\USER\Desktop\projects\autoapply-main\.secrets\vertex-sa.json',
-  [string]$Name = 'swipeapply-apply',
-  [string]$Replaces = 'swipeapply-naukri',
+  [string]$Name = 'wingman-apply',
+  [string]$Replaces = 'wingman-naukri',
   [switch]$NoBuild
 )
 $ErrorActionPreference = 'Stop'
@@ -35,7 +35,7 @@ if (-not $busy) { throw 'Could not check for live runs (scripts/naukri-busy.ts -
 if ([int]$busy[0].Groups[1].Value -gt 0) { throw "An apply or a sign-in is in progress; try again in a few minutes." }
 
 $sha = (git -C $Source rev-parse --short HEAD).Trim()
-$image = "swipeapply-screen:main-$sha"
+$image = "wingman-screen:main-$sha"
 if (-not $NoBuild) {
   if (git -C $Source status --porcelain --untracked-files=no) { throw "$Source has uncommitted changes; build from a clean main" }
   Write-Host "Building $image from $Source"
@@ -46,7 +46,8 @@ if (-not $NoBuild) {
   if (-not $image) { $image = docker inspect $Replaces --format '{{.Config.Image}}' }
 }
 
-foreach ($old in $Name, $Replaces) { docker rm -f $old 2>$null | Out-Null }
+# The old names (before the rename to Wingman, 6 Dec) go too, so nothing else holds the queue or port 8787.
+foreach ($old in $Name, $Replaces, 'swipeapply-apply', 'swipeapply-naukri') { docker rm -f $old 2>$null | Out-Null }
 # 2 GB of shared memory: up to three application windows plus a Naukri window and the shared reader at once.
 docker run -d --init --name $Name --restart unless-stopped `
   --security-opt seccomp=unconfined --shm-size=2g -p 8787:8787 `

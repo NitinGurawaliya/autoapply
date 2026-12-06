@@ -21,7 +21,7 @@ export async function pickComboboxOption(page: Page, selector: string, labelText
 }
 
 export async function uploadFile(page: Page, selector: string, bytes: Uint8Array, name: string) {
-  const dir = await mkdtemp(join(tmpdir(), "swipeapply-"));
+  const dir = await mkdtemp(join(tmpdir(), "wingman-"));
   const file = join(dir, name);
   await writeFile(file, bytes);
   await page.locator(selector).setInputFiles(file);

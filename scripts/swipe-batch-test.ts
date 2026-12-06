@@ -22,7 +22,7 @@ async function main() {
   const cap = Math.min(rules.max_in_flight_per_user, rules.max_applications_per_day);
   const rule = queueFirst ? "max_in_flight" : "max_applications_per_day";
   const total = cap + 8;
-  const user = await db.user.create({ data: { email: `batch-${stamp}@swipeapply.local`, name: "batch" } });
+  const user = await db.user.create({ data: { email: `batch-${stamp}@wingman.local`, name: "batch" } });
   await db.profile.create({ data: { userId: user.id, isTest: true, resumeKey: "x", resumeText: "x", fullName: "Batch", email: user.email, currentTitle: "Software Engineer", yearsExperience: 1, skills: [], experience: [], education: [], rawJson: {} } });
   const companyCount = Math.ceil(total / 3);
   const companies = await Promise.all(Array.from({ length: companyCount }, (_, i) => db.company.create({ data: { source: "mock", slug: `batch-${i}-${stamp}`, name: `Batch Co ${i} ${stamp}`, active: false } })));

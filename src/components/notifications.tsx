@@ -6,8 +6,8 @@ import { useApplicationsSummary } from "@/components/applications-summary";
 import { Icon } from "@/components/ui/icons";
 import { cn } from "cn";
 
-const OPT_IN = "swipeapply:notify";
-const SEEN = "swipeapply:notified";
+const OPT_IN = "wingman:notify";
+const SEEN = "wingman:notified";
 
 function readSeen(): string[] {
   try {
@@ -104,7 +104,7 @@ export function NeedsInputNotifier() {
 
   function setBadge(count: number) {
     if (baseTitle.current === null) baseTitle.current = document.title.replace(/^\(\d+\)\s*/, "");
-    const base = baseTitle.current ?? "SwipeApply";
+    const base = baseTitle.current ?? "Wingman";
     document.title = count > 0 ? `(${count}) ${base}` : base;
   }
 

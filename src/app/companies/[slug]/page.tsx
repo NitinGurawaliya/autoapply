@@ -40,10 +40,10 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const [{ slug }, query] = await Promise.all([params, searchParams]);
   const filters = filtersOf(query);
   const found = await load(slug, pageOf(query), filters.q, filters.department ?? "");
-  if (!found || found.kind !== "page") return { title: "SwipeApply", robots: { index: false, follow: false } };
+  if (!found || found.kind !== "page") return { title: "Wingman", robots: { index: false, follow: false } };
   const { employer } = found;
   const count = employer.openJobs;
-  const title = `${employer.name} jobs: ${count.toLocaleString("en-IN")} open ${count === 1 ? "job" : "jobs"} | SwipeApply`;
+  const title = `${employer.name} jobs: ${count.toLocaleString("en-IN")} open ${count === 1 ? "job" : "jobs"} | Wingman`;
   const description = `${count.toLocaleString("en-IN")} open ${count === 1 ? "job" : "jobs"} at ${employer.name}. Upload your resume once and your agent applies for you.`;
   const url = absoluteUrl(`/companies/${employer.slug}`);
   // A search or a department is a view of the same page, not another page to index.
@@ -53,7 +53,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     description,
     alternates: { canonical: url },
     robots: filtered ? { index: false, follow: true } : { index: true, follow: true },
-    openGraph: { type: "website", siteName: "SwipeApply", title, description, url },
+    openGraph: { type: "website", siteName: "Wingman", title, description, url },
     twitter: { card: "summary", title, description },
   };
 }

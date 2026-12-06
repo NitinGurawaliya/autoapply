@@ -25,11 +25,11 @@ async function main() {
 
   const mockCompany = await db.company.upsert({
     where: { source_slug: { source: "mock", slug: "greenhouse" } },
-    update: { name: "SwipeApply Mock", active: false },
+    update: { name: "Wingman Mock", active: false },
     create: {
       source: "mock",
       slug: "greenhouse",
-      name: "SwipeApply Mock",
+      name: "Wingman Mock",
       active: false,
     },
   });

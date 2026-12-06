@@ -36,7 +36,7 @@ async function main() {
   check("a single select keeps its options; a one-box multi select is a checkbox group", by("Are you authorized to work in the country you are applying to?")?.options?.join("|") === "Yes|No" && by("Personal Information Policy")?.type === "checkbox-group");
   check("required flags and the visible location box come through", by("LinkedIn Profile")?.required === false && by("Location")?.type === "combobox");
 
-  const user = await db.user.findUniqueOrThrow({ where: { email: "t12-check@swipeapply.local" }, include: { profile: true } });
+  const user = await db.user.findUniqueOrThrow({ where: { email: "t12-check@wingman.local" }, include: { profile: true } });
   if (!user.profile?.isTest) throw new Error("t12-check must be a test profile");
   const job = await db.job.findFirstOrThrow({ where: { source: "mock" } });
   const keys = ["notice_period", customQuestionKey("Notice period")];

@@ -37,7 +37,7 @@ const TRAPS: Array<[string, RegExp]> = [
 
 async function main() {
   const rows = await db.answer.findMany({
-    where: { user: { email: { not: { endsWith: "@swipeapply.local" } }, profile: { is: { isTest: false } } } },
+    where: { user: { email: { not: { endsWith: "@wingman.local" } }, profile: { is: { isTest: false } } } },
     select: { key: true, question: true },
   });
   const labels = [...new Set(rows.filter((row) => isCustomQuestionKey(row.key)).map((row) => clean(row.question)).filter(Boolean))];

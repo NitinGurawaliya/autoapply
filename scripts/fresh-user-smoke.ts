@@ -59,7 +59,7 @@ async function main() {
   const { ingestResume } = await import("../src/modules/profile");
 
   const stamp = Date.now();
-  const user = await db.user.create({ data: { email: `fresh-${stamp}@swipeapply.local`, name: "Arjun Verma" } });
+  const user = await db.user.create({ data: { email: `fresh-${stamp}@wingman.local`, name: "Arjun Verma" } });
   let failed = 0;
   try {
     const read = await ingestResume(user.id, pdf(RESUME));
@@ -77,7 +77,7 @@ async function main() {
       [RELOCATE_ABROAD_KEY, "Are you open to moving out of India for a job?", "No, only jobs where I live"],
       [SPONSORSHIP_ABROAD_KEY, "Do you need visa sponsorship to work in any country other than India?", "Yes"],
     ];
-    onboarding.push(["accept_acknowledgements", "May SwipeApply accept routine consents for you?", "Yes"]);
+    onboarding.push(["accept_acknowledgements", "May Wingman accept routine consents for you?", "Yes"]);
     for (const [key, question, answer] of onboarding) await upsert(user.id, { key, question, answer, source: "user" });
     const profile = (await db.profile.findUnique({ where: { userId: user.id } }))!;
     console.log(`fresh user: ${profile.currentTitle} at ${profile.currentCompany}, ${profile.yearsExperience} years, ${(profile.skills as unknown[]).length} skills read from the resume`);

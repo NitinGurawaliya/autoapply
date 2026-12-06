@@ -1,4 +1,4 @@
-# Phase Y tasks — SwipeApply on WhatsApp
+# Phase Y tasks — Wingman on WhatsApp
 
 The task file for [TDD.md](TDD.md). Root [docs/TASKS.md](../TASKS.md) Phase Y lists these tasks one line each and links here; this file holds the full entry per task: Do, the design sections it builds, Done when, and the `Done <date>:` line once it lands. Mark `[~]` / `[x]` here first, then on the root line.
 
@@ -61,7 +61,7 @@ Done 3 Dec (offline and eval; not yet on a phone): `whatsapp-test` PASS 338 chec
 
 <a id="y7"></a>
 ### [ ] Y7 — The real number, end to end, switch-on
-Do: the SwipeApply number registered (new SIM), business verification, display name, the three templates approved on the real number, `WHATSAPP_*` set in production, the webhook subscribed on the production host, `GET /api/health` with the whatsapp line, `WHATSAPP_ENABLED=1`; `docs/DEPLOY.md` gets the steps; PRD §8 moves WhatsApp into scope.
+Do: the Wingman number registered (new SIM), business verification, display name, the three templates approved on the real number, `WHATSAPP_*` set in production, the webhook subscribed on the production host, `GET /api/health` with the whatsapp line, `WHATSAPP_ENABLED=1`; `docs/DEPLOY.md` gets the steps; PRD §8 moves WhatsApp into scope.
 Design: [4.11 Observability](TDD.md#411-observability) · [8 Rollout](TDD.md#8-rollout) · [9 Risks](TDD.md#9-risks).
 **Done when:** the owner, from their own phone and real profile, with the app closed: receives the morning digest, taps Show me, applies to one real Greenhouse job, answers one question in the chat, and receives "Sent"; the application page shows the whole trail; `/api/health` shows the inbound and outbound times; the day's cost in the report matches the rate card; three testers linked without help.
 

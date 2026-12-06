@@ -3,7 +3,7 @@
 Full entries of this phase. The index is [docs/TASKS.md](../TASKS.md). Status is marked here first, then on the index line.
 
 
-Greenhouse only (other boards later: the "SwipeApply mid-term plan" doc). Decisions 10 Oct: Claude compiles 300–500 companies hiring in India and a script validates them, the owner approves; only jobs in India or remote and open to India are shown (a bare "Remote" needs an India signal; jobs abroad are never shown); companies tagged Startup / Mid-size / MNC; matches shown as Strong / Good / Stretch with the reason, not a %. **Generic for every field** (owner, 10 Oct): any job seeker (tech, HR, finance, marketing, sales, operations...) uploads a resume and is matched; every job is stored and classified by job function; closed jobs are deleted 30 days after closing unless swiped or applied to. Later only new job boards remain. Plan: `ok-so-include-these-joyful-leaf.md`.
+Greenhouse only (other boards later: the "Wingman mid-term plan" doc). Decisions 10 Oct: Claude compiles 300–500 companies hiring in India and a script validates them, the owner approves; only jobs in India or remote and open to India are shown (a bare "Remote" needs an India signal; jobs abroad are never shown); companies tagged Startup / Mid-size / MNC; matches shown as Strong / Good / Stretch with the reason, not a %. **Generic for every field** (owner, 10 Oct): any job seeker (tech, HR, finance, marketing, sales, operations...) uploads a resume and is matched; every job is stored and classified by job function; closed jobs are deleted 30 days after closing unless swiped or applied to. Later only new job boards remain. Plan: `ok-so-include-these-joyful-leaf.md`.
 
 <a id="t77"></a>
 ### [x] T77 — Eligibility tag on every job

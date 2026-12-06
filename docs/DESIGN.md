@@ -1,4 +1,4 @@
-# DESIGN — SwipeApply
+# DESIGN — Wingman
 
 The look comes from the owner's design in `design/` (exported from Claude Design on 10 Oct): `start.html` (opening animation, sign-in), `onboarding.html`, `feed.html` (deck, filters, after-swipe toast, the needs-you sheets, notifications), `applications.html` and `detail.html`. **The app must match them exactly, light and dark** (owner, 10 Oct): same colours, type, sizes, spacing, radii, shadows, copy style and motion. Do not reinterpret, round off or "improve" a value; where two screens use slightly different greys, both are kept (see the per-job greys below). The files are reference only, never copied into the app. `docs/DESIGN_SPEC.md` is the behaviour checklist each rebuilt screen must still meet. Where the app has a state the design does not draw (loading, errors, extra sources or statuses), it is built from the same parts in the same style, and the screen task says so.
 

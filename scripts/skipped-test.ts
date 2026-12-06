@@ -17,7 +17,7 @@ const stamp = Date.now();
 const hold = async () => "held";
 
 async function main() {
-  const user = await db.user.create({ data: { email: `skipped-${stamp}@swipeapply.local`, name: "Skipped" } });
+  const user = await db.user.create({ data: { email: `skipped-${stamp}@wingman.local`, name: "Skipped" } });
   await db.profile.create({ data: { userId: user.id, isTest: true, resumeKey: "x", resumeText: "x", fullName: "Skipped", email: user.email, currentTitle: "Frontend Engineer", yearsExperience: 1, skills: ["React"], tracks: ["frontend"], experience: [], education: [], rawJson: {} } });
   const company = await db.company.create({ data: { source: "mock", slug: `skipped-${stamp}`, name: `Skipped Co ${stamp}`, active: false } });
   const jobs = await Promise.all(

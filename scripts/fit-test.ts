@@ -129,7 +129,7 @@ async function withDb() {
   const ids = jobs.map((row) => row.id);
   check("12 real read backend pool jobs", ids.length === 12, String(ids.length));
   const stamp = randomBytes(4).toString("hex");
-  const user = await db.user.create({ data: { email: `fit-${stamp}@swipeapply.local`, name: "Fit Test" } });
+  const user = await db.user.create({ data: { email: `fit-${stamp}@wingman.local`, name: "Fit Test" } });
   try {
     const profile = await db.profile.create({
       data: { userId: user.id, isTest: true, resumeKey: "", resumeText: profileBase.resumeText, fullName: "Fit Test", email: EMAIL, phone: PHONE, currentTitle: profileBase.currentTitle, yearsExperience: profileBase.yearsExperience, skills: profileBase.skills, experience: profileBase.experience, education: [], rawJson: {}, tracks: profileBase.tracks },

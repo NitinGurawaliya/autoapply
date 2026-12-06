@@ -30,7 +30,7 @@ async function main() {
   // Since 20 Nov one role is one card in every city too (a 7+ year role filled three of twelve cards, one per city).
   check("one role on two boards or in two cities is one card, preferring the better board", kept.length === 1 && kept[0] === rows[1], kept.map((r) => `${r.source} ${r.location}`).join(","));
 
-  const user = await db.user.create({ data: { email: `ing-${stamp}@swipeapply.local`, name: "ing" } });
+  const user = await db.user.create({ data: { email: `ing-${stamp}@wingman.local`, name: "ing" } });
   await db.profile.create({ data: { userId: user.id, resumeKey: "x", resumeText: "x", fullName: "I", email: user.email, currentTitle: "Software Engineer", yearsExperience: 1, skills: ["Quixotlang"], experience: [], education: [], rawJson: {} } });
   const company = await db.company.create({ data: { source: "greenhouse", slug: `ing-${stamp}`, name: `Ing Co ${stamp}`, active: false } });
   const mk = (n: string) =>

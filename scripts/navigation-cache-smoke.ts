@@ -18,7 +18,7 @@ const BASE = process.env.BASE_URL ?? "http://localhost:3000";
 const stamp = Date.now();
 
 async function main() {
-  const user = await db.user.create({ data: { email: `navcache-${stamp}@swipeapply.local`, name: "Nav Cache" } });
+  const user = await db.user.create({ data: { email: `navcache-${stamp}@wingman.local`, name: "Nav Cache" } });
   await db.profile.create({ data: { userId: user.id, isTest: true, resumeKey: "x", resumeText: "x", fullName: "Nav Cache", email: user.email, currentTitle: "Software Engineer", yearsExperience: 1, skills: ["React"], experience: [], education: [], rawJson: {} } });
   const company = await db.company.create({ data: { source: "mock", slug: `navcache-${stamp}`, name: "Cache Co", active: false } });
   for (let i = 0; i < 8; i += 1) {

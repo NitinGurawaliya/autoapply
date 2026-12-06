@@ -24,7 +24,7 @@ async function main() {
   // 1. The placeholder email.
   const a = placeholderEmail();
   const b = placeholderEmail();
-  check("a placeholder is in users.swipeapply.invalid", /^phone-[0-9a-f-]{36}@users\.swipeapply\.invalid$/.test(a), a);
+  check("a placeholder is in users.wingman.invalid", /^phone-[0-9a-f-]{36}@users\.wingman\.invalid$/.test(a), a);
   check("two placeholders differ (random, nothing from the number)", a !== b);
   check("a placeholder is recognised, any case", isPlaceholderEmail(a) && isPlaceholderEmail(a.toUpperCase()));
   check("a real email, an empty one and null are not placeholders", !isPlaceholderEmail("asha@gmail.com") && !isPlaceholderEmail("") && !isPlaceholderEmail(null));
@@ -35,7 +35,7 @@ async function main() {
   const testPhone = fakeNumber();
   const before = process.env.WHATSAPP_TEST_NUMBERS;
   process.env.WHATSAPP_TEST_NUMBERS = [before, testPhone].filter(Boolean).join(",");
-  const google = await db.user.create({ data: { email: `identity-test-${Date.now()}@swipeapply.local`, name: "Google Person" } });
+  const google = await db.user.create({ data: { email: `identity-test-${Date.now()}@wingman.local`, name: "Google Person" } });
   made.push(google.id);
   try {
     const now = new Date();

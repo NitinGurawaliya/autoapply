@@ -1,9 +1,9 @@
 ---
 name: ui-craft
-description: Use for any SwipeApply UI work — a new screen, a component, a mockup in design/, a copy change, or a "make it look better" request. Keeps the UI designed rather than AI-template: one type scale, few shapes, plain copy, every state drawn, checked on screen in light and dark at 390 px.
+description: Use for any Wingman UI work — a new screen, a component, a mockup in design/, a copy change, or a "make it look better" request. Keeps the UI designed rather than AI-template: one type scale, few shapes, plain copy, every state drawn, checked on screen in light and dark at 390 px.
 ---
 
-# ui-craft — SwipeApply UI that does not look AI-generated
+# ui-craft — Wingman UI that does not look AI-generated
 
 The owner's complaint (18 Nov): the app "feels vibe-coded… the AI-generated UI feel… not UX-driven, not original". The audit is `docs/ui-craft/AUDIT.md`; read its section 2 (principles) and, for a Phase O task, its section 3 row. `docs/DESIGN.md` stays the spec: read only the sections your change touches (Type, Shape and depth, Motion, Colour, or the screen's row).
 

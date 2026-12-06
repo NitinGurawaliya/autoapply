@@ -10,9 +10,9 @@ import { SignInScreen } from "./sign-in-screen";
 import { SPLASH_COOKIE } from "./splash-cookie";
 
 const LINK_ERRORS: Record<string, string> = {
-  used: "That sign-in link was already used. Write app to SwipeApply on WhatsApp for a new one.",
-  expired: "That sign-in link has expired. Write app to SwipeApply on WhatsApp for a new one.",
-  unknown: "That sign-in link didn't work. Write app to SwipeApply on WhatsApp for a new one.",
+  used: "That sign-in link was already used. Write app to Wingman on WhatsApp for a new one.",
+  expired: "That sign-in link has expired. Write app to Wingman on WhatsApp for a new one.",
+  unknown: "That sign-in link didn't work. Write app to Wingman on WhatsApp for a new one.",
   unavailable: "Signing in with a link isn't available right now.",
 };
 
@@ -28,7 +28,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
           <form method="post" action="/api/auth/phone/chat">
             <input type="hidden" name="token" value={link} />
             <Button type="submit" variant="primary" size="xl" className="w-full">
-              Continue to SwipeApply
+              Continue to Wingman
             </Button>
           </form>
         }
@@ -57,7 +57,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
           below={
             <>
               <p className="m-0 mt-3.5 type-meta text-pretty text-muted-foreground">
-                We&apos;ll send a code on WhatsApp. By continuing you agree to the Terms and Privacy Policy and to messages from SwipeApply on WhatsApp.
+                We&apos;ll send a code on WhatsApp. By continuing you agree to the Terms and Privacy Policy and to messages from Wingman on WhatsApp.
               </p>
               {chat ? (
                 <a href={`${chat}?text=Hi`} className={cn(buttonVariants({ variant: "underline", size: "text" }), "-ml-1 px-1")}>

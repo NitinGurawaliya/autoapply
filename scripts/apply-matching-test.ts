@@ -15,7 +15,7 @@ const stamp = Date.now();
 const hold = async () => "held";
 
 async function person(tag: string) {
-  const user = await db.user.create({ data: { email: `x5-${tag}-${stamp}@swipeapply.local`, name: "x5" } });
+  const user = await db.user.create({ data: { email: `x5-${tag}-${stamp}@wingman.local`, name: "x5" } });
   await db.profile.create({ data: { userId: user.id, isTest: true, resumeKey: "x", resumeText: "x", fullName: "X5", email: user.email, currentTitle: "Software Engineer", yearsExperience: 1, skills: [], experience: [], education: [], rawJson: {} } });
   return user;
 }

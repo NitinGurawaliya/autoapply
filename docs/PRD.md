@@ -1,4 +1,4 @@
-# PRD — SwipeApply
+# PRD — Wingman
 
 Hackathon: AgentForge — Build. Govern. Automate. (3 Oct 2026, Bangalore, 10:00–18:00)
 Build window: evening of 2 Oct + hackathon day. The architecture is the production architecture; only the feature set is cut for the demo.

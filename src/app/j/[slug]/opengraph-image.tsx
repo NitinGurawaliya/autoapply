@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { LOGO, LOGO_ACCENT } from "@/components/brand/logo";
 import { initialsOf } from "@/components/ui/marks";
 import { boardLabel } from "@/lib/board-label";
 import { experienceChip, whereLabel } from "@/lib/job-facts";
@@ -9,7 +10,7 @@ import { publicJob } from "@/modules/jobs";
 import { formatSalary } from "@/modules/jobs/salary";
 
 // The preview LinkedIn and X show for a share link (Phase U3, design/share.html 13–14): 1200 × 630, always light.
-export const alt = "A job on SwipeApply";
+export const alt = "A job on Wingman";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -26,7 +27,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
     return new ImageResponse(
       (
         <div style={{ display: "flex", width: "100%", height: "100%", alignItems: "center", justifyContent: "center", background: CARD.background, color: CARD.text, fontSize: 64, fontWeight: 600, fontFamily: "Schibsted Grotesk" }}>
-          SwipeApply
+          Wingman
         </div>
       ),
       { ...size, fonts },
@@ -66,13 +67,13 @@ export default async function Image({ params }: { params: Promise<{ slug: string
         </div>
 
         <div style={{ display: "flex", marginTop: "auto", alignItems: "center", justifyContent: "space-between" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 20, fontSize: 36, fontWeight: 600 }}>
-            <div style={{ display: "flex", position: "relative", width: 56, height: 56 }}>
-              <div style={{ position: "absolute", top: 4, left: 0, width: 36, height: 48, borderRadius: 12, border: `2px solid ${CARD.line}`, background: CARD.white }} />
-              <div style={{ position: "absolute", top: 4, left: 20, width: 36, height: 48, borderRadius: 12, background: CARD.primary }} />
-            </div>
-            swipeapply
-          </div>
+          <svg viewBox={LOGO.viewBox} height={64} width={(64 * LOGO.width) / LOGO.height}>
+            <g transform={LOGO.wings} fill="none" strokeWidth={21} strokeLinecap="round" strokeLinejoin="round">
+              <path d={LOGO.left} stroke={CARD.text} />
+              <path d={LOGO.right} stroke={LOGO_ACCENT} />
+            </g>
+            <path transform={LOGO.word} d={LOGO.wordPath} fill={CARD.text} />
+          </svg>
           <div
             style={{
               display: "flex",

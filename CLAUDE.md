@@ -1,6 +1,6 @@
-# CLAUDE.md — SwipeApply
+# CLAUDE.md — Wingman
 
-SwipeApply is a governed AI agent that applies to jobs for a candidate after they swipe right. The goal: a right-swipe ends in a submitted application, end to end, with no human step. Built for the AgentForge hackathon (3 Oct 2026) with the production architecture from day 1: Next.js web + a separate Playwright worker, Postgres (Neon), pg-boss queue, files in Postgres behind a storage interface, Google auth.
+Wingman is a governed AI agent that applies to jobs for a candidate after they swipe right. The goal: a right-swipe ends in a submitted application, end to end, with no human step. Built for the AgentForge hackathon (3 Oct 2026) with the production architecture from day 1: Next.js web + a separate Playwright worker, Postgres (Neon), pg-boss queue, files in Postgres behind a storage interface, Google auth.
 
 ARCHITECTURE.md is the source of truth. If you must deviate, update it in the same change and say why. What to read for a task is fixed in "Docs and the token budget" below: a section, never a whole doc.
 

@@ -1,4 +1,4 @@
-# UI craft audit — why SwipeApply looks AI-generated, and the plan (18 Nov 2026)
+# UI craft audit — why Wingman looks AI-generated, and the plan (18 Nov 2026)
 
 Owner, 18 Nov: "the UI feels very vibe-coded… the AI-generated UI feel is for the entire app. It's not UX-driven, and it doesn't feel very original… all buttons and labels, very small, minor things."
 

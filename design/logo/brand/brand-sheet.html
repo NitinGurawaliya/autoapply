@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wingman brand logo options</title>
+<style>
+  :root { --bg:#11100e; --text:#efebe5; --accent:#e2733f; --light:#fffaf5; --ink:#1a1814; --mono: "Geist Mono", Consolas, ui-monospace, monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 1920px; background: #0a0908; color: var(--text); font-family: system-ui, sans-serif; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; }
+  .cell { padding: 56px 72px; position: relative; min-height: 400px; display: flex; flex-direction: column; justify-content: center; gap: 48px; }
+  .cell.dark { background: var(--bg); color: var(--text); }
+  .cell.light { background: var(--light); color: var(--ink); }
+  .cap { position: absolute; left: 32px; top: 22px; font-family: var(--mono); font-size: 14px; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.6; }
+  .big img { display: block; width: 760px; }
+  .small { display: flex; gap: 48px; align-items: flex-end; }
+  .small img { display: block; }
+  .small figure { margin: 0; font-family: var(--mono); font-size: 12px; opacity: 0.7; text-align: left; }
+  .small figcaption { margin-top: 10px; }
+  .sym { display: flex; gap: 36px; align-items: center; }
+</style>
+</head>
+<body>
+  <div class="row">
+    <div class="cell dark"><span class="cap">A · Wings W + wordmark</span>
+      <div class="big"><img src="A-wings-w-on-dark.svg"></div>
+      <div class="small">
+        <figure><img src="A-wings-w-on-dark.svg" height="40"><figcaption>40 px</figcaption></figure>
+        <figure><img src="A-wings-w-on-dark.svg" height="22"><figcaption>22 px</figcaption></figure>
+        <figure><img src="A-symbol-on-dark.svg" height="64"><figcaption>symbol alone</figcaption></figure>
+        <figure><img src="A-symbol-on-dark.svg" height="24"><figcaption>24 px</figcaption></figure>
+      </div>
+    </div>
+    <div class="cell light"><span class="cap">A · on light</span>
+      <div class="big"><img src="A-wings-w-on-light.svg"></div>
+      <div class="small">
+        <figure><img src="A-wings-w-on-light.svg" height="40"><figcaption>40 px</figcaption></figure>
+        <figure><img src="A-wings-w-on-light.svg" height="22"><figcaption>22 px</figcaption></figure>
+      </div>
+    </div>
+  </div>
+  <div class="row">
+    <div class="cell dark"><span class="cap">B · Card dot (wordmark only)</span>
+      <div class="big"><img src="B-card-dot-on-dark.svg"></div>
+      <div class="small">
+        <figure><img src="B-card-dot-on-dark.svg" height="40"><figcaption>40 px</figcaption></figure>
+        <figure><img src="B-card-dot-on-dark.svg" height="22"><figcaption>22 px</figcaption></figure>
+      </div>
+    </div>
+    <div class="cell light"><span class="cap">B · on light</span>
+      <div class="big"><img src="B-card-dot-on-light.svg"></div>
+      <div class="small">
+        <figure><img src="B-card-dot-on-light.svg" height="40"><figcaption>40 px</figcaption></figure>
+        <figure><img src="B-card-dot-on-light.svg" height="22"><figcaption>22 px</figcaption></figure>
+      </div>
+    </div>
+  </div>
+  <div class="row">
+    <div class="cell dark"><span class="cap">C · Winged initial (one piece of type)</span>
+      <div class="big"><img src="C-winged-initial-on-dark.svg"></div>
+      <div class="small">
+        <figure><img src="C-winged-initial-on-dark.svg" height="40"><figcaption>40 px</figcaption></figure>
+        <figure><img src="C-winged-initial-on-dark.svg" height="22"><figcaption>22 px</figcaption></figure>
+      </div>
+    </div>
+    <div class="cell light"><span class="cap">C · on light</span>
+      <div class="big"><img src="C-winged-initial-on-light.svg"></div>
+      <div class="small">
+        <figure><img src="C-winged-initial-on-light.svg" height="40"><figcaption>40 px</figcaption></figure>
+        <figure><img src="C-winged-initial-on-light.svg" height="22"><figcaption>22 px</figcaption></figure>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

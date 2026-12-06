@@ -217,7 +217,7 @@ async function chat() {
 async function database() {
   check("the cookie is authjs.session-token over HTTP", sessionCookieName(false) === "authjs.session-token");
   check("the cookie is __Secure-authjs.session-token over HTTPS", sessionCookieName(true) === "__Secure-authjs.session-token");
-  const user = await db.user.create({ data: { email: `phone-code-test-${Date.now()}@swipeapply.local` } });
+  const user = await db.user.create({ data: { email: `phone-code-test-${Date.now()}@wingman.local` } });
   try {
     const now = new Date();
     const session = await createSession(user.id, { secure: true, now });
@@ -239,9 +239,9 @@ async function changeNumberChecks() {
   const stamp = Date.now();
   const fake = () => `+1555${String(Math.floor(Math.random() * 1e7)).padStart(7, "0")}`;
   const [oldPhone, newPhone, takenPhone] = [fake(), fake(), fake()];
-  const a = await db.user.create({ data: { email: `change-a-${stamp}@swipeapply.local` } });
-  const b = await db.user.create({ data: { email: `change-b-${stamp}@swipeapply.local` } });
-  const c = await db.user.create({ data: { email: `change-c-${stamp}@swipeapply.local` } });
+  const a = await db.user.create({ data: { email: `change-a-${stamp}@wingman.local` } });
+  const b = await db.user.create({ data: { email: `change-b-${stamp}@wingman.local` } });
+  const c = await db.user.create({ data: { email: `change-c-${stamp}@wingman.local` } });
   try {
     const at = new Date("2026-12-05T10:00:00Z");
     await db.whatsAppLink.create({ data: { userId: a.id, phone: oldPhone, source: "phone_code", consentAt: at, lastInboundAt: at } });

@@ -81,7 +81,7 @@ async function database() {
   const rules = { ...rules0, buckets_per_run: 8, pages_per_bucket: 2, details_per_bucket: 0, max_pages_per_day: 1000, max_details_per_day: 0 };
   const base = new Date();
   const person = async (label: string, tracks: string[], city: string, years: number, status = "connected") => {
-    const user = await db.user.create({ data: { email: `naukri-reader-${label}-${stamp}@swipeapply.local` } });
+    const user = await db.user.create({ data: { email: `naukri-reader-${label}-${stamp}@wingman.local` } });
     users.push(user.id);
     await db.profile.create({
       data: { userId: user.id, isTest: false, resumeKey: "x", resumeText: "Developer", fullName: `Reader ${label}`, email: user.email, city, country: "India", yearsExperience: years, currentTitle: null, tracks, skills: ["Java"], experience: [], education: [], rawJson: {} },

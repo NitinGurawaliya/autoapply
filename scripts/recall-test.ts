@@ -24,7 +24,7 @@ check("a country code is not found inside another word", !grounded("US", ["Busin
 const field = (label: string): FormField => ({ selector: `#${customQuestionKey(label)}`, label, type: "text", required: true });
 
 async function main() {
-  const user = await db.user.create({ data: { email: `recall-${Date.now()}@swipeapply.local`, name: "Recall" } });
+  const user = await db.user.create({ data: { email: `recall-${Date.now()}@wingman.local`, name: "Recall" } });
   try {
     const save = (question: string, answer: string, context: { company: string; location: string; country: string; title: string } | null) =>
       upsert(user.id, { key: customQuestionKey(question), question, answer, source: "user", context });

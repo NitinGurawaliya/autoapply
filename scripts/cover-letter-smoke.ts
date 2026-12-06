@@ -58,7 +58,7 @@ async function offline() {
   check("a long letter runs onto more pages", ((await pdfText(long)).total ?? 0) >= 2);
 
   // The resolver: a required cover letter is left to the run's draft; a user who said No to drafts is asked for it.
-  const user = await db.user.findUniqueOrThrow({ where: { email: "t12-check@swipeapply.local" }, include: { profile: true } });
+  const user = await db.user.findUniqueOrThrow({ where: { email: "t12-check@wingman.local" }, include: { profile: true } });
   const profile = user.profile!;
   const job = { company: "Acme", title: "Software Engineer", location: "Bengaluru", country: "IN", description: "Build web apps with React." };
   const base = { userId: user.id, source: "mock", fields: MOCK_FIELDS, profile: profile as never, job, draftEssays: false };
@@ -73,7 +73,7 @@ async function offline() {
 }
 
 async function run() {
-  const user = await db.user.findUniqueOrThrow({ where: { email: "t12-check@swipeapply.local" } });
+  const user = await db.user.findUniqueOrThrow({ where: { email: "t12-check@wingman.local" } });
   const base = await db.job.findUniqueOrThrow({ where: { source_externalId: { source: "mock", externalId: "greenhouse" } } });
   const job = await db.job.upsert({
     where: { source_externalId: { source: "mock", externalId: "greenhouse-letter" } },

@@ -178,7 +178,7 @@ async function browserChecks() {
 
 async function gates() {
   const stamp = Date.now();
-  const user = await db.user.create({ data: { email: `naukri-adapter-${stamp}@swipeapply.local` } });
+  const user = await db.user.create({ data: { email: `naukri-adapter-${stamp}@wingman.local` } });
   const company = await db.company.create({ data: { slug: `smoke${stamp}`, name: "Smoke Co", source: "naukri", active: false } });
   try {
     const job = { source: "naukri", applyVia: null };

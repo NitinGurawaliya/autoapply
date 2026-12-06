@@ -1,0 +1,871 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Today's jobs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Today's jobs: a working prototype (v5, 20 Nov). The notification, the reveal of what the agent found (real open jobs
+     from the feed, with sound), the arc of picks you can drag, the day's cards to swipe, the end of the day.
+     Direction B tokens from craft-b2.html. */
+  .t-light {
+    --bg:#f6f4ef; --surface:#fffefc; --sunk:#eeebe4; --text:#1a1814; --muted:#77726a; --faint:#a8a39a;
+    --line:rgb(26 24 20 / 10%); --line-strong:rgb(26 24 20 / 18%);
+    --accent:#c2410c; --accent-press:#a8380a; --on-accent:#fffaf5; --accent-text:#b23c0b;
+    --bar:#1a1814; --track:rgb(26 24 20 / 8%);
+    --stack-shade:rgb(26 24 20 / 22%); --ground:rgb(26 24 20 / 20%);
+    --lift: 0 0 0 0.5px rgb(26 24 20 / 8%), 0 1px 1px rgb(26 24 20 / 3%), 0 28px 56px -18px rgb(26 24 20 / 16%);
+    --edge: none; --page:#e6e2da; --lock:#e9e5dc;
+  }
+  .t-dark {
+    --bg:#11100e; --surface:#1b1916; --sunk:#161512; --text:#efebe5; --muted:#9d978e; --faint:#6a655e;
+    --line:rgb(239 235 229 / 9%); --line-strong:rgb(239 235 229 / 16%);
+    --accent:#e2733f; --accent-press:#cc6534; --on-accent:#1a1814; --accent-text:#ec8a5a;
+    --bar:#efebe5; --track:rgb(239 235 229 / 9%);
+    --stack-shade:rgb(0 0 0 / 60%); --ground:rgb(0 0 0 / 55%);
+    --lift: 0 0 0 0.5px rgb(255 255 255 / 6%), 0 28px 56px -18px rgb(0 0 0 / 60%);
+    --edge: inset 0 1px 0 rgb(255 255 255 / 6%); --page:#070706; --lock:#0b0a09;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--page); font-family: 'Schibsted Grotesk', system-ui, sans-serif; -webkit-font-smoothing: antialiased; transition: background-color 300ms;
+         display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 64px 24px 24px; }
+  .controls { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; z-index: 50; }
+  .pill { height: 36px; padding: 0 14px; border-radius: 999px; border: none; font: 500 13px 'Schibsted Grotesk'; cursor: pointer; background: rgb(127 127 127 / 14%); color: var(--text); }
+  .pill[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+  .num { font-variant-numeric: tabular-nums lining-nums; }
+  svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  svg.i.s { width: 16px; height: 16px; }
+  .meta { font-size: 13px; line-height: 1.5; color: var(--muted); }
+  .body { font-size: 15px; line-height: 1.5; }
+  .muted { color: var(--muted); }
+
+  /* The device. Full screen on a phone. */
+  .phone { width: 390px; height: 844px; border-radius: 48px; overflow: clip; background: var(--bg); color: var(--text); position: relative; flex: none;
+           box-shadow: 0 0 0 10px #1a1a1a, 0 0 0 11px #2a2a2a, 0 40px 80px rgb(0 0 0 / 28%); display: flex; flex-direction: column; user-select: none; }
+  @media (max-width: 480px) {
+    body { padding: 0; display: block; }
+    .phone { width: 100vw; height: 100dvh; border-radius: 0; box-shadow: none; }
+    .controls { top: auto; bottom: 96px; }
+  }
+  .status { height: 50px; flex: none; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 30px 8px 36px; font-size: 15px; font-weight: 600; position: relative; z-index: 40; }
+  .status .icons { display: flex; gap: 6px; align-items: center; }
+  .island { position: absolute; top: 11px; left: 50%; width: 124px; height: 35px; margin-left: -62px; border-radius: 20px; background: #000; }
+  .home { position: absolute; bottom: 8px; left: 50%; width: 136px; height: 5px; margin-left: -68px; border-radius: 3px; background: var(--text); opacity: .9; z-index: 40; }
+
+  /* The lock screen: where today's jobs start, as a notification. */
+  .lock { position: absolute; inset: 0; z-index: 30; background: var(--lock); display: flex; flex-direction: column; align-items: center; padding: 96px 12px 0;
+          transition: opacity 420ms cubic-bezier(.2,.8,.2,1), transform 520ms cubic-bezier(.2,.8,.2,1); }
+  .lock.gone { opacity: 0; transform: scale(1.06); pointer-events: none; }
+  .lock .date { font-size: 17px; font-weight: 500; color: var(--muted); }
+  .lock .time { font-size: 88px; line-height: 1; font-weight: 500; letter-spacing: -0.04em; margin-top: 4px; }
+  .note { margin-top: auto; margin-bottom: 140px; width: 100%; background: var(--surface); border-radius: 22px; padding: 14px 16px; display: flex; gap: 12px; cursor: pointer;
+          box-shadow: 0 0 0 0.5px var(--line-strong), 0 18px 40px -16px var(--stack-shade);
+          animation: arrive 700ms cubic-bezier(.16,.84,.24,1) 500ms both; transition: transform 120ms cubic-bezier(.2,.8,.2,1); }
+  .note:active { transform: scale(0.98); }
+  @keyframes arrive { from { opacity: 0; transform: translateY(24px) scale(0.96); } }
+  .note .icon { width: 38px; height: 38px; border-radius: 10px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; flex: none; }
+  .note .txt { flex: 1; min-width: 0; }
+  .note .row { display: flex; justify-content: space-between; font-size: 15px; font-weight: 600; }
+  .note .row span { font-size: 13px; font-weight: 400; color: var(--muted); }
+  .note p { margin: 2px 0 0; font-size: 15px; line-height: 1.35; }
+  .lock .tip { position: absolute; bottom: 40px; font-size: 13px; color: var(--muted); }
+
+  .bar-top { height: 56px; padding: 0 16px; display: flex; align-items: center; gap: 8px; flex: none; position: relative; z-index: 5; }
+  .avatar { width: 40px; height: 40px; border-radius: 10px; background: var(--sunk); display: grid; place-items: center; font-size: 13px; font-weight: 600; }
+  .chip { margin-left: auto; height: 32px; padding: 0 12px; border-radius: 10px; box-shadow: inset 0 0 0 0.5px var(--line-strong); background: var(--surface); display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); }
+  .chip b { color: var(--text); font-weight: 600; display: inline-block; transition: transform 200ms cubic-bezier(.2,.8,.2,1); }
+  .chip b.bump { transform: translateY(-3px); }
+  .square { width: 40px; height: 40px; border-radius: 10px; box-shadow: inset 0 0 0 0.5px var(--line-strong); background: var(--surface); display: grid; place-items: center; }
+  .tabs { height: 84px; box-shadow: inset 0 0.5px 0 var(--line-strong); display: flex; padding-top: 10px; flex: none; position: relative; z-index: 5; background: var(--bg); }
+  .tabs span { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+  .tabs span.on { color: var(--text); font-weight: 500; }
+  .btn { height: 48px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: 600 15px 'Schibsted Grotesk'; border: none; cursor: pointer;
+         transition: transform 120ms cubic-bezier(.2,.8,.2,1), background-color 120ms; }
+  .btn:active { transform: scale(0.98); }
+  .btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text); }
+  .btn.quiet { flex: 1; background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .btn.quiet:active { background: var(--line); }
+  .btn.primary { flex: 2; background: var(--accent); color: var(--on-accent); }
+  .btn.primary:active { background: var(--accent-press); }
+  .btn.wide { width: 100%; flex: none; }
+
+  .stage { flex: 1; position: relative; min-height: 0; overflow: clip; }
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; transition: opacity 320ms cubic-bezier(.2,.8,.2,1); }
+  .screen.hidden { opacity: 0; pointer-events: none; }
+
+  /* ---------- The reveal ---------- */
+  .scene { position: relative; flex: 1; perspective: 820px; perspective-origin: 50% 16%; min-height: 0; touch-action: pan-y; }
+  .count-box { pointer-events: none; position: absolute; left: 0; right: 0; top: 4px; text-align: center; z-index: 3; transition: opacity 300ms cubic-bezier(.2,.8,.2,1), transform 300ms cubic-bezier(.2,.8,.2,1); }
+  .count-box > b { display: inline-flex; font-size: 40px; line-height: 1; height: 1em; font-weight: 500; letter-spacing: -0.035em; overflow: hidden; }
+  .dig { display: inline-block; height: 1em; overflow: hidden; }
+  .col { display: flex; flex-direction: column; transition: transform 1000ms cubic-bezier(.16,.84,.24,1); }
+  .col span, .sep { display: block; height: 1em; line-height: 1em; }
+  .count-box > span { display: block; margin-top: 8px; font-size: 15px; color: var(--muted); transition: opacity 160ms; }
+  .count-box.gone { opacity: 0; transform: translateY(-8px); }
+  .plane { pointer-events: none; position: absolute; left: 50%; top: 90px; width: 316px; height: 504px; margin-left: -158px; transform-style: preserve-3d; transform-origin: 50% 50%;
+           transform: rotateX(80deg) rotateZ(-18deg) translateZ(-240px); opacity: 0;
+           transition: opacity 900ms cubic-bezier(.2,.8,.2,1), transform 3800ms cubic-bezier(.16,.84,.24,1); }
+  .plane.on { opacity: 1; transform: rotateX(56deg) rotateZ(-5deg) translateZ(-30px); }
+  .plane.away { opacity: 0; transform: rotateX(62deg) rotateZ(-4deg) translateZ(-240px); transition-duration: 700ms, 900ms; }
+  /* Each tile is a real open job: its company's logo (or initial) and two lines, an edge, hazier with distance. */
+  .tile { position: absolute; width: 28px; height: 34px; border-radius: 5px; background: var(--surface); transform-style: preserve-3d; opacity: var(--fog, 1); overflow: hidden;
+          box-shadow: 0 0 0 0.5px var(--line-strong), 0 1.5px 0 var(--line-strong);
+          transition: opacity 380ms cubic-bezier(.4,0,1,1), transform 620ms cubic-bezier(.55,0,1,.45), background-color 260ms, box-shadow 260ms; }
+  .tile.far { filter: blur(0.6px); }
+  .tile img, .tile .ini { position: absolute; left: 4px; top: 4px; width: 14px; height: 14px; border-radius: 3px; object-fit: contain; background: #fff; }
+  .tile .ini { background: var(--faint); color: var(--surface); font-size: 9px; font-weight: 600; display: grid; place-items: center; }
+  .tile::after { content: ""; position: absolute; left: 4px; top: 22px; width: 18px; height: 2px; border-radius: 1px; background: var(--line-strong); box-shadow: 0 4px 0 var(--line-strong); }
+  .tile.out { opacity: 0; transform: translateZ(-90px) rotateX(-28deg); }
+  .tile.fit { box-shadow: 0 0 0 1px var(--faint), 0 1.5px 0 var(--line-strong); }
+  .tile.pick { background: var(--text); opacity: 1; filter: none; box-shadow: 0 0 0 0.5px var(--text);
+               transform: translateZ(54px); transition: transform 720ms cubic-bezier(.16,.84,.24,1), background-color 260ms;
+               animation: hover 2.6s ease-in-out 720ms infinite; }
+  .tile.pick::after { background: var(--faint); box-shadow: 0 4px 0 var(--faint); }
+  @keyframes hover { 50% { transform: translateZ(62px); } }
+  .shade { position: absolute; width: 28px; height: 34px; border-radius: 6px; background: var(--ground); filter: blur(4px); opacity: 0; transition: opacity 720ms cubic-bezier(.2,.8,.2,1); }
+  .shade.on { opacity: 1; }
+  .scan { position: absolute; left: -12px; right: -12px; height: 1px; background: var(--text); opacity: 0; transform: translateZ(3px);
+          box-shadow: 0 0 10px 1px var(--line-strong); transition: top 900ms linear, opacity 240ms; }
+  .scan.on { opacity: .55; }
+
+  /* The arc of picks: drag it sideways, or tap a card to bring it round. */
+  .arc { position: absolute; left: 50%; top: 76px; width: 264px; height: 290px; margin-left: -132px; transform-style: preserve-3d; }
+  .arc.idle { animation: drift 9s ease-in-out infinite; }
+  @keyframes drift { 0%, 100% { rotate: y 0deg; } 50% { rotate: y 5deg; } }
+  .scene.grab { cursor: grab; }
+  .scene.grabbing { cursor: grabbing; }
+  .mini { position: absolute; inset: 0; background: var(--surface); border-radius: 16px; box-shadow: 0 0 0 0.5px var(--line-strong), 0 22px 36px -18px var(--stack-shade), var(--edge); padding: 16px; display: flex; flex-direction: column;
+          opacity: 0; transition: transform 640ms cubic-bezier(.2,.8,.2,1), opacity 420ms cubic-bezier(.2,.8,.2,1); }
+  .mini::after { content: ""; position: absolute; inset: 0; border-radius: 16px; background: var(--bg); opacity: var(--veil, 0); pointer-events: none; }
+  .mini .top { display: flex; gap: 10px; align-items: flex-start; }
+  .mini .who { flex: 1; min-width: 0; font-size: 13px; line-height: 1.4; }
+  .mini .who b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini .score { text-align: right; line-height: 1; }
+  .mini .score b { display: block; font-size: 32px; font-weight: 500; letter-spacing: -0.035em; color: var(--accent-text); }
+  .mini .score span { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .mini h3 { margin: 16px 0 0; font-size: 17px; line-height: 1.25; font-weight: 600; letter-spacing: -0.015em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .mini .place { margin: 8px 0 0; font-size: 13px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini .place b { font-weight: 500; }
+  .mini .reason { margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .mini .split { margin-top: auto; }
+  .mini .has { margin: 10px 0 0; font-size: 13px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini .has em { font-style: normal; color: var(--muted); margin-right: 6px; }
+  .words { padding: 0 24px 24px; flex: none; opacity: 0; transform: translateY(8px); transition: opacity 360ms cubic-bezier(.2,.8,.2,1), transform 360ms cubic-bezier(.2,.8,.2,1); }
+  .words.in { opacity: 1; transform: none; }
+  .words h1 { font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.025em; margin: 0; }
+  .words p { margin: 8px 0 24px; }
+  .words .meta { text-align: center; margin: 12px 0 0; }
+
+  .mark { border-radius: 10px; flex: none; display: grid; place-items: center; overflow: hidden; background: #fff; box-shadow: inset 0 0 0 0.5px var(--line-strong); font-weight: 600; color: #1a1814; }
+  .mark img { width: 100%; height: 100%; object-fit: contain; padding: 4px; }
+  .mark.letter { background: var(--text); color: var(--bg); box-shadow: none; }
+  .mini .mark { width: 32px; height: 32px; font-size: 13px; }
+
+  /* ---------- The deck ---------- */
+  .feed { padding: 8px 16px 0; }
+  .deck { position: relative; flex: 1; min-height: 0; }
+  .card { position: absolute; inset: 0; background: var(--surface); border-radius: 16px; box-shadow: var(--lift), var(--edge); padding: 24px; display: flex; flex-direction: column; touch-action: none; will-change: transform; }
+  .card.next { transform: translateY(12px) scale(0.95); opacity: .55; box-shadow: 0 0 0 0.5px var(--line); transition: transform 300ms cubic-bezier(.2,.8,.2,1), opacity 300ms cubic-bezier(.2,.8,.2,1); }
+  .card.top { cursor: grab; }
+  .card.held { cursor: grabbing; box-shadow: 0 0 0 0.5px var(--line-strong), 0 36px 64px -20px var(--stack-shade), var(--edge); }
+  .head { display: flex; align-items: flex-start; gap: 12px; }
+  .head .mark { width: 40px; height: 40px; font-size: 15px; }
+  .who { flex: 1; min-width: 0; padding-top: 1px; }
+  .who b { display: block; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .big { text-align: right; line-height: 1; }
+  .big b { display: block; font-size: 40px; font-weight: 500; color: var(--accent-text); letter-spacing: -0.035em; }
+  .big span { display: block; font-size: 13px; color: var(--muted); margin-top: 6px; }
+  h2.title { font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.025em; margin: 24px 0 8px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .posted { display: flex; gap: 8px; }
+  .posted b { font-size: 13px; font-weight: 600; }
+  .where { margin-top: 16px; }
+  .where b { display: block; font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .where span { font-size: 15px; color: var(--muted); }
+  .split { display: flex; gap: 4px; margin-top: 16px; height: 4px; }
+  .split i { position: relative; border-radius: 2px; background: var(--track); overflow: hidden; }
+  .split i::after { content: ""; position: absolute; inset: 0; width: var(--f); background: var(--bar); border-radius: 2px; }
+  .rule { height: 0.5px; background: var(--line-strong); margin: 24px 0 16px; }
+  .sk { font-size: 15px; line-height: 1.5; margin: 0 0 8px; display: flex; gap: 12px; white-space: nowrap; overflow: hidden; }
+  .sk > em { font-style: normal; color: var(--muted); width: 96px; flex: none; }
+  .sk > span { overflow: hidden; text-overflow: ellipsis; }
+  .gap.req { text-decoration: underline dashed; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+  .why { margin: auto 0 0; font-size: 15px; line-height: 1.5; color: var(--muted); display: flex; align-items: flex-end; gap: 12px; }
+  .why span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .why a { color: var(--text); font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; flex: none; }
+  /* While dragged: what letting go will do, stamped on the card. */
+  .stamp { position: absolute; top: 92px; padding: 6px 12px; border-radius: 6px; font-size: 17px; font-weight: 600; opacity: 0; pointer-events: none; transform: rotate(var(--r)) scale(var(--s, .9)); }
+  .stamp.apply { right: 24px; --r: 8deg; background: var(--accent); color: var(--on-accent); }
+  .stamp.skip { left: 24px; --r: -8deg; box-shadow: inset 0 0 0 1.5px var(--text); background: var(--surface); }
+  .actions { display: flex; gap: 8px; padding: 16px 0; flex: none; }
+  .hint { text-align: center; margin: 0 0 4px; transition: opacity 300ms; }
+
+  /* ---------- The end of the day ---------- */
+  .end { padding: 0 24px 24px; }
+  .end .middle { margin: auto 0; }
+  .end h1 { font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.025em; margin: 0; }
+  .end .middle > p { margin: 8px 0 0; }
+  .rows { margin-top: 24px; padding-top: 24px; border-top: 0.5px solid var(--line-strong); display: flex; flex-direction: column; gap: 12px; }
+  .rows div { display: flex; align-items: center; gap: 12px; font-size: 15px; }
+  .segs { display: flex; gap: 2px; width: 24px; flex: none; }
+  .segs i { flex: 1; height: 4px; border-radius: 2px; background: var(--track); }
+  .segs i.done { background: var(--bar); animation: fill 1.6s ease-in-out infinite; }
+  @keyframes fill { 50% { opacity: .45; } }
+  .rows svg { width: 24px; }
+</style>
+</head>
+<body class="t-light">
+<div class="controls">
+  <button class="pill" data-theme="t-light" aria-pressed="true">Light</button>
+  <button class="pill" data-theme="t-dark" aria-pressed="false">Dark</button>
+  <button class="pill" id="sound" aria-pressed="true">Sound</button>
+  <button class="pill" id="replay">Replay</button>
+</div>
+
+<div class="phone t-light" id="phone">
+  <div class="status">
+    <span>9:41</span>
+    <div class="island"></div>
+    <span class="icons">
+      <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+      <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><path d="M8 2.6c2.2 0 4.2.8 5.7 2.2l1.2-1.3A10 10 0 0 0 8 .8 10 10 0 0 0 1.1 3.5l1.2 1.3A8.2 8.2 0 0 1 8 2.6Zm0 3.6c1.2 0 2.3.4 3.2 1.2l1.2-1.3A6.6 6.6 0 0 0 8 4.4c-1.7 0-3.2.6-4.4 1.7l1.2 1.3A4.8 4.8 0 0 1 8 6.2Zm0 3.5c.5 0 .9.2 1.2.5L8 11.5l-1.2-1.3c.3-.3.7-.5 1.2-.5Z"/></svg>
+      <svg width="27" height="13" viewBox="0 0 27 13"><rect x="0.5" y="0.5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="18" height="9" rx="2" fill="currentColor"/><path d="M25 4.5v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2Z" fill="currentColor" opacity=".45"/></svg>
+    </span>
+  </div>
+
+  <div class="lock" id="lock">
+    <span class="date">Thursday, 20 November</span>
+    <span class="time">9:41</span>
+    <div class="note" id="note" role="button" tabindex="0">
+      <div class="icon"><svg class="i" viewBox="0 0 24 24"><rect x="6" y="3.5" width="12" height="17" rx="2.5"/></svg></div>
+      <div class="txt">
+        <div class="row">Wingman<span>now</span></div>
+        <p id="note-text"></p>
+      </div>
+    </div>
+    <span class="tip">Tap the notification</span>
+  </div>
+
+  <div class="bar-top">
+    <div class="avatar">AK</div>
+    <span class="chip"><b class="num" id="sent">0</b>sent today</span>
+    <span class="square"><svg class="i s" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></span>
+  </div>
+
+  <div class="stage">
+    <section class="screen" id="reveal">
+      <div class="scene" id="scene">
+        <div class="count-box"><b></b><span></span></div>
+        <div class="plane"></div>
+        <div class="arc"></div>
+      </div>
+      <div class="words">
+        <h1>Today's jobs</h1>
+        <p class="body muted" id="line"></p>
+        <button class="btn primary wide" id="go"></button>
+        <p class="meta" id="hint">Tap anywhere to skip</p>
+      </div>
+    </section>
+
+    <section class="screen feed hidden" id="feed">
+      <div class="deck" id="deck"></div>
+      <div class="actions">
+        <button class="btn quiet" id="skip">Skip</button>
+        <button class="btn primary" id="apply">Apply</button>
+      </div>
+    </section>
+
+    <section class="screen end hidden" id="end">
+      <div class="middle">
+        <h1>That's today's jobs</h1>
+        <p class="body muted">New ones tomorrow morning.</p>
+        <div class="rows" id="rows"></div>
+      </div>
+      <button class="btn primary wide">See applications</button>
+    </section>
+  </div>
+
+  <div class="tabs">
+    <span class="on"><svg class="i" viewBox="0 0 24 24"><rect x="6" y="3.5" width="12" height="17" rx="2.5"/></svg>Discover</span>
+    <span><svg class="i" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Applications</span>
+  </div>
+  <div class="home"></div>
+</div>
+
+<script>
+  const DATA = {"read":20531,"fields":158,"picks":12,"jobs":[{"company":"Infilect","title":"Full Stack Development Intern","location":"Bengaluru, KA, India","logo":"https://infilect.keka.com/ats/documents/b8544583-ca7e-4341-a32c-814a2233a94f/orglogo/9d5d43fc676046d7bfd1c8eef2e1808b.png","score":99,"daysAgo":57,"isNew":false,"years":0,"why":"Full stack web dev with Python, JS, React—your core work","have":["Python","Django","PostgreSQL","React","JavaScript","TypeScript","Redis","Git","REST","LLM"],"missing":["Generative AI"],"required":[],"board":"keka","parts":[[50,50],[39,40],[10,10]],"salary":null},{"company":"AiPrise","title":"Software Engineer I, Full Stack (Frontend Focused) (Bangalore, India)","location":"Bengaluru","logo":"https://app.ashbyhq.com/api/images/org-theme-logo/a36ef1a9-7db5-4e5a-a7bf-5d52e2a8cf0d/6db8760d-5bfa-47e3-a7e2-ae2e1c48484e/8d23dcea-55b0-4b59-b2b6-e74c300afde7.png","score":96,"daysAgo":9,"isNew":false,"years":0,"why":"Fullstack with frontend focus, TypeScript/React like your stack","have":["TypeScript","React","HTML","CSS","REST","Python","Node.js","AWS","CI/CD","Docker","System design"],"missing":["Flutter","React Native","Data structures and algorithms"],"required":[],"board":"ashby","parts":[[48,50],[38,40],[10,10]],"salary":"₹15L – ₹30L"},{"company":"Pointo","title":"Software Development Engineer( Frontend) - Intern","location":"Bengaluru, KA, India","logo":null,"score":96,"daysAgo":56,"isNew":false,"years":0,"why":"Frontend React/TypeScript, matches your frontend/fullstack work","have":["React","TypeScript","CSS","Tailwind CSS","JavaScript","HTML","SQL","AWS","Node.js","CI/CD"],"missing":["Redux","Data structures and algorithms","OOP","S3","Jest","Cypress"],"required":[],"board":"keka","parts":[[50,50],[36,40],[10,10]],"salary":null},{"company":"AiPrise","title":"Software Engineer I, Frontend (Bangalore, India)","location":"Bengaluru","logo":"https://app.ashbyhq.com/api/images/org-theme-logo/a36ef1a9-7db5-4e5a-a7bf-5d52e2a8cf0d/6db8760d-5bfa-47e3-a7e2-ae2e1c48484e/8d23dcea-55b0-4b59-b2b6-e74c300afde7.png","score":95,"daysAgo":9,"isNew":false,"years":0,"why":"Frontend React/TypeScript, matches your frontend/fullstack work","have":["React","Python","JavaScript","TypeScript","HTML","CSS","Node.js","System design"],"missing":["Flutter","React Native","Android","Data structures and algorithms"],"required":[],"board":"ashby","parts":[[48,50],[37,40],[10,10]],"salary":"₹15L – ₹30L"},{"company":"Rapid Accelaration Partners","title":"MERN Stack Intern","location":"Chennai, TN, India","logo":"https://vajrorap.keka.com/ats/documents/b7502371-06fe-436b-b7a7-f39673e90cf4/careerportal/fb4b0fe1e7294d5da82824f18c0a15b5.png","score":97,"daysAgo":39,"isNew":false,"years":0,"why":"Full stack web development, matches your backend and fullstack work","have":["REST","React","Node.js","TypeScript","MongoDB","Python","Git","JavaScript"],"missing":["Computer vision","NLP","Vercel"],"required":[],"board":"keka","parts":[[50,50],[37,40],[10,10]],"salary":null},{"company":"cloudkaptan","title":"Software Development (Apprentice) - 2026 Freshers","location":"Kolkata, WB, India","logo":"https://cloudkaptan.keka.com/ats/documents/5fafb6a6-1d3f-42d5-8bc0-22179b50fa68/careerportal/5d5329bbc0584cc99a9bd7a57b4ddb7e.png","score":96,"daysAgo":6,"isNew":false,"years":0,"why":"Fullstack apprentice, Java/JavaScript matches your stack","have":["React","JavaScript","TypeScript","Node.js","Java","AWS","AI agents","HTML","CSS","REST","SQL"],"missing":["Angular","Vue.js","Salesforce","EC2","S3","Data warehousing","ETL","OOP","Data structures and algorithms"],"required":[],"board":"keka","parts":[[50,50],[36,40],[10,10]],"salary":null},{"company":"Infilect","title":"SDE internship ( Backend )","location":"Bengaluru, KA, India","logo":"https://infilect.keka.com/ats/documents/b8544583-ca7e-4341-a32c-814a2233a94f/orglogo/9d5d43fc676046d7bfd1c8eef2e1808b.png","score":93,"daysAgo":45,"isNew":false,"years":0,"why":"Python backend development, matches your backend engineering work","have":["Python","Django","REST"],"missing":[],"required":[],"board":"keka","parts":[[47,50],[36,40],[10,10]],"salary":null},{"company":"Oneture Technologies","title":"Full Stack Development Intern","location":"Navi Mumbai, Maharashtra, India","logo":"https://oneture.keka.com/ats/documents/cfeaed4f-3933-4433-ac6a-ca35bfdcaee3/careerportal/e3ccba863dc84145897a848a94e34902.png","score":90,"daysAgo":45,"isNew":false,"years":0,"why":"Fullstack intern, frontend and backend like your experience","have":["HTML","CSS","JavaScript","Java","REST","Git"],"missing":["Go",".NET"],"required":["Go",".NET"],"board":"keka","parts":[[50,50],[30,40],[10,10]],"salary":null},{"company":"Toddle","title":"Associate Software Engineer, Frontend","location":"Bengaluru, KA, India","logo":"https://toddle.keka.com/ats/documents/033c739a-87b3-4ce8-98f5-e3e4bfb943f7/careerportal/886efb4c0c25415f86e9ba4b9d41a4e8.png","score":91,"daysAgo":25,"isNew":false,"years":null,"why":"Frontend engineering, your frontend and fullstack work","have":["React","CSS","JavaScript","HTML","Git","GitHub","Node.js","Express","SQL"],"missing":["Redux","GraphQL","Webpack"],"required":[],"board":"keka","parts":[[48,50],[38,40],[5,10]],"salary":null},{"company":"Discover Dollar","title":"AI Engineer Intern","location":"Bangalore, KA, India","logo":"https://discoverdollar.keka.com/ats/documents/b427eb68-4950-4cf7-835d-78e83171a223/orglogo/5c324bb170f149edbac3dc5dfa7788ee.png","score":91,"daysAgo":42,"isNew":false,"years":0,"why":"AI agents and LangGraph, matches your AI engineering work","have":["AI agents","LLM","LangGraph","Python","Prompt engineering","RAG","FastAPI","REST","Git","OpenAI API","PostgreSQL","MongoDB","Docker"],"missing":["LangChain","MLflow","Generative AI","OOP","Unit testing","Azure","Vector databases"],"required":["LangChain"],"board":"keka","parts":[[50,50],[31,40],[10,10]],"salary":null},{"company":"Vecmocon Technologies","title":"Software Developer - Frappe (Intern)","location":"Noida, UP, India","logo":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://vecmocon.com&size=128","score":86,"daysAgo":54,"isNew":false,"years":0,"why":"Python backend and SQL, close to your backend work","have":["Python","JavaScript","HTML","CSS","REST","SQL","Git","Linux","CI/CD"],"missing":["Unit testing","OOP","MySQL"],"required":[],"board":"keka","parts":[[38,50],[38,40],[10,10]],"salary":null},{"company":"QAD, Inc.","title":"Apprentice - Engineer","location":"Mumbai, India","logo":"https://c.smartrecruiters.com/sr-company-logo-prod-aws-dc5/625dae7181cc1c25acc4a02f/huge?r=s3-eu-central-1&_1766188503548","score":85,"daysAgo":8,"isNew":false,"years":0,"why":"Java, Python, OOP, backend and database work like yours","have":["Java","Python","AWS","JavaScript","TypeScript","HTML","Linux","MongoDB","GitHub","Git","CI/CD","AI agents"],"missing":["MySQL","Unit testing","C#","OOP"],"required":["MySQL"],"board":"smartrecruiters","parts":[[40,50],[35,40],[10,10]],"salary":null}],"field":[{"c":"Necsws","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://necsws.com&size=128","t":"Frontend Developer - Angular"},{"c":"Orion Innovation","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://orioninc.com&size=128","t":" Senior IT Operations Consultant "},{"c":"Attentive.ai","l":"https://attentiveos.keka.com/ats/documents/693c4b09-f58f-405d-a2c6-dee3227d1ea4/careerportal/3a38a7117f3948a4b8d81e4eea3855bb.jpg","t":"Account Executive"},{"c":"Toprankers","l":"https://toprankers.keka.com/ats/documents/8404ec19-5bc9-43eb-b5b6-a7b261b8657f/careerportal/21cefac0360745eba7b79c23bce15220.png","t":"Centre Head - Bangalore"},{"c":"Advantum Health","l":"https://advantum.keka.com/ats/documents/12ca16f5-4999-4d22-b136-df9b5b91a0b1/orglogo/b951598fac374204b0dc1bcfff0a0e77.PNG","t":"Deputy, RCM (Kidney POD clients)"},{"c":"Nasuni","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://nasuni.com&size=128","t":"Technical Services Developer"},{"c":"ServiceNow","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://servicenow.com&size=128","t":"Sr Mgr, Solution Consulting - Cybersecurity & Risk"},{"c":"BPM LLP","l":"https://lever-client-logos.s3.us-west-2.amazonaws.com/2463dc2e-c267-40d8-abbe-5102805a65f5-1667491644858.png","t":"PCS - Senior Manager"},{"c":"Ramboll","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://ramboll.com&size=128","t":"Project Planner, PMO, REC"},{"c":"Shree NM Group","l":"https://shreenm.keka.com/ats/documents/14f6aed4-e273-43c5-a220-001b612e8945/careerportal/60fb47266b8e4ecc8201959e446f61ee.png","t":"Jr. Executive - Commercial - Shree NM Electricals Ltd. - Bhu"},{"c":"GHX","l":"https://s5-recruiting.cdn.greenhouse.io/external_greenhouse_job_boards/logos/400/190/300/original/GHX_Logo_RGB_Logo_Only.jpg?1745523735","t":"Supervisor - Managed Services (CMS)"},{"c":"Gruve","l":"https://gruve.ai/wp-content/uploads/2026/08/cisco.svg","t":"Infrastructure Security Engineer-L2 (Palo Alto & Cloud)"},{"c":"SURVEYSPARROW","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://surveysparrow.com&size=128","t":"Social Media Content Creator"},{"c":"NielsenIQ","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://nielseniq.com&size=128","t":"Senior Software Engineer"},{"c":"Point72","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://point72.com&size=128","t":"Software Engineer, Tax Technology"},{"c":"STAGE","l":null,"t":"Pega Developer (Contract)"},{"c":"Techdome","l":"https://techdome.keka.com/ats/documents/db914ff9-927c-40ee-8942-23c09ee515ce/careerportal/35329207318a4920b84683c4dcbed55f.png","t":"Digital Marketing & Creative Content Executive"},{"c":"huzzle","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://huzzle.app&size=128","t":"Fullstack Engineer"},{"c":"Smallest","l":"https://app.ashbyhq.com/api/images/org-theme-logo/2c4021ba-9bb5-4ba3-bb88-612148c5e17a/beec1dcc-5eb8-408c-b601-035ac36d4d1f/138a56a0-2f85-45d5-a730-a39ea15af8c9.png","t":"Software Engineer - Systems and Reliablity"},{"c":"Bosch Group","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://bosch.com&size=128","t":"C# & C++ developer"},{"c":"Weekday AI","l":"https://workablehr.s3.amazonaws.com/uploads/account/logo/691818/logo","t":"Software Engineer (Open Source Contributor)"},{"c":"ServiceNow","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://servicenow.com&size=128","t":"Enterprise Account Executive - Cybersecurity & Risk"},{"c":"Inizio","l":"https://recruiting.cdn.greenhouse.io/external_greenhouse_job_boards/logos/000/009/004/original/Inizio_Logo_Color_RGB_v02.20220627150733182.png?1656594820","t":"Compensation Analyst, People Services"},{"c":"GALLAGHER AND MOHAN","l":"https://gallagherandmohan.keka.com/ats/documents/9b4ef1f8-8313-4489-8b22-e937e4124664/careerportal/339adeccdbc4442f840a81016f90c301.jpg","t":"Senior Financial Analyst FP&A"},{"c":"Nametag","l":"https://s9-recruiting.cdn.greenhouse.io/external_greenhouse_job_boards/logos/400/161/300/original/nametag-logo-large-black.png?1767881007","t":"Full Stack Engineer, Product Platform"},{"c":"Wisdom AI","l":"https://app.ashbyhq.com/api/images/org-theme-logo/32b4a651-6be1-42f1-8ce6-c88346f82589/7687261d-70b3-43a5-a14f-c764d7348443/359ae09b-e497-4f30-8827-e4d8adcd5fcc.png","t":"Machine Learning Engineer"},{"c":"SISA Information Security","l":"https://sisainfosec.keka.com/ats/documents/8740a3ea-613d-40db-9641-e5d4662a22cd/orglogo/440cd22c99874e9ea7800d9150c3e058.png","t":"Order Book Executive Intern (Returnship Program)"},{"c":"WNS Global Services","l":"https://c.smartrecruiters.com/sr-company-logo-prod-aws-dc5/63fe28be18f7825fdd19ed43/huge?r=s3-eu-central-1&_1767950820378","t":"Senior Associate (R2R/GL)- Operations"},{"c":"Merge Money Ltd.","l":"https://app.ashbyhq.com/api/images/org-theme-logo/a2a1384d-1a52-436c-b526-150fe238aff9/aa40fada-4516-41ae-b7ef-74d6b44db2e8/312b2ba5-a9ac-415a-8963-49fd51131231.png","t":"Frontend Developer - Payments Fintech"},{"c":"Eram Talent","l":"https://workablehr.s3.amazonaws.com/uploads/account/open_graph_logo/600299/social?1747755936000","t":"Mechanical maintenance Forman"},{"c":"Autoprint India","l":"https://autoprint.zohorecruit.com/recruit/viewCareerImage.do?type=meta&page_id=791965000000512669&file_name=company_logo.jpg","t":"Marketing Executive – Printing Press"},{"c":"Bosch Group","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://bosch.com&size=128","t":"C# & C++ developer"},{"c":"MERAGI EVENTS","l":"https://meragi.keka.com/ats/documents/f815ee73-022c-44d2-8771-5f921afd0ed4/orglogo/48e943552d6f48d9b7774b58f0bf17a1.PNG","t":"Relationship Manager (Venue Based)"},{"c":"Datastraw","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://datastraw.in&size=128","t":"B2B Sales Intern"},{"c":"blue-machines-ai","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://bluemachines.ai&size=128","t":"Deployment Strategist, Applied AI"},{"c":"VML/WPP Enterprise Solutions","l":"https://s2-recruiting.cdn.greenhouse.io/external_greenhouse_job_boards/logos/401/120/300/original/WPPOpen_Bee-03.png?1782947156","t":"SFCC Backend Developer"},{"c":"Fanatics Commerce","l":"https://s9-recruiting.cdn.greenhouse.io/external_greenhouse_job_boards/logos/400/320/100/original/Fanatics_Logo.png?1765302970","t":"Software Engineer III (Backend)"},{"c":"Rodeo FX","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://rodeofx.com&size=128","t":"Python Software Developer"},{"c":"SISINTY","l":"https://sisinty.keka.com/ats/documents/d582e4bd-ce34-47b2-a68d-685519158dd8/orglogo/257f88f6a7264504876d5ada3eaab212.png","t":"Senior Associate - Finance"},{"c":"KAPTURE CX","l":"https://kapturecrm.keka.com/ats/documents/30315393-d861-4cad-851c-03e99c4fe979/careerportal/7fe3d430166942edad7b067ce5f2b3cb.png","t":"Sales Development Manager – Mid-Market"},{"c":"ZainTECH","l":"https://workablehr.s3.amazonaws.com/uploads/account/logo/591144/logo","t":"Principal Solution Engineer - Cloud & DevOps"},{"c":"E Tech Group","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://etechgroup.com&size=128","t":"Business Development Manager"},{"c":"The Knot Worldwide","l":"https://s8-recruiting.cdn.greenhouse.io/external_greenhouse_job_boards/logos/400/515/100/original/LORES_tkww_logo_FINAL.png?1740442376","t":"Sales Associate, Venue (Field)"},{"c":"Konovo","l":"https://s8-recruiting.cdn.greenhouse.io/external_greenhouse_job_boards/logos/400/635/100/original/Konovo_No_Tagline_Logo_-_Full_Color_Horizontal_(1).png?1781663633","t":"Survey Programmer"},{"c":"Moolya Software Testing","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://moolya.com&size=128","t":"SDET-Python Automation"},{"c":"Greenhouse","l":"https://cdn.prod.website-files.com/6668a687e71e2722fccb8357/6ab58461a2d378ad8d11b9ea_nav_2_0_logo_green900.svg","t":"Enterprise Account Manager"},{"c":"iamneo","l":"https://iamneo.keka.com/ats/documents/4ce06eef-5046-4d49-9a10-57a546e5f2ca/orglogo/5f12978f0e50489f99b7dc3b4b066239.png","t":"Intern – Training Program Management"},{"c":"Red Bull","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://redbull.com&size=128","t":"Administration Specialist"},{"c":"ServiceNow","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://servicenow.com&size=128","t":"Sr Mgr, Sales - Cybersecurity & Risk"},{"c":"swamp-club","l":null,"t":"Product Engineer"},{"c":"VML","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://vml.com&size=128","t":"SFCC Frontend Developer"},{"c":"blue-machines-ai","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://bluemachines.ai&size=128","t":"ML Research Engineer, Speech"},{"c":"Pramana","l":"https://pramana.keka.com/ats/documents/53c338a9-d925-4e6a-b626-b802e2b89f13/careerportal/f6fcecec03084eca903e4945ab1b1d03.png","t":"Intern - Software"},{"c":"Centre for Effective Altruism","l":"https://app.ashbyhq.com/api/images/org-theme-logo/9d530ba6-0348-4179-b8d1-b763527daea2/61d76b1d-b4bb-4868-8e9a-d859d7e3cee9/1fec7b7b-68d3-43b1-8d12-b95d24aab9c8.png","t":"Salesforce Developer"},{"c":"Go Digital Technology Consulting LLP","l":"https://gdtc.keka.com/ats/documents/036fe9fa-ecfa-43ee-b724-8911c0337895/careerportal/f3062ddd44d94d31a349962b1cc689b8.png","t":"Associate Manager - Data Engineering"},{"c":"Endava","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://endava.com&size=128","t":"Senior Automation Tester with AI Agent Testing experience"},{"c":"Pico","l":"https://s6-recruiting.cdn.greenhouse.io/external_greenhouse_job_boards/logos/400/216/700/original/pico-logo-greenhouse.png?1696395451","t":"Level 1 Support Technician"},{"c":"Weekday AI","l":"https://workablehr.s3.amazonaws.com/uploads/account/logo/691818/logo","t":"Principal Backend Engineer"},{"c":"learnrush","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://learnrush.ai&size=128","t":"React Developer"},{"c":"Hire Digital","l":"https://workablehr.s3.amazonaws.com/uploads/account/logo/695112/logo","t":"Freelance Full-Stack Developer - Python & JavaScript"},{"c":"Zyte","l":"https://workablehr.s3.amazonaws.com/uploads/account/open_graph_logo/346174/social?1785239684000","t":"AI Tooling Engineer - Remote"},{"c":"Uffizio","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://uffizio.com&size=128","t":"Senior Customer Success Executive"},{"c":"Inovalon","l":"https://app.ashbyhq.com/api/images/org-theme-logo/3a497754-223b-410f-ad1b-6bb503c06405/affccaaa-22f8-4d8c-a55b-0aba478dde94/30977d6b-4e19-470d-a273-43e712f7c435.png","t":"Senior Software Development Engineer L4"},{"c":"SentinelOne","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://sentinelone.com&size=128","t":"Staff Solutions Engineer (Mumbai)"},{"c":"AccorHotel","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://accor.com&size=128","t":"Reservations Executive"},{"c":"iamneo","l":"https://iamneo.keka.com/ats/documents/4ce06eef-5046-4d49-9a10-57a546e5f2ca/orglogo/5f12978f0e50489f99b7dc3b4b066239.png","t":"Associate - Customer Support"},{"c":"AHEAD","l":"https://lever-client-logos.s3.amazonaws.com/bb19aa03-5cd9-499e-a863-a40a6356c47f-1580314236897.png","t":"Senior Technical Consultant – Non-Human Identity"},{"c":"Toast","l":"https://files.clinchtalent.com/48b99a4f2f1d774d691f394a91e59190/8e859745bc490c0067d998c95d3eb5b6/toast-logo_color/toast-logo_color.png","t":"QA Engineer II"},{"c":"Shree NM Group","l":"https://shreenm.keka.com/ats/documents/14f6aed4-e273-43c5-a220-001b612e8945/careerportal/60fb47266b8e4ecc8201959e446f61ee.png","t":"Executive - Commercial - Shree NM Electricals Ltd. - Bhulesh"},{"c":"VML/WPP Enterprise Solutions","l":"https://s2-recruiting.cdn.greenhouse.io/external_greenhouse_job_boards/logos/401/120/300/original/WPPOpen_Bee-03.png?1782947156","t":"SFCC Frontend Developer"},{"c":"Deccan AI Automation","l":null,"t":"AI Quality Engineer"},{"c":"Globalization Partners","l":"https://s3-recruiting.cdn.greenhouse.io/external_greenhouse_job_boards/logos/400/095/700/original/Logo_1024x512-01.png?1670837777","t":"Payroll & Billing Specialist (APAC Payroll Focus)"},{"c":"babcock-power-apac-pvt-ltd","l":"https://workablehr.s3.amazonaws.com/uploads/account/open_graph_logo/734922/social?1790178809000","t":"Project Engineer - BPS"},{"c":"Welo Global","l":"https://lever-client-logos.s3.us-west-2.amazonaws.com/8879617a-4955-4e31-9177-93254be69d90-1774979706137.png","t":"Andromeda Delta - Audio Transcription QA Marathi (India)"},{"c":"Bosch Group","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://bosch.com&size=128","t":"Mechanical Design (CAD NX)"},{"c":"Cielo","l":"https://c.smartrecruiters.com/sr-company-logo-prod-aws-dc5/60cb518268da3d4ea8f23d67/huge?r=s3-eu-central-1&_1658106675908","t":"Senior Talent Administrator & Coordinator"},{"c":"IRIS RegTech Solutions","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://irisregtech.com&size=128","t":"Junior Software Engineer"},{"c":"H&M Group","l":null,"t":"Software Engineer- Kafka/Azure & Fluent Commerce"},{"c":"pavago","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://pavago.de&size=128","t":"AI Engineer"},{"c":"SJ CONTRACTS","l":"https://sjcontractspvtltd.keka.com/ats/documents/015e0d86-7020-48a2-8ba6-0c0d04ba1e83/careerportal/33d365fc5a3b43e4a864aef1e25546fd.png","t":"Senior Executive – Insurance / Assistant Manager – Insurance"},{"c":"American Chase","l":"https://americanchase.keka.com/ats/documents/f73fa96c-c65b-451f-8bb4-f076c26d6f83/careerportal/9ec6334296c342e0bc55c4626815a290.png","t":"Salesforce Developer"},{"c":"Anton Paar","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://anton-paar.com&size=128","t":"Field Service - Analytical Instruments"},{"c":"Weekday AI","l":"https://workablehr.s3.amazonaws.com/uploads/account/logo/691818/logo","t":"Project Engineer"},{"c":"QualMinds Technologies","l":"https://qualminds.keka.com/ats/documents/1495ea23-0898-4de4-acf9-fcafc4ac6bf2/orglogo/5a16c2e1a70d459baf9e2711fe09230e.png","t":"Software Engineer - C#.NET"},{"c":"British Asian Trust","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://britishasiantrust.org&size=128","t":"Consultant - Education"},{"c":"WATI.io","l":"https://workablehr.s3.amazonaws.com/uploads/account/logo/471279/logo","t":"Revenue Strategy & Planning Lead, India"},{"c":"Renesas Electronics","l":"https://c.smartrecruiters.com/sr-company-logo-prod-aws-dc5/645ce2132e84c109eba0458d/huge?r=s3-eu-central-1&_1744278058789","t":"Senior Engineer - Engineering"},{"c":"Sutherland","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://sutherlandglobal.com&size=128","t":"Associate Manager - Research"},{"c":"Dr Reddy's Laboratories Limited","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://drreddys.com&size=128","t":"HR Partner - GGI HO"},{"c":"Phonepe limited","l":"https://c.smartrecruiters.com/sr-company-logo-prod-aws-dc152/6a4b8ff33acea22952d50d44/huge?r=s3-ap-southeast-1&_1786608005262","t":"Associate Manager, Growth - Online Sales"},{"c":"ElevenLabs","l":"https://app.ashbyhq.com/api/images/org-theme-logo/a111821f-6b7a-4825-ad50-c1f4588cd23c/06270063-b4fc-4fa2-a5c7-ca4da452a217/99ed4e54-4fbd-4739-bc74-f63082b2c9ac.png","t":"Full-Stack Engineer - Ads Engine"},{"c":"UNBOXROBOTICS LABS","l":"https://unboxrobotics.keka.com/ats/documents/f8616305-d714-4d95-a354-66b7b0ebf6d0/careerportal/fdf5ef44aef24d0386cf4c65db88ba1d.png","t":"Project Management Intern"},{"c":"Paytm","l":"https://lever-client-logos.s3.amazonaws.com/6521cfd0-ca15-4021-8fc8-e8b3c3e2897d-1483105254781.png","t":"Product Management - Senior Product Manager / PM-2 – Risk Pr"},{"c":"Parallel Wireless","l":"https://lever-client-logos.s3.us-west-2.amazonaws.com/61bc5cd2-924e-4e00-aac4-71b7a0a7a775-1707820483369.png","t":"Technical Lead, Stack (copy)"},{"c":"Okta","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://okta.com&size=128","t":"People Operations Specialist (Payroll & Compensation )"},{"c":"VML","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://vml.com&size=128","t":"SFCC Backend Developer"},{"c":"sureify","l":"https://s8-recruiting.cdn.greenhouse.io/external_greenhouse_job_boards/logos/400/513/300/original/Sureify_Logo_Slack_132x132.png?1737143686","t":"Sr Technical Architect"},{"c":"Stripe","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://stripe.com&size=128","t":"UPO Team Lead (Operations) "},{"c":"Swiggy","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://swiggy.com&size=128","t":"Senior Manager - Supply Planning"},{"c":"FairMoney","l":"https://workablehr.s3.amazonaws.com/uploads/account/open_graph_logo/519744/social?1784628668000","t":"Head of Digital Acquisition"},{"c":"Aecom","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://aecom.com&size=128","t":"Hiring Civil & Electrical Professionals for BESS & Renewable"},{"c":"BIG OH TECH","l":"https://bigohtech.keka.com/ats/documents/a2c79b49-983c-4076-b2a8-67f0f71d80f4/orglogo/2b4bc0e3e2da4f44a8320e98a63c6d63.png","t":"Backend Engineer (Python Developer)"},{"c":"Awiros","l":"https://awiros.keka.com/ats/documents/69d29d47-afd1-4db7-8828-81d4a72b112c/orglogo/1135a6aec1974720b5e6be897d5d44d4.png","t":"C++ Engineer (Computer Vision)"},{"c":"The Whole Truth Foods","l":"https://thewholetruthfoods.keka.com/ats/documents/a5bcf9b7-3d4c-4bf1-8cff-878f701830c3/careerportal/3c93c2b5154249cc99e2949ed2fc162a.png","t":"Lead Admin"},{"c":"Weekday AI","l":"https://workablehr.s3.amazonaws.com/uploads/account/logo/691818/logo","t":"Graphic Designer III"},{"c":"QueueBuster","l":"https://queuebuster.keka.com/ats/documents/29f9408b-2915-4561-ae6c-5fdcb150e2d0/careerportal/6088b760c6f54144837a66f7d31e0c08.png","t":"Technical Support Engineer"},{"c":"Capgemini","l":"https://workablehr.s3.amazonaws.com/uploads/account/open_graph_logo/630895/social?1784581642000","t":"FBS Agile Dev Team Member IV - Java with Angular"},{"c":"Salad Days","l":"https://saladdays.keka.com/ats/documents/157a3131-445c-4d5b-a07f-da9fb4891636/careerportal/39b23964ecb04de4933d5cb36481d872.png","t":"Area Trainer"},{"c":"commure","l":"https://app.ashbyhq.com/api/images/org-theme-logo/91a64651-f472-406d-b381-be99c3d1f4b4/b14fe7c2-7e71-4551-9627-a8b8211089e0/e31b9c7d-d3be-47ae-8336-9228bd0c68b6.png","t":"Software Engineer (India)"},{"c":"AccorHotel","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://accor.com&size=128","t":"Chef De Partie-Asian"},{"c":"keka","l":"https://dataction.keka.com/ats/documents/b480b9a2-d51e-4f77-931c-52bbd908eb23/careerportal/868ceca6dde34882900c0e729499cc5d.jpg","t":"Senior QA Engineer – SAP & MuleSoft Integration"},{"c":"Keywords Studios","l":"https://workablehr.s3.amazonaws.com/uploads/account/open_graph_logo/239938/social?1794594924000","t":"Backend SE I"},{"c":"Scopely","l":"https://cdn.phenompeople.com/CareerConnectResources/SZISMNUS/images/SCOPELYSQUARELOGOPOSITIVE2-1769701906203.svg","t":"Staff Accountant"},{"c":"Dr Reddy's Laboratories Limited","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://drreddys.com&size=128","t":"Specialist Compliance - Investigations"},{"c":"lynxanalytics","l":"https://s2-recruiting.cdn.greenhouse.io/external_greenhouse_job_boards/logos/400/688/200/original/Lynx_LinkedIn.png?1573727274","t":"Data Scientist and Senior Data Scientist | Walk-in Drive | P"},{"c":"LinkedIn","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://linkedin.com&size=128","t":"Sr. Staff Software Engineer, Systems Infrastructure"},{"c":"Skylark Drones","l":"https://skylarkdrones.keka.com/ats/documents/37b28e33-c80d-4ffd-9dce-1ca7b025cc96/careerportal/854e85cc2f4c4ecf94fa568f64865474.png","t":"AI and Automation Engineer -Founders Office"},{"c":"Jitterbit","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://jitterbit.com&size=128","t":"Java Software Engineer - Connectors - Remote"},{"c":"Convegenius","l":"https://convegenius.keka.com/ats/documents/0c764aaa-3be8-4767-b051-a188dd5c0cb6/careerportal/6dc11e3783ef471191cdc538447a11b9.png","t":"Project/Program Manager"},{"c":"Model N","l":"https://lever-client-logos.s3.us-west-2.amazonaws.com/16e98298-eb68-49b1-9546-c9f25c456e17-1624400545686.png","t":"Application Services Delivery Manager"},{"c":"Capgemini","l":"https://workablehr.s3.amazonaws.com/uploads/account/open_graph_logo/630895/social?1784581642000","t":"FBS Agile Dev Team Member II- Testing"},{"c":"Toddle","l":"https://toddle.keka.com/ats/documents/033c739a-87b3-4ce8-98f5-e3e4bfb943f7/careerportal/886efb4c0c25415f86e9ba4b9d41a4e8.png","t":"Associate Software Engineer, Frontend"},{"c":"Sumo Logic","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://sumologic.com&size=128","t":"Software Engineer II"},{"c":"cloudkaptan","l":"https://cloudkaptan.keka.com/ats/documents/5fafb6a6-1d3f-42d5-8bc0-22179b50fa68/careerportal/5d5329bbc0584cc99a9bd7a57b4ddb7e.png","t":"Senior Data Engineer"},{"c":"Abnormal Security","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://abnormalsecurity.com&size=128","t":"Software Engineer 2 - ADEX"},{"c":"NielsenIQ","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://nielseniq.com&size=128","t":"Software Engineer (python,Django,Pandas/ Polars)"},{"c":"Beghou Consulting","l":"https://lever-client-logos.s3.us-west-2.amazonaws.com/6f94a1cd-de4b-465f-a29c-e61ab5ab7102-1756995552835.png","t":"Associate Consultant - MDM - 484"},{"c":"Teachmint","l":"https://teachmint.keka.com/ats/documents/a2d014c9-834b-4fa1-a3e5-d2a66769d64d/careerportal/5557062fc7174bc1b6ef547d064330f3.png","t":"Manager - Business & Partnerships"},{"c":"Aera Technology","l":"https://lever-client-logos.s3.amazonaws.com/dfa07fbc-23b8-4677-9df5-6bb3d39f07db-1511999864878.png","t":"Marketing Ops Manager"},{"c":"Sophos","l":"https://app.ashbyhq.com/api/images/org-theme-logo/c53e3156-16f5-46b1-9720-fd87d715e57f/93b97a39-b1a9-41ba-8041-25d585a51e39/71aa2158-1cb8-47ee-92c4-ca1d8b883aef.png","t":"Software Engineer 1 (Java Developer)"},{"c":"LambdaTest","l":"https://lambdatest.keka.com/ats/documents/ba76ae62-6aee-446a-a292-a7c27c5304cc/careerportal/71d03e832fb341a785b67e48d13bd252.png","t":"Business Development Representative- Account Management"},{"c":"Syntegon","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://syntegon.com&size=128","t":"Manager - Company Secretary & Legal Counsel"},{"c":"Bybit","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://bybit.com&size=128","t":"SEA P2P Business Development Specialist"},{"c":"Coditude","l":"https://coditude.keka.com/ats/documents/fdaec20c-fb27-4eab-91f7-cfd909e4811b/careerportal/78a9d4c8726e4336be7866a7d6e142ed.png","t":"INTERNSHIP: AI Engineering Intern"},{"c":"Turno","l":"https://turno.keka.com/ats/documents/94d45dbc-7c41-40ab-a996-d386db1902c9/careerportal/6a796ecb6ca84573a618f0d724b62b11.png","t":"Field Service Technician (EV Three Wheeler)"},{"c":"Truveta","l":"https://s4-recruiting.cdn.greenhouse.io/external_greenhouse_job_boards/logos/400/008/200/original/Truveta_Logo_Horizontal-Primary_RGB.png?1631040253","t":"Software Engineer - Data Quality "},{"c":"Nagarro","l":"https://c.smartrecruiters.com/sr-company-logo-prod-aws-dc5/61aa1e97c8432600c0c3e193/huge?r=s3-eu-central-1&_1781675469282","t":"Senior Staff Engineer (Infor M3 Technical Developer)"},{"c":"TVS NEXT","l":"https://tvsnext.keka.com/ats/documents/db140282-0d37-41f3-bbf2-94587ae831f8/careerportal/b384089d185d4afa9d51880cacdbea98.jpg","t":"Graduate Engineer Trainee – SAP ABAP"},{"c":"BRIK OVEN","l":"https://brikoven.keka.com/ats/documents/8184c734-47c5-41c4-ae53-3a8cdd3245f4/orglogo/0fbaf6266ac34c9aaae641a92d559f84.png","t":"Assistant Accounts Manager"},{"c":"Pure Storage","l":"https://recruiting.cdn.greenhouse.io/external_greenhouse_job_boards/logos/000/000/180/original/Everpure_Hex_Pure_Orange.png?1771855316","t":"Member of Technical staff, Backend (Product Security)"},{"c":"Redwood Software","l":"https://s9-recruiting.cdn.greenhouse.io/external_greenhouse_job_boards/logos/400/100/300/original/artboard_1_0.5x-8.png?1760629444","t":"Infrastructure Engineer"},{"c":"Codal","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://codal.com&size=128","t":"Associate Director, PMO"},{"c":"smartstream","l":"https://workablehr.s3.amazonaws.com/uploads/account/open_graph_logo/734687/social?1792416328000","t":"VN3076 - Full Stack Developer - Rushi"},{"c":"Razorpay","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://razorpay.com&size=128","t":"Associate Manager, Emerging Business (Key Accounts)"},{"c":"Paxcom","l":"https://paxcom.keka.com/ats/documents/17dc7957-66b3-4a1b-b6f7-87e50477056b/careerportal/cc2e4ef7e0a84da5be4f9a9b9ddfb681.png","t":"Lead Java Developer"},{"c":"secfix","l":"https://app.ashbyhq.com/api/images/org-theme-logo/9f57512d-58dc-4008-b5c8-ad772681c9b9/1dc178c9-c9a6-45c5-ae7c-0d277f7cf29b/7fd7356c-b2ad-48aa-bece-e1aaf566a2a4.png","t":"Backend Engineer – GTM Engineering (Fresh grad, India)"},{"c":"Build AI","l":"https://app.ashbyhq.com/api/images/org-theme-logo/cdd55535-3105-42dd-b5dd-c11e65929bfa/b153faec-ddaa-44a3-8df2-a9061540b7c9/d8a2983b-576c-4156-9eea-3fee9eb902b8.png","t":"Software Engineer, India"},{"c":"Attero Recycling","l":"https://attero.keka.com/ats/documents/52d63d06-bc61-437e-a156-09e99afce260/careerportal/d0b868664ae44e13a62b9ee8a19dcb66.jpg","t":"Associate Director – Logistics (Pan-India & EXIM)"},{"c":"Aecom","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://aecom.com&size=128","t":"Senior Landscape Architect - (Architecture)"},{"c":"WPP","l":"https://s2-recruiting.cdn.greenhouse.io/external_greenhouse_job_boards/logos/400/354/700/original/WPP_Logo_Navy.png?1729586965","t":"Tax Senior - Federal Taxation"},{"c":"Jobs at Olyv","l":"https://smartcoin.keka.com/ats/documents/a6d6f744-09bc-4a25-8a31-edb4868b09bc/careerportal/fc54bf20cfba4e64901494e8579b3bfa.png","t":"Software developer Intern"},{"c":"Techblocks","l":"https://techblocks.keka.com/ats/documents/211f074b-f9fe-4a55-a971-e37a9b6cff07/careerportal/587f5bf25f5d41868aa4553bcd7f4ac7.png","t":"Senior DevOps Engineer"},{"c":"PadSplit","l":"https://lever-client-logos.s3.us-west-2.amazonaws.com/627f3c89-e5b5-43ec-b28c-555170f6c32a-1670255533967.png","t":"Host Account Manager (Offshore)"},{"c":"Jupiter Money","l":"https://jupiter.keka.com/ats/documents/b5279857-cf81-4dde-a215-fc48957ee2b5/careerportal/2773ee0f194944f0843ae2254ca831d9.png","t":"Fraud Analyst"},{"c":"Eurofins","l":"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://eurofins.com&size=128","t":"Software Engineer"},{"c":"Fictiv","l":"https://s2-recruiting.cdn.greenhouse.io/external_greenhouse_job_boards/logos/400/762/000/original/Fictiv-Logo-Green_(1).png?1564513069","t":"General Manager-India"},{"c":"Radisson Hotel Group","l":"https://c.smartrecruiters.com/sr-company-logo-prod-aws-dc5/67ac6d329af8c324dea5302a/huge?r=s3-eu-central-1&_1752568073341","t":"Sales Manager/ Assistant Manager - Catering"},{"c":"Supabase","l":"https://app.ashbyhq.com/api/images/org-theme-logo/7e5b88a8-0d79-4402-9ab8-3b8efa158966/524a0a49-dcc6-42e9-88a4-07178ef53946/0f376189-8354-41c1-83e5-05c6ab93a9c0.png","t":"Software Engineer - Postgres Tooling"},{"c":"Systango Technologies","l":"https://systango.keka.com/ats/documents/c6144a8c-d2d0-4ed9-8363-3cf0eaf09ae5/orglogo/1a095011f5ba4c0f940927ab02251ea3.png","t":"Senior IT Business Analyst"},{"c":"Greenhorn Wellness","l":"https://eloelo.keka.com/ats/documents/2529a96e-6553-4589-8ddc-3352d52978cf/careerportal/2f1ab296ee574ac6ae60686deb19391a.jpeg","t":"Product Analyst"}]};
+  const BOARDS = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", keka: "Keka", workable: "Workable", zohorecruit: "Zoho Recruit", smartrecruiters: "SmartRecruiters", workday: "Workday" };
+  const ORIGINAL = DATA.jobs.slice();
+  let JOBS = ORIGINAL.slice();
+  const N = ORIGINAL.length;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const fmt = (n) => n.toLocaleString("en-IN");
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const cleanTitle = (t) => t.replace(/\s*\((Bangalore|Bengaluru)[^)]*\)\s*$/i, "").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").replace(/(\S)\(/g, "$1 (");
+  const initial = (name) => esc(name.trim()[0]?.toUpperCase() ?? "?");
+  const mark = (job) =>
+    job.logo
+      ? `<div class="mark"><img src="${esc(job.logo)}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('letter');this.parentNode.textContent='${initial(job.company)}'"></div>`
+      : `<div class="mark letter">${initial(job.company)}</div>`;
+  const posted = (d) => (d <= 0 ? "Posted today" : d === 1 ? "Posted yesterday" : `Posted ${d} days ago`);
+  const years = (y) => (y == null ? null : y === 0 ? "Fresher" : `${y}+ yrs`);
+  const city = (l) => l.split(",")[0].trim();
+  const sentence = (s) => (/[.!?]$/.test(s) ? s : `${s}.`);
+
+  // ---------- Sound: made in the browser, no files. Quiet, short, and off with one tap. ----------
+  const sound = {
+    on: true, ctx: null, out: null, noise: null,
+    start() {
+      if (!this.ctx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        this.ctx = new Ctx();
+        this.out = this.ctx.createGain();
+        this.out.gain.value = 0.55;
+        this.out.connect(this.ctx.destination);
+        const len = this.ctx.sampleRate;
+        this.noise = this.ctx.createBuffer(1, len, len);
+        const d = this.noise.getChannelData(0);
+        for (let i = 0; i < len; i += 1) d[i] = Math.random() * 2 - 1;
+      }
+      this.ctx.resume();
+    },
+    ok() { return this.on && this.ctx && this.ctx.state === "running"; },
+    // A breath of air: filtered noise swept from one pitch to another.
+    whoosh(dur = 1.2, from = 260, to = 1400, gain = 0.16, delay = 0) {
+      if (!this.ok()) return;
+      const t = this.ctx.currentTime + delay;
+      const src = this.ctx.createBufferSource(); src.buffer = this.noise; src.loop = true;
+      const f = this.ctx.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 0.9;
+      f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + dur);
+      const g = this.ctx.createGain(); g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(gain, t + dur * 0.35); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(f).connect(g).connect(this.out); src.start(t); src.stop(t + dur + 0.05);
+    },
+    // A soft tone with a quick start and a long tail.
+    tone(freq, dur = 0.5, gain = 0.07, delay = 0, type = "sine") {
+      if (!this.ok()) return;
+      const t = this.ctx.currentTime + delay;
+      const o = this.ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t);
+      const g = this.ctx.createGain(); g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(gain, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(this.out); o.start(t); o.stop(t + dur + 0.05);
+    },
+    tick(delay = 0) { this.tone(2400, 0.03, 0.025, delay, "triangle"); },
+    // A low, quiet thump: something landing.
+    thump(delay = 0, gain = 0.12) {
+      if (!this.ok()) return;
+      const t = this.ctx.currentTime + delay;
+      const o = this.ctx.createOscillator(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.14);
+      const g = this.ctx.createGain(); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      o.connect(g).connect(this.out); o.start(t); o.stop(t + 0.2);
+    },
+    // The odometer: ticks that slow down as the digits settle.
+    roll(ms) {
+      let at = 0, step = 26;
+      while (at < ms) { this.tick(at / 1000); at += step; step *= 1.16; }
+    },
+    chord(delay = 0) { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone(f, 1.6, 0.035, delay + i * 0.04)); },
+  };
+  // C major pentatonic, rising: one note for each pick as it lifts.
+  const PENTA = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98, 1760, 2093, 2349.32];
+  $("sound").addEventListener("click", () => {
+    sound.on = !sound.on;
+    $("sound").setAttribute("aria-pressed", String(sound.on));
+    if (sound.on) sound.start();
+  });
+
+  // ---------- The reveal ----------
+  const COLS = 10, ROWS = 13;
+  const plane = document.querySelector(".plane");
+  const arc = document.querySelector(".arc");
+  const box = document.querySelector(".count-box");
+  const words = document.querySelector(".words");
+  const scene = $("scene");
+  const order = (n, seed) => {
+    const a = [...Array(n).keys()];
+    let s = seed;
+    for (let i = n - 1; i > 0; i -= 1) {
+      s = (s * 9301 + 49297) % 233280;
+      const j = Math.floor((s / 233280) * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+
+  // Round the ring: 0 in the middle, 1, 3, 5… to the right, …4, 2 to the left. `ring` is where each card sits.
+  const ringOf = (n) => {
+    const seq = [0];
+    for (let i = 1; i < n; i += 2) seq.push(i);
+    for (let i = n % 2 === 0 ? n - 2 : n - 1; i >= 2; i -= 2) seq.push(i);
+    const pos = [];
+    seq.forEach((card, p) => (pos[card] = p));
+    return { pos, seq };
+  };
+  const RING = ringOf(N);
+  const SLOT = 132;
+  let turn = 0; // the ring position facing the user; fractional while dragged
+  const wrap = (d) => { d %= N; if (d > N / 2) d -= N; if (d <= -N / 2) d += N; return d; };
+  function layArc(animate = true) {
+    [...arc.children].forEach((card, i) => {
+      const d = wrap(RING.pos[i] - turn);
+      const a = Math.abs(d);
+      card.style.transition = animate ? "" : "none";
+      card.style.transform = `translate3d(${d * SLOT}px, ${a * 6}px, ${-a * 104}px) rotateY(${-d * 34}deg)`;
+      card.style.opacity = a <= 2.2 ? "1" : String(Math.max(0, 1 - (a - 2.2) / 0.5));
+      card.style.zIndex = String(Math.round(100 - a * 10));
+      card.style.setProperty("--veil", String(Math.min(0.62, a * 0.3)));
+      card.style.pointerEvents = a > 2.4 ? "none" : "";
+    });
+  }
+  const frontCard = () => RING.seq[((Math.round(turn) % N) + N) % N];
+
+  let run = 0, landed = false;
+  function buildReveal() {
+    plane.innerHTML = "";
+    arc.innerHTML = "";
+    let s = 3;
+    const rand = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+    const field = DATA.field;
+    let k = 0;
+    for (let r = 0; r < ROWS; r += 1) {
+      for (let c = 0; c < COLS; c += 1) {
+        const job = field[k % field.length];
+        k += 1;
+        const tile = document.createElement("i");
+        tile.className = r < 3 ? "tile far" : "tile";
+        tile.style.left = `${c * 32 + 2 + (rand() - 0.5) * 3}px`;
+        tile.style.top = `${r * 39 + (rand() - 0.5) * 3}px`;
+        tile.style.setProperty("--fog", String((0.3 + 0.7 * (r / (ROWS - 1))).toFixed(2)));
+        tile.dataset.row = String(r);
+        tile.title = `${job.c}: ${job.t}`;
+        tile.innerHTML = job.l ? `<img src="${esc(job.l)}" alt="" referrerpolicy="no-referrer" loading="eager" onerror="this.outerHTML='<span class=&quot;ini&quot;>${initial(job.c)}</span>'">` : `<span class="ini">${initial(job.c)}</span>`;
+        plane.append(tile);
+      }
+    }
+    const scan = document.createElement("i");
+    scan.className = "scan";
+    scan.style.top = "100%";
+    plane.append(scan);
+    JOBS.forEach((job) => {
+      const card = document.createElement("div");
+      card.className = "mini";
+      const level = [years(job.years), job.salary].filter(Boolean).join(" · ");
+      const parts = job.parts.map(([p, m]) => `<i style="flex:${m};--f:${Math.round((100 * p) / m)}%"></i>`).join("");
+      const have = job.have.slice(0, 2).join(", ") + (job.have.length > 2 ? ` +${job.have.length - 2}` : "");
+      card.innerHTML = `<div class="top">${mark(job)}<div class="who"><b>${esc(job.company)}</b><span class="meta">via ${BOARDS[job.board] ?? job.board}</span></div><div class="score"><b class="num">${job.score}</b><span>match</span></div></div>`
+        + `<h3>${esc(cleanTitle(job.title))}</h3>`
+        + `<p class="place"><b>${esc(city(job.location))}</b>${level ? `<span class="muted"> · ${esc(level)}</span>` : ""}</p>`
+        + `<p class="reason">${esc(sentence(job.why))}</p>`
+        + `<div class="split">${parts}</div>`
+        + (have ? `<p class="has"><em>You have</em>${esc(have)}</p>` : "");
+      arc.append(card);
+    });
+    $("line").textContent = `Your agent read ${fmt(DATA.read)} open jobs in India and found these ${N} for you.`;
+    $("go").textContent = `See today's ${N}`;
+    $("hint").textContent = "Tap anywhere to skip";
+  }
+
+  function finishReveal() {
+    run += 1;
+    landed = true;
+    plane.classList.add("away");
+    box.classList.add("gone");
+    turn = 0;
+    layArc();
+    words.classList.add("in");
+    $("hint").textContent = "Drag the cards, or tap one to bring it round";
+    arc.classList.add("idle");
+    scene.classList.add("grab");
+  }
+
+  function playReveal() {
+    const me = ++run;
+    landed = false;
+    buildReveal();
+    words.classList.remove("in");
+    arc.classList.remove("idle");
+    scene.classList.remove("grab");
+    plane.classList.remove("on", "away");
+    box.classList.remove("gone");
+    const big = box.querySelector(":scope > b"), label = box.querySelector(":scope > span");
+    if (reduced) return finishReveal();
+    const at = (ms, fn) => setTimeout(() => { if (run === me) fn(); }, ms);
+    // The number rolls like an odometer: each digit spins to its new value, the right-hand ones further.
+    const say = (to, text) => {
+      label.style.opacity = "0";
+      setTimeout(() => { label.textContent = text; label.style.opacity = "1"; }, 160);
+      const before = (big.dataset.v || "").replace(/\D/g, "");
+      const str = fmt(to);
+      const digits = str.replace(/\D/g, "");
+      big.innerHTML = [...str].map((ch) => (/\d/.test(ch) ? `<span class="dig"><span class="col">${"012345678901234567890123456789".split("").map((d) => `<span>${d}</span>`).join("")}</span></span>` : `<span class="sep">${ch}</span>`)).join("");
+      const cols = [...big.querySelectorAll(".col")];
+      cols.forEach((col, i) => {
+        const was = Number(before[before.length - (cols.length - i)] ?? 0);
+        col.style.transition = "none";
+        col.style.transform = `translateY(${-was}em)`;
+      });
+      big.getBoundingClientRect();
+      cols.forEach((col, i) => {
+        const fromRight = cols.length - 1 - i;
+        col.style.transition = "";
+        col.style.transitionDelay = `${i * 40}ms`;
+        col.style.transform = `translateY(${-(Number(digits[i]) + 10 * (fromRight === 0 ? 2 : fromRight < 3 ? 1 : 0))}em)`;
+      });
+      big.dataset.v = str;
+      sound.roll(950);
+    };
+    big.dataset.v = "";
+    big.textContent = "";
+    requestAnimationFrame(() => requestAnimationFrame(() => plane.classList.add("on")));
+    sound.whoosh(2.6, 180, 900, 0.12);
+    say(DATA.read, "open jobs read today");
+    const tiles = [...plane.querySelectorAll(".tile")];
+    const scan = plane.querySelector(".scan");
+    const cards = [...arc.children];
+    const shuffled = order(tiles.length, 11);
+    const picks = shuffled.slice(0, N), near = shuffled.slice(N, N + 16), rest = shuffled.slice(N + 16);
+    // The picks are the day's real jobs: their tiles carry their logos from the start.
+    picks.forEach((n, k) => {
+      const job = JOBS[k];
+      tiles[n].title = `${job.company}: ${job.title}`;
+      tiles[n].innerHTML = job.logo ? `<img src="${esc(job.logo)}" alt="" referrerpolicy="no-referrer">` : `<span class="ini">${initial(job.company)}</span>`;
+    });
+    // The scan sweeps the field front to back; what is outside the user's fields falls away behind it.
+    at(1300, () => {
+      say(DATA.fields, "in your fields");
+      scan.style.top = "0%";
+      scan.classList.add("on");
+      sound.whoosh(0.9, 900, 3200, 0.08);
+      at(900, () => scan.classList.remove("on"));
+      for (const n of rest) at((ROWS - 1 - Number(tiles[n].dataset.row)) * 60 + (n % 7) * 9, () => tiles[n].classList.add("out"));
+      for (let r = 0; r < ROWS; r += 3) sound.thump(((ROWS - 1 - r) * 60) / 1000 + 0.15, 0.05);
+      near.forEach((n) => tiles[n].classList.add("fit"));
+    });
+    // Its picks rise off the field, each casting a shadow, each with a note.
+    at(2300, () => {
+      say(N, "picked for you");
+      near.forEach((n) => tiles[n].classList.add("out"));
+      picks.forEach((n, k) => at(k * 55, () => {
+        const shade = document.createElement("i");
+        shade.className = "shade";
+        shade.style.left = tiles[n].style.left;
+        shade.style.top = tiles[n].style.top;
+        plane.insertBefore(shade, plane.firstChild);
+        requestAnimationFrame(() => shade.classList.add("on"));
+        tiles[n].classList.add("pick");
+        sound.tone(PENTA[k % PENTA.length], 0.7, 0.05);
+      }));
+    });
+    // Each pick flies from its tile onto the arc; the best lands last, in the middle.
+    at(3400, () => {
+      const frame = arc.getBoundingClientRect();
+      cards.forEach((card, i) => {
+        const tile = tiles[picks[i]].getBoundingClientRect();
+        card.style.transition = "none";
+        card.style.transform = `translate3d(${tile.left + tile.width / 2 - (frame.left + frame.width / 2)}px, ${tile.top + tile.height / 2 - (frame.top + frame.height / 2)}px, 0) scale(0.1)`;
+        card.style.opacity = "0";
+        card.getBoundingClientRect();
+      });
+      sound.whoosh(1.1, 400, 2400, 0.12);
+      turn = 0;
+      cards.forEach((card, i) => at(80 + (N - 1 - i) * 70, () => {
+        const d = wrap(RING.pos[i]);
+        const a = Math.abs(d);
+        card.style.transition = "transform 760ms cubic-bezier(.2,.8,.2,1), opacity 420ms cubic-bezier(.2,.8,.2,1)";
+        card.style.transform = `translate3d(${d * SLOT}px, ${a * 6}px, ${-a * 104}px) rotateY(${-d * 34}deg)`;
+        card.style.opacity = a <= 2.2 ? "1" : "0";
+        card.style.zIndex = String(Math.round(100 - a * 10));
+        card.style.setProperty("--veil", String(Math.min(0.62, a * 0.3)));
+        if (a <= 2) sound.thump(0.5, 0.06);
+      }));
+      at(400, () => { plane.classList.add("away"); box.classList.add("gone"); });
+      sound.chord(1.35);
+    });
+    at(3400 + N * 70 + 700, finishReveal);
+  }
+
+  // Dragging the arc turns the ring; a flick carries it on; it settles on a card. A tap brings that card round.
+  {
+    let down = false, x0 = 0, base = 0, moved = false, last = [], crossed = 0;
+    scene.addEventListener("pointerdown", (e) => {
+      if (!landed) return;
+      down = true; moved = false; x0 = e.clientX; base = turn; last = [[e.clientX, performance.now()]]; crossed = Math.round(turn);
+      scene.setPointerCapture(e.pointerId);
+      arc.classList.remove("idle");
+    });
+    scene.addEventListener("pointermove", (e) => {
+      if (!down) return;
+      const dx = e.clientX - x0;
+      if (Math.abs(dx) > 5) { moved = true; scene.classList.add("grabbing"); }
+      if (!moved) return;
+      last.push([e.clientX, performance.now()]);
+      if (last.length > 6) last.shift();
+      turn = base - dx / SLOT;
+      layArc(false);
+      // A detent each time a card passes the middle.
+      if (Math.round(turn) !== crossed) { crossed = Math.round(turn); sound.tick(); }
+    });
+    const up = (e) => {
+      if (!down) return;
+      down = false;
+      scene.classList.remove("grabbing");
+      if (!moved) {
+        const card = e.target.closest?.(".mini") ?? document.elementFromPoint(e.clientX, e.clientY)?.closest(".mini");
+        if (card) {
+          const i = [...arc.children].indexOf(card);
+          turn = Math.round(turn) + wrap(RING.pos[i] - Math.round(turn));
+          layArc();
+          sound.whoosh(0.35, 600, 1800, 0.07);
+        }
+      } else {
+        const [[xa, ta], [xb, tb]] = [last[0], last[last.length - 1]];
+        const v = tb > ta ? (xb - xa) / (tb - ta) : 0;
+        turn = Math.round(turn - v * 1.6);
+        layArc();
+        sound.whoosh(0.3, 700, 1600, 0.05);
+      }
+      setTimeout(() => arc.classList.add("idle"), 700);
+    };
+    scene.addEventListener("pointerup", up);
+    scene.addEventListener("pointercancel", up);
+  }
+  $("reveal").addEventListener("click", (event) => {
+    if (event.target.closest("#go")) return;
+    if (!landed) finishReveal();
+  });
+
+  // ---------- The deck ----------
+  let at = 0, applied = 0, sent = 0, hinted = false;
+  const sends = [];
+  const deck = $("deck");
+  const cardHtml = (job) => {
+    const fit = (list, room) => { const shown = []; let used = 0; for (const name of list) { const add = name.length + (shown.length ? 2 : 0); if (shown.length && used + add > room) break; shown.push(name); used += add; } return shown; };
+    const have = fit(job.have, 22), haveMore = job.have.length - have.length;
+    const miss = fit(job.missing, 20), missMore = job.missing.length - miss.length;
+    const req = new Set(job.required);
+    const missingLabel = job.required.length ? "Missing" : "Not on resume";
+    const second = [years(job.years), job.salary].filter(Boolean).join(" · ");
+    const parts = job.parts.map(([p, m]) => `<i style="flex:${m};--f:${Math.round((100 * p) / m)}%"></i>`).join("");
+    return `
+      <div class="head">${mark(job)}<div class="who"><b>${esc(job.company)}</b><span class="meta">via ${BOARDS[job.board] ?? job.board}</span></div>
+        <div class="big"><b class="num">${job.score}</b><span>match</span></div></div>
+      <h2 class="title">${esc(cleanTitle(job.title))}</h2>
+      <div class="posted"><span class="meta">${posted(job.daysAgo)}</span>${job.isNew ? "<b>New</b>" : ""}</div>
+      <div class="where"><b>${esc(job.location)}</b>${second ? `<span>${esc(second)}</span>` : ""}</div>
+      <div class="split">${parts}</div>
+      <div class="rule"></div>
+      <p class="sk"><em>You have</em><span>${have.map(esc).join(", ")}${haveMore > 0 ? ` <span class="meta num">+${haveMore}</span>` : ""}</span></p>
+      <p class="sk"><em>${missingLabel}</em><span>${miss.length ? miss.map((s) => `<span class="gap${req.has(s) ? " req" : " muted"}">${esc(s)}</span>`).join('<span class="muted">, </span>') + (missMore > 0 ? ` <span class="meta num">+${missMore}</span>` : "") : '<span class="muted">None, you have them all</span>'}</span></p>
+      <p class="why"><span>${esc(sentence(job.why))}</span><a>Details</a></p>
+      <span class="stamp apply">Apply</span><span class="stamp skip">Skip</span>`;
+  };
+
+  function renderDeck() {
+    deck.innerHTML = "";
+    for (const k of [at + 1, at]) {
+      if (k >= N) continue;
+      const card = document.createElement("div");
+      card.className = k === at ? "card top" : "card next";
+      card.innerHTML = cardHtml(JOBS[k]);
+      deck.append(card);
+    }
+    const top = deck.querySelector(".card.top");
+    if (top) drag(top);
+  }
+
+  // The first card shows how it moves: a nudge right (Apply) and left (Skip), once.
+  function teach() {
+    const top = deck.querySelector(".card.top");
+    if (!top || hinted || reduced) return;
+    hinted = true;
+    const apply = top.querySelector(".stamp.apply"), skip = top.querySelector(".stamp.skip");
+    const nudge = [{ transform: "none" }, { transform: "translateX(44px) rotate(2.5deg)", offset: 0.25 }, { transform: "none", offset: 0.5 }, { transform: "translateX(-36px) rotate(-2deg)", offset: 0.75 }, { transform: "none" }];
+    top.animate(nudge, { duration: 1500, easing: "cubic-bezier(.45,0,.55,1)", delay: 500 });
+    apply.animate([{ opacity: 0 }, { opacity: 0.85, offset: 0.25 }, { opacity: 0, offset: 0.45 }], { duration: 1500, delay: 500 });
+    skip.animate([{ opacity: 0, offset: 0.5 }, { opacity: 0.85, offset: 0.75 }, { opacity: 0, offset: 0.95 }], { duration: 1500, delay: 500 });
+  }
+
+  function bumpSent() {
+    sent += 1;
+    const el = $("sent");
+    el.textContent = String(sent);
+    el.classList.add("bump");
+    setTimeout(() => el.classList.remove("bump"), 200);
+    sound.tone(1318.51, 0.25, 0.035);
+    if (!$("end").classList.contains("hidden")) renderRows();
+  }
+
+  let busy = false;
+  function decide(dir, flick = { vx: 0, dy: 0, tilt: 1 }) {
+    const top = deck.querySelector(".card.top");
+    if (!top || busy) return;
+    busy = true;
+    const sign = dir === "right" ? 1 : -1;
+    const speed = Math.max(1.6, Math.abs(flick.vx));
+    const ms = Math.round(Math.min(380, Math.max(180, 560 / speed)));
+    top.style.transition = `transform ${ms}ms cubic-bezier(.2,.6,.3,1), opacity ${ms}ms`;
+    top.style.transform = `translate3d(${sign * 560}px, ${flick.dy * 1.6 + 30}px, 0) rotate(${sign * flick.tilt * 26}deg)`;
+    top.style.opacity = "0";
+    sound.whoosh(ms / 1000 + 0.1, 500, 2600, 0.1);
+    if (dir === "right") { sound.tone(659.25, 0.22, 0.05, 0.05); sound.tone(987.77, 0.35, 0.05, 0.12); } else sound.tone(392, 0.22, 0.035, 0.05);
+    const next = deck.querySelector(".card.next");
+    if (next) { next.style.transition = "transform 300ms cubic-bezier(.2,.8,.2,1), opacity 300ms"; next.style.transform = "none"; next.style.opacity = "1"; }
+    if (dir === "right") {
+      applied += 1;
+      if (applied <= Math.ceil(N / 2)) sends.push(setTimeout(bumpSent, 2200 + Math.random() * 1500));
+    }
+    setTimeout(() => {
+      busy = false;
+      at += 1;
+      if (at >= N) return showEnd();
+      renderDeck();
+    }, 300);
+  }
+
+  // The card follows the finger: it turns about where it was held, lifts while held, and the next card comes up as
+  // this one goes. A quick flick is enough; the word for what letting go will do grows on the card.
+  function drag(card) {
+    let x0 = 0, y0 = 0, dx = 0, dy = 0, down = false, tilt = 1, trail = [];
+    const apply = card.querySelector(".stamp.apply"), skip = card.querySelector(".stamp.skip");
+    const next = () => deck.querySelector(".card.next");
+    card.addEventListener("pointerdown", (e) => {
+      if (e.target.closest("a")) return;
+      card.getAnimations().forEach((a) => a.cancel());
+      down = true; x0 = e.clientX; y0 = e.clientY; dx = dy = 0; trail = [[e.clientX, performance.now()]];
+      const b = card.getBoundingClientRect();
+      tilt = e.clientY - b.top > b.height * 0.6 ? -1 : 1;
+      card.setPointerCapture(e.pointerId);
+      card.style.transition = "box-shadow 200ms";
+      card.classList.add("held");
+      const n = next();
+      if (n) n.style.transition = "none";
+    });
+    card.addEventListener("pointermove", (e) => {
+      if (!down) return;
+      dx = e.clientX - x0; dy = e.clientY - y0;
+      trail.push([e.clientX, performance.now()]);
+      if (trail.length > 6) trail.shift();
+      card.style.transform = `translate3d(${dx}px, ${dy * 0.35}px, 0) rotate(${(tilt * dx) / 20}deg)`;
+      const pa = Math.max(0, Math.min(1, dx / 100)), ps = Math.max(0, Math.min(1, -dx / 100));
+      apply.style.opacity = String(pa); apply.style.setProperty("--s", String(0.9 + 0.15 * pa));
+      skip.style.opacity = String(ps); skip.style.setProperty("--s", String(0.9 + 0.15 * ps));
+      const p = Math.min(1, Math.abs(dx) / 140), n = next();
+      if (n) { n.style.transform = `translateY(${12 * (1 - p)}px) scale(${0.95 + 0.05 * p})`; n.style.opacity = String(0.55 + 0.45 * p); }
+    });
+    const up = () => {
+      if (!down) return;
+      down = false;
+      card.classList.remove("held");
+      const [[xa, ta], [xb, tb]] = [trail[0], trail[trail.length - 1]];
+      const vx = tb > ta ? (xb - xa) / (tb - ta) : 0;
+      if (Math.abs(dx) > 110 || (Math.abs(vx) > 0.6 && Math.sign(vx) === Math.sign(dx) && Math.abs(dx) > 30)) return decide(dx > 0 ? "right" : "left", { vx, dy, tilt });
+      card.style.transition = "transform 460ms cubic-bezier(.2,1.25,.4,1), box-shadow 200ms";
+      card.style.transform = "";
+      apply.style.opacity = skip.style.opacity = "0";
+      const n = next();
+      if (n) { n.style.transition = "transform 300ms cubic-bezier(.2,.8,.2,1), opacity 300ms"; n.style.transform = ""; n.style.opacity = ""; }
+    };
+    card.addEventListener("pointerup", up);
+    card.addEventListener("pointercancel", up);
+  }
+
+  $("skip").addEventListener("click", () => decide("left"));
+  $("apply").addEventListener("click", () => decide("right"));
+  addEventListener("keydown", (e) => {
+    if ($("feed").classList.contains("hidden")) return;
+    if (e.key === "ArrowLeft") decide("left");
+    if (e.key === "ArrowRight") decide("right");
+  });
+
+  // From the arc to the deck: the card in front rises into the full card's place while the rest fall back.
+  $("go").addEventListener("click", () => {
+    const f = frontCard();
+    JOBS = [...JOBS.slice(f), ...JOBS.slice(0, f)];
+    at = 0;
+    renderDeck();
+    const target = deck.getBoundingClientRect();
+    const cards = [...arc.children];
+    arc.classList.remove("idle");
+    words.classList.remove("in");
+    cards.forEach((card, i) => {
+      if (i === f) return;
+      card.style.transform += " translateZ(-180px)";
+      card.style.opacity = "0";
+    });
+    const lead = cards[f];
+    const from = lead.getBoundingClientRect();
+    lead.style.transform = `translate3d(${target.left + target.width / 2 - (from.left + from.width / 2)}px, ${target.top + 120 - (from.top + from.height / 2)}px, 0) scale(${target.width / from.width})`;
+    lead.style.setProperty("--veil", "0");
+    lead.style.opacity = "0";
+    sound.whoosh(0.5, 300, 1500, 0.1);
+    const feed = $("feed");
+    feed.classList.remove("hidden");
+    feed.style.opacity = "0";
+    setTimeout(() => { $("reveal").classList.add("hidden"); feed.style.opacity = ""; teach(); }, 420);
+  });
+
+  function renderRows() {
+    const filling = Math.max(0, applied - sent);
+    const rows = [];
+    if (sent) rows.push(`<div><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>${sent} sent</div>`);
+    if (filling) rows.push(`<div><span class="segs"><i class="done"></i><i class="done"></i><i></i></span>${filling} being filled in</div>`);
+    if (!applied) rows.push(`<div class="muted">You skipped all ${N}.</div>`);
+    $("rows").innerHTML = rows.join("");
+  }
+  function showEnd() {
+    $("feed").classList.add("hidden");
+    renderRows();
+    $("end").classList.remove("hidden");
+    sound.chord(0.1);
+  }
+
+  // ---------- Start: the lock screen, then the app ----------
+  $("note-text").textContent = `Your agent read ${fmt(DATA.read)} open jobs in India and picked ${N} for you.`;
+  function openApp() {
+    if (sound.on) sound.start();
+    $("lock").classList.add("gone");
+    sound.whoosh(0.6, 300, 1200, 0.08);
+    setTimeout(playReveal, 260);
+  }
+  $("note").addEventListener("click", openApp);
+  $("note").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") openApp(); });
+
+  function restart() {
+    sends.splice(0).forEach(clearTimeout);
+    run += 1;
+    at = applied = sent = 0;
+    hinted = false;
+    JOBS = ORIGINAL.slice();
+    $("sent").textContent = "0";
+    $("feed").classList.add("hidden");
+    $("end").classList.add("hidden");
+    $("reveal").classList.remove("hidden");
+    words.classList.remove("in");
+    plane.classList.remove("on", "away");
+    arc.innerHTML = "";
+    box.classList.add("gone");
+    const lock = $("lock");
+    lock.classList.remove("gone");
+    const note = $("note");
+    note.style.animation = "none";
+    note.getBoundingClientRect();
+    note.style.animation = "";
+  }
+
+  for (const pill of document.querySelectorAll("[data-theme]")) {
+    pill.addEventListener("click", () => {
+      for (const p of document.querySelectorAll("[data-theme]")) p.setAttribute("aria-pressed", String(p === pill));
+      document.body.className = pill.dataset.theme;
+      $("phone").className = `phone ${pill.dataset.theme}`;
+    });
+  }
+  $("replay").addEventListener("click", restart);
+  restart();
+</script>
+</body>
+</html>

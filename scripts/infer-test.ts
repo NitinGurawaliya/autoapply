@@ -50,7 +50,7 @@ const q = {
 const fields: FormField[] = Object.values(q).map((label, i) => ({ selector: `#f${i}`, label, type: "text", required: true }));
 
 async function main() {
-  const user = await db.user.create({ data: { email: `infer-test-${Date.now()}@swipeapply.local`, name: "Infer Test" } });
+  const user = await db.user.create({ data: { email: `infer-test-${Date.now()}@wingman.local`, name: "Infer Test" } });
   try {
     await db.answer.createMany({ data: answers.map(({ updatedAt, context, ...row }) => ({ ...row, userId: user.id, updatedAt, ...(context ? { context } : {}) })) });
     await run(user.id);

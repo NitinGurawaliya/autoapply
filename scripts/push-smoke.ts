@@ -21,14 +21,14 @@ function check(name: string, ok: boolean, detail = "") {
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function main() {
-  const user = await db.user.findUnique({ where: { email: "t12-check@swipeapply.local" }, select: { id: true, matchesAlertedAt: true } });
+  const user = await db.user.findUnique({ where: { email: "t12-check@wingman.local" }, select: { id: true, matchesAlertedAt: true } });
   if (!user) throw new Error("test user missing");
   const token = randomBytes(16).toString("hex");
   await db.session.create({ data: { sessionToken: token, userId: user.id, expires: new Date(Date.now() + 1_800_000) } });
   const before = new Set((await db.pushSubscription.findMany({ where: { userId: user.id }, select: { id: true } })).map((row) => row.id));
   // A normal (persistent) profile in installed Chrome: browsers refuse push in incognito-like contexts, and Chrome
   // delivers through Google's push service as it would for a real user.
-  const dir = mkdtempSync(join(tmpdir(), "swipeapply-push-"));
+  const dir = mkdtempSync(join(tmpdir(), "wingman-push-"));
   const context = await chromium.launchPersistentContext(dir, { channel: "chrome", headless: false, viewport: { width: 390, height: 844 }, permissions: ["notifications"] });
   try {
     await context.addCookies([{ name: "authjs.session-token", value: token, url: BASE, httpOnly: true, sameSite: "Lax" }]);
@@ -36,7 +36,7 @@ async function main() {
     await page.route("**/api/swipes", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
     await page.goto(`${BASE}/feed`, { timeout: 90000 });
     // The same switch the profile menu flips: opt in, then the app's notifier subscribes this browser.
-    await page.evaluate(() => localStorage.setItem("swipeapply:notify", "1"));
+    await page.evaluate(() => localStorage.setItem("wingman:notify", "1"));
     await page.reload({ timeout: 90000 });
 
     let saved = null;
@@ -55,9 +55,9 @@ async function main() {
       }
       return false;
     };
-    const sent = await sendPush(user.id, { title: "SwipeApply push test", body: "If you see this, push works.", url: "/feed", tag: "push-test" });
+    const sent = await sendPush(user.id, { title: "Wingman push test", body: "If you see this, push works.", url: "/feed", tag: "push-test" });
     check("the server's push is accepted by the push service", sent >= 1, `sent to ${sent}`);
-    check("the service worker shows it", await shown("SwipeApply push test"));
+    check("the service worker shows it", await shown("Wingman push test"));
 
     // New-match alert: everything in the feed counts as new when the last alert was long ago.
     await db.user.update({ where: { id: user.id }, data: { matchesAlertedAt: new Date(Date.now() - 90 * 864e5) } });

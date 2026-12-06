@@ -11,7 +11,7 @@ export const ANSWER_LABELS: Record<string, string> = {
   accept_acknowledgements: "Tick privacy, truthfulness and arbitration acknowledgements for me",
   gender: "Gender", race: "Race", ethnicity: "Ethnicity", veteran_status: "Veteran status", disability: "Disability", pronouns: "Pronouns",
   how_heard: "How you heard about the job", cover_letter: "Cover letter", free_text: "Additional information",
-  accept_ai_essays: "Let SwipeApply draft essay answers for me", essay_best_project: "Your best project (used for \"proudest project\" questions)",
+  accept_ai_essays: "Let Wingman draft essay answers for me", essay_best_project: "Your best project (used for \"proudest project\" questions)",
 };
 
 /** Keys a user may add by hand. Identity details and the resume come from the profile, so they are not here. */

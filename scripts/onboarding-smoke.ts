@@ -8,7 +8,7 @@ import { chromium } from "playwright";
 import { db } from "../src/lib/db";
 import { deleteAccount } from "../src/modules/account";
 
-const OUT = process.argv[2] ?? `${process.env.TEMP ?? "."}/swipeapply-onboarding`;
+const OUT = process.argv[2] ?? `${process.env.TEMP ?? "."}/wingman-onboarding`;
 const BASE = "http://localhost:3000";
 let failed = 0;
 function check(name: string, ok: boolean, detail = "") {
@@ -18,7 +18,7 @@ function check(name: string, ok: boolean, detail = "") {
 
 async function main() {
   mkdirSync(OUT, { recursive: true });
-  const user = await db.user.create({ data: { email: `onb-${randomBytes(4).toString("hex")}@swipeapply.local`, name: "Aarav Kumar" } });
+  const user = await db.user.create({ data: { email: `onb-${randomBytes(4).toString("hex")}@wingman.local`, name: "Aarav Kumar" } });
   const token = randomBytes(16).toString("hex");
   await db.session.create({ data: { sessionToken: token, userId: user.id, expires: new Date(Date.now() + 900_000) } });
   const browser = await chromium.launch();

@@ -1,6 +1,6 @@
-# SwipeApply on WhatsApp — technical design (Phase Y)
+# Wingman on WhatsApp — technical design (Phase Y)
 
-Version 1, 26 Nov 2026. Owner's ask of 26 Nov: a conversational agent on WhatsApp that shows the user jobs when they want them and at a few random moments in the day, lets them apply by texting back in the morning, asks on WhatsApp when a form needs something, and so makes the app optional: a user can run SwipeApply from WhatsApp alone. PRD §8 listed WhatsApp as out of scope for the hackathon; this phase takes it in. ARCHITECTURE stays the source of truth: Y2 copies the decisions here into a new §6.25 when it lands.
+Version 1, 26 Nov 2026. Owner's ask of 26 Nov: a conversational agent on WhatsApp that shows the user jobs when they want them and at a few random moments in the day, lets them apply by texting back in the morning, asks on WhatsApp when a form needs something, and so makes the app optional: a user can run Wingman from WhatsApp alone. PRD §8 listed WhatsApp as out of scope for the hackathon; this phase takes it in. ARCHITECTURE stays the source of truth: Y2 copies the decisions here into a new §6.25 when it lands.
 
 The shape in one line: **WhatsApp is a second client of the same agent, not a second agent.** Every job shown comes from the user's daily set; Apply is `swipeRight`; a question is the same `ask_user` prompt the app shows; the runner, the rules, the events and the audit do not change. The new code is a channel: a webhook in, a sender out, a small conversation state per user, and a scheduler that decides when to speak.
 
@@ -52,7 +52,7 @@ Sources in §12. Numbers are vendor-reported and change by the quarter; Y2 check
 | E. A WhatsApp Flow for the whole deck | One multi-screen form per session | Flows suit forms, not a conversation; no "drop a job at 3 pm" | For long question sets only (Y4, optional) |
 | F. Telegram first | Simpler bot API, free | Not where Indian job seekers are; the owner asked for WhatsApp | No |
 
-**Decision.** Option A. One Meta app and one business number for SwipeApply, the Cloud API called from `modules/whatsapp` (send) and `src/app/api/whatsapp/webhook` (receive, enqueue only), the conversation run by the worker from a `whatsapp-inbound` queue, the day's timing by a `whatsapp-nudge` cron. Templates: three utility templates (the morning digest, a job drop, "needs you"), submitted in Y3 and Y4; every other message is free-form inside the window the user's own message opened.
+**Decision.** Option A. One Meta app and one business number for Wingman, the Cloud API called from `modules/whatsapp` (send) and `src/app/api/whatsapp/webhook` (receive, enqueue only), the conversation run by the worker from a `whatsapp-inbound` queue, the day's timing by a `whatsapp-nudge` cron. Templates: three utility templates (the morning digest, a job drop, "needs you"), submitted in Y3 and Y4; every other message is free-form inside the window the user's own message opened.
 
 **Why the worker and not the route:** Meta expects a 200 within seconds and retries otherwise; the conversation reads the feed, the application and the model, which take longer. The route verifies the signature, stores the message (which also deduplicates it) and enqueues; everything else runs in the worker, where every other agent step already runs (CLAUDE.md: routes enqueue).
 
@@ -72,7 +72,7 @@ Sources in §12. Numbers are vendor-reported and change by the quarter; Y2 check
 8. **Worker handlers** — `worker/handlers/whatsapp-inbound.ts` (one job per inbound message: load the link and state, run the conversation, send, store the state) and `worker/handlers/whatsapp-nudge.ts` (cron every 5 minutes: for each linked user whose plan has a due item, send the digest or the drop). Both run on the Docker worker as well (no screen needed).
 9. **`lib/notify.ts`** — `notifyNeedsInput` also calls `modules/whatsapp notifyNeedsInput` when the user is linked (the question message inside the window, else the "needs you" template); the runner's `submitted` and `failed` ends call `notifyResult`. The app's push and in-page prompts stay as they are.
 10. **Routes** — `GET|POST /api/whatsapp/webhook`, `POST|DELETE /api/whatsapp/link`, `PATCH /api/whatsapp/settings` (§6).
-11. **Account card** — "SwipeApply on WhatsApp": Link, the linked number masked, morning time, drops a day, Pause, Unlink (§5).
+11. **Account card** — "Wingman on WhatsApp": Link, the linked number masked, morning time, drops a day, Pause, Unlink (§5).
 
 ### 4.2 Queues (pg-boss)
 
@@ -149,10 +149,10 @@ Two asks at once: `ask` holds one application; others wait in order (`Applicatio
 
 ### 4.5 Sequence: link (Y2)
 
-1. Account → "Use SwipeApply on WhatsApp" → `POST /api/whatsapp/link` → `{ url }` (a `wa.me` link with the prefilled text "Join <code>") → the browser opens WhatsApp with the message ready; the user sends it.
+1. Account → "Use Wingman on WhatsApp" → `POST /api/whatsapp/link` → `{ url }` (a `wa.me` link with the prefilled text "Join <code>") → the browser opens WhatsApp with the message ready; the user sends it.
 2. Meta → `POST /api/whatsapp/webhook`: signature checked, the message stored (duplicate wamid → 200 and nothing else), `whatsapp-inbound` enqueued, 200.
 3. Worker: the number has no link → the text matches `Join <code>` → `claimLink` → `WhatsAppLink` created (`lastInboundAt = now`, the window open) → the welcome message with the morning time and the first card at once if today's set exists ("Here's one to start:").
-4. A message from an unlinked number with no code → one reply, once per number per day: "This is SwipeApply's agent. Link your account from the app: <link>", nothing else, ever (no conversation with strangers, no job cards).
+4. A message from an unlinked number with no code → one reply, once per number per day: "This is Wingman's agent. Link your account from the app: <link>", nothing else, ever (no conversation with strangers, no job cards).
 
 ### 4.6 Sequence: the morning and the drops (Y3, Y5)
 
@@ -269,7 +269,7 @@ Owner, 3 Dec: the agent talks to the user the way a person would, not in fixed l
 - **ask** mode: the message *is* the answer to the employer's question and is saved as typed (§4.4). The model never sees it and never writes an answer to a form question. Only "skip", "later" and "I don't know" are read, by rules.
 
 **The call.** One `callJson` through `lib/llm.ts` (Vertex, `gemini-2.5-flash`; measured 3 Dec: a Hinglish request classified in 3.3 s with the token minted, 0.8 s model time), with a typing indicator shown while it runs (`markRead` with `typing`).
-- **System prompt** (`agent-prompt.ts`): SwipeApply's agent; short, warm, plain; replies in the user's language (English, Hindi, Hinglish); WhatsApp formatting (`*bold*`), no emoji, at most 3 short paragraphs. Speaks only from the facts given; when a fact is not there it says so and offers the app link. Never states the result of an action; the code adds that. Never gives advice on pay, visas or law beyond the job's own text. Never asks for passwords, OTPs for other sites, or documents.
+- **System prompt** (`agent-prompt.ts`): Wingman's agent; short, warm, plain; replies in the user's language (English, Hindi, Hinglish); WhatsApp formatting (`*bold*`), no emoji, at most 3 short paragraphs. Speaks only from the facts given; when a fact is not there it says so and offers the app link. Never states the result of an action; the code adds that. Never gives advice on pay, visas or law beyond the job's own text. Never asks for passwords, OTPs for other sites, or documents.
 - **Facts** (`agent-context.ts`, built fresh per message, no contact data): today's set (job id, company, role, place, experience, tier, the "why it fits" lines, swiped or not), the card on screen, the user's last 10 applications (id, company, role, status in the app's words, the reason, what it waits for), counts for today and yesterday, the user's settings (morning time, drops a day, paused until), the rules that limit them today (applies left, in flight). The user's first name only; never email, phone, resume text or answers.
 - **Memory:** the last 6 turns (user and agent, each cut to 500 characters, digits of 6+ in a row masked) in `WhatsAppLink.state.history`, cleared after 24 hours of silence and on unlink. No schema change: `state` is Zod-validated JSON. Form answers and codes are never written there.
 - **Output** (Zod): `{ reply: string (≤ 900), action: { type: "none" | "show_jobs" | "next_job" | "apply" | "skip" | "more" | "status" | "application" | "answer" | "filter" | "set_morning" | "set_drops" | "pause" | "resume" | "help", jobId?, applicationId?, filter?: { remote?, place?, track? }, time?, drops?, days? } }`.
@@ -299,7 +299,7 @@ Owner, 3 Dec: "why would anyone wait for tomorrow ... the moment jobs come to si
 
 Two things are drawn (Y1, `design/whatsapp.html`, the ui-craft skill, light and dark at 390 px):
 
-1. **The Account card** "SwipeApply on WhatsApp": unlinked (one line of what it does, the button "Open WhatsApp"); linking (the code shown, "Send the message WhatsApp opened"; the card polls `GET /api/whatsapp/link` until linked); linked (the masked number, "Mornings at 08:30", "2 job drops a day", Pause, Unlink); paused; stopped by STOP; disabled (the flag off). Loading, empty and error states as every screen.
+1. **The Account card** "Wingman on WhatsApp": unlinked (one line of what it does, the button "Open WhatsApp"); linking (the code shown, "Send the message WhatsApp opened"; the card polls `GET /api/whatsapp/link` until linked); linked (the masked number, "Mornings at 08:30", "2 job drops a day", Pause, Unlink); paused; stopped by STOP; disabled (the flag off). Loading, empty and error states as every screen.
 2. **The chat, as copy**: the transcript of one day (link, the morning digest, a card with its three buttons, Apply's reply, a drop at 15:10, a question with a list, the answer, "Sent"). Not an app screen; a page in the design folder so the owner approves the words and the order before any template is submitted (a rejected template costs a day). No emoji; the match in words ("Strong fit"); the company and role in bold (WhatsApp's `*bold*`).
 
 The feed and application pages do not change except the `via whatsapp` note on an event.
@@ -333,7 +333,7 @@ Bodies validated with Zod; every user route scoped by `userId`; the webhook neve
 
 1. Y1 drawn and approved (copy and card).
 2. W2–Y6 behind `WHATSAPP_ENABLED=0` on main; dev against Meta's test number (5 recipients: the owner and testers).
-3. A real number: a new SIM for SwipeApply (not on consumer WhatsApp), Meta business verification, display name "SwipeApply", the three templates approved (utility; if Meta recategorizes one as marketing, its copy is rewritten before launch, §9).
+3. A real number: a new SIM for Wingman (not on consumer WhatsApp), Meta business verification, display name "Wingman", the three templates approved (utility; if Meta recategorizes one as marketing, its copy is rewritten before launch, §9).
 4. Y7: the owner's own phone and real profile, a real Greenhouse job applied from the chat end to end; then `WHATSAPP_ENABLED=1` for everyone. The number starts at 250 unique users a day, which is above the user count for months.
 
 ---
@@ -363,7 +363,7 @@ In [TASKS.md](TASKS.md) beside this file: W1–Y7, with Y8 only on numbers. Root
 
 The owner confirmed all seven defaults on 26 Nov; no open questions remain for W1–Y7.
 
-1. **Direct Cloud API, no BSP** (§3). Needs a Meta business portfolio verified for SwipeApply and a fresh SIM.
+1. **Direct Cloud API, no BSP** (§3). Needs a Meta business portfolio verified for Wingman and a fresh SIM.
 2. **The morning default** 08:30 local and **2 drops a day** between 10:00 and 21:00, 3 hours apart.
 3. **Results at night wait for the morning** (§4.7 item 4) rather than one paid message per application.
 4. **Changed 3 Dec (owner): the model talks, the code acts** (§4.14). It writes natural replies from the facts we give it and may propose one action, which the code checks; it never answers a form question. It runs on Vertex (`gemini-2.5-flash`) through `lib/llm.ts`, since OpenAI's credit is gone. (Was: the model reads free text for intent only.)

@@ -53,7 +53,7 @@ const RESUME = [
 ];
 
 async function user(withProfile: boolean) {
-  const created = await db.user.create({ data: { email: `share-claim-${Date.now()}-${withProfile ? "p" : "n"}@swipeapply.local`, name: "Arjun Menon" } });
+  const created = await db.user.create({ data: { email: `share-claim-${Date.now()}-${withProfile ? "p" : "n"}@wingman.local`, name: "Arjun Menon" } });
   const sessionToken = randomBytes(16).toString("hex");
   await db.session.create({ data: { sessionToken, userId: created.id, expires: new Date(Date.now() + 1_800_000) } });
   if (withProfile) {

@@ -35,7 +35,7 @@ async function main() {
     process.exit(1);
   }
 
-  const user = await db.user.create({ data: { email: `gaps-${Date.now()}@swipeapply.local`, name: "Gaps" } });
+  const user = await db.user.create({ data: { email: `gaps-${Date.now()}@wingman.local`, name: "Gaps" } });
   const token = randomBytes(16).toString("hex");
   try {
     await db.profile.create({ data: { userId: user.id, isTest: false, resumeKey: "x", resumeText: "Engineer", fullName: "Gap Tester", email: user.email, country: "India", city: "Pune", yearsExperience: 2, currentTitle: "Engineer", skills: [], experience: [], education: [], rawJson: {} } });

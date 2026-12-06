@@ -23,9 +23,9 @@ async function main() {
   const testPhone = fakeNumber();
   process.env.WHATSAPP_TEST_NUMBERS = [before, testPhone].filter(Boolean).join(",");
   const stamp = Date.now();
-  const google = await db.user.create({ data: { email: `add-number-a-${stamp}@swipeapply.local`, name: "Google A" } });
-  const joined = await db.user.create({ data: { email: `add-number-b-${stamp}@swipeapply.local`, name: "Google B" } });
-  const tester = await db.user.create({ data: { email: `add-number-c-${stamp}@swipeapply.local`, name: "Tester", profile: { create: { fullName: "Tester", email: "tester@example.test", isTest: true, resumeKey: "resumes/none/resume.pdf", resumeText: "", skills: [], experience: [], education: [], rawJson: {} } } } });
+  const google = await db.user.create({ data: { email: `add-number-a-${stamp}@wingman.local`, name: "Google A" } });
+  const joined = await db.user.create({ data: { email: `add-number-b-${stamp}@wingman.local`, name: "Google B" } });
+  const tester = await db.user.create({ data: { email: `add-number-c-${stamp}@wingman.local`, name: "Tester", profile: { create: { fullName: "Tester", email: "tester@example.test", isTest: true, resumeKey: "resumes/none/resume.pdf", resumeText: "", skills: [], experience: [], education: [], rawJson: {} } } } });
   made.push(google.id, joined.id, tester.id);
   try {
     const now = new Date();

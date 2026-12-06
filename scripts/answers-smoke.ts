@@ -18,7 +18,7 @@ const BASE = "http://localhost:3000";
 const stamp = Date.now();
 
 async function makeUser(label: string) {
-  const user = await db.user.create({ data: { email: `ans-${label}-${stamp}@swipeapply.local`, name: `Ans ${label}` } });
+  const user = await db.user.create({ data: { email: `ans-${label}-${stamp}@wingman.local`, name: `Ans ${label}` } });
   await db.profile.create({ data: { userId: user.id, resumeKey: `resumes/${user.id}/resume.pdf`, resumeText: "x", fullName: `Person ${label}`, email: user.email, skills: [], experience: [], education: [], rawJson: {} } });
   const token = randomBytes(16).toString("hex");
   await db.session.create({ data: { sessionToken: token, userId: user.id, expires: new Date(Date.now() + 1_800_000) } });

@@ -79,7 +79,7 @@ async function pure() {
 
 async function withDb() {
   const stamp = randomBytes(4).toString("hex");
-  const user = await db.user.create({ data: { email: `brief-${stamp}@swipeapply.local`, name: "Brief Test" } });
+  const user = await db.user.create({ data: { email: `brief-${stamp}@wingman.local`, name: "Brief Test" } });
   let sessionToken = "";
   try {
     await db.profile.create({

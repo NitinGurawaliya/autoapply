@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 // Set by the feed's deck when it opens a job (feed/swipe-deck.tsx markOpenedFromFeed).
-const OPENED_FROM_FEED = "swipeapply:opened-from-feed";
+const OPENED_FROM_FEED = "wingman:opened-from-feed";
 
 // Job pages that took the mark, this tab: their Apply and Skip pass it on to the next job they open (job-actions.tsx).
 const fromFeed = new Set<string>();

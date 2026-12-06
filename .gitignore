@@ -52,3 +52,6 @@ downloaded_files/
 # Playwright output
 /test-results/
 /playwright-report/
+
+# /brag render scratch (frames, stems, stills); brag.mp4, brag.jpg and the plan stay
+brag-output*/work/

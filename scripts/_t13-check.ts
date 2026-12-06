@@ -16,7 +16,7 @@ async function waitUntil(id: string, targets: string[], seconds = 90) {
 }
 
 async function main() {
-  const email = "t12-check@swipeapply.local";
+  const email = "t12-check@wingman.local";
   const user = await db.user.findUnique({ where: { email } });
   if (!user) throw new Error("test user missing");
   const mockJob = await db.job.findUnique({

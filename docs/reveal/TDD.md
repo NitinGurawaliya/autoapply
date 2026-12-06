@@ -69,7 +69,7 @@ reveal ends or is skipped.
 
 `lib/reveal-sound.ts`, Web Audio only: a whoosh (filtered noise), ticks (the odometer, the arc's detents), one note per
 pick (C major pentatonic, rising), a thump and a chord on landing. Gain 0.55 at most, every sound under 1.6 s. A sound
-button on the reveal; the choice is kept per device (`localStorage swipeapply:reveal-sound`, a convenience).
+button on the reveal; the choice is kept per device (`localStorage wingman:reveal-sound`, a convenience).
 
 ### 4.5 Security, failure, observability
 

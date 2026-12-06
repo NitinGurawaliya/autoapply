@@ -1,5 +1,5 @@
 # Builds the worker image on every push to main that touches the worker, and pushes it to Docker Hub as
-# <DOCKERHUB_USERNAME>/swipeapply-worker:latest and :<commit>. The home server pulls :latest every few minutes
+# <DOCKERHUB_USERNAME>/wingman-worker:latest and :<commit>. The home server pulls :latest every few minutes
 # (deploy/update.sh), so a push reaches it without anyone logging in. Guide: docs/DEPLOY.md ("Home server").
 # Repository secrets needed: DOCKERHUB_USERNAME, DOCKERHUB_TOKEN (a Docker Hub access token with write access).
 name: Worker image
@@ -60,8 +60,8 @@ jobs:
           file: Dockerfile.worker
           push: true
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/swipeapply-worker:latest
-            ${{ secrets.DOCKERHUB_USERNAME }}/swipeapply-worker:${{ github.sha }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/wingman-worker:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/wingman-worker:${{ github.sha }}
           # Layers that did not change (the Playwright base, node_modules) are reused between builds.
           cache-from: type=gha
           cache-to: type=gha,mode=max

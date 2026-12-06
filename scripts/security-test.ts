@@ -24,7 +24,7 @@ const stamp = Date.now();
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function makeUser(label: string) {
-  const user = await db.user.create({ data: { email: `sec-${label}-${stamp}@swipeapply.local`, name: `Sec ${label}` } });
+  const user = await db.user.create({ data: { email: `sec-${label}-${stamp}@wingman.local`, name: `Sec ${label}` } });
   await db.profile.create({
     data: { userId: user.id, resumeKey: `resumes/${user.id}/resume.pdf`, resumeText: `resume of ${label}`, fullName: `Person ${label}`, email: user.email, skills: [], experience: [], education: [], rawJson: {} },
   });

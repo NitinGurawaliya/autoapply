@@ -4,7 +4,7 @@
  * so a failed read just means sound on). Browsers start audio only after a gesture in the page: a tap that brought the
  * user to the feed counts, a cold load from a push does not, so until then every call is silent.
  */
-const KEY = "swipeapply:reveal-sound";
+const KEY = "wingman:reveal-sound";
 
 type Ctx = { ctx: AudioContext; out: GainNode; noise: AudioBuffer };
 let audio: Ctx | null = null;

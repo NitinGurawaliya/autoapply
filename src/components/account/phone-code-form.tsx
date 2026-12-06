@@ -48,7 +48,7 @@ function sendProblem(error: string, retryAfterSeconds?: number): Problem {
       };
     case "not_on_whatsapp":
       return {
-        text: "We couldn't reach this number on WhatsApp. Check it; SwipeApply works through WhatsApp.",
+        text: "We couldn't reach this number on WhatsApp. Check it; Wingman works through WhatsApp.",
         tone: "error",
       };
     case "rate_limited":
@@ -58,7 +58,7 @@ function sendProblem(error: string, retryAfterSeconds?: number): Problem {
       };
     case "number_in_use":
       return {
-        text: "This number already has its own SwipeApply account.",
+        text: "This number already has its own Wingman account.",
         tone: "error",
       };
     case "unauthorized":
@@ -80,7 +80,7 @@ function verifyProblem(error: string, triesLeft?: number): Problem {
       return { text: "That code has expired. Send a new one.", tone: "error" };
     case "number_in_use":
       return {
-        text: "This number already has its own SwipeApply account.",
+        text: "This number already has its own Wingman account.",
         tone: "error",
       };
     case "test_number":
@@ -411,7 +411,7 @@ export function PhoneCodeForm({
               Open WhatsApp
             </a>
             <p className="m-0 mt-3.5 type-meta text-muted-foreground">
-              Opens a chat with SwipeApply with app typed in.
+              Opens a chat with Wingman with app typed in.
             </p>
           </>
         ) : (

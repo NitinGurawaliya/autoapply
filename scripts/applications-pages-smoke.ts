@@ -16,7 +16,7 @@ const BASE = "http://localhost:3000";
 const stamp = Date.now();
 
 async function main() {
-  const user = await db.user.create({ data: { email: `pages-${stamp}@swipeapply.local`, name: "Pages" } });
+  const user = await db.user.create({ data: { email: `pages-${stamp}@wingman.local`, name: "Pages" } });
   await db.profile.create({ data: { userId: user.id, isTest: true, resumeKey: "x", resumeText: "x", fullName: "Pages", email: user.email, skills: [], experience: [], education: [], rawJson: {} } });
   const company = await db.company.create({ data: { source: "mock", slug: `pages-${stamp}`, name: "Paging Co", active: false } });
   const token = randomBytes(16).toString("hex");

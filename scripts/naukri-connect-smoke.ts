@@ -62,7 +62,7 @@ async function child(mode: string, userId: string) {
 }
 
 async function makeUser(label: string, isTest: boolean) {
-  const user = await db.user.create({ data: { email: `naukri-smoke-${label}-${Date.now()}@swipeapply.local`, name: `Naukri ${label}` } });
+  const user = await db.user.create({ data: { email: `naukri-smoke-${label}-${Date.now()}@wingman.local`, name: `Naukri ${label}` } });
   await db.profile.create({ data: { userId: user.id, isTest, resumeKey: "x", resumeText: "x", fullName: `Naukri ${label}`, email: user.email, skills: [], experience: [], education: [], rawJson: {} } });
   return user;
 }

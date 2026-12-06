@@ -78,7 +78,7 @@ async function main() {
   if (SERVER) await overHttp();
   else console.log("     (no --server: the HTTP checks were not run)");
 
-  const user = await db.user.create({ data: { email: `learn-${stamp}@swipeapply.local`, name: "Learn" } });
+  const user = await db.user.create({ data: { email: `learn-${stamp}@wingman.local`, name: "Learn" } });
   // No title, skills or experience: no resume vector, so the feed is ranked by tracks and nothing is sent to a model.
   await db.profile.create({ data: { userId: user.id, isTest: true, resumeKey: "x", resumeText: "", fullName: "Learn", email: user.email, yearsExperience: 3, skills: [], tracks: ["eng_management", "qa"], experience: [], education: [], rawJson: {} } });
   const company = await db.company.create({ data: { source: "mock", slug: `learn-${stamp}`, name: `Learn Co ${stamp}`, active: false } });
@@ -182,7 +182,7 @@ async function main() {
 
 /** A fresh user on the dev server: a skip is saved, the learning runs after the response, five skips make a line, the old routes are gone. */
 async function overHttp() {
-  const user = await db.user.create({ data: { email: `learn-http-${stamp}@swipeapply.local`, name: "Learn Http" } });
+  const user = await db.user.create({ data: { email: `learn-http-${stamp}@wingman.local`, name: "Learn Http" } });
   await db.profile.create({ data: { userId: user.id, isTest: true, resumeKey: "x", resumeText: "", fullName: "Learn Http", email: user.email, yearsExperience: 3, skills: [], tracks: ["eng_management"], experience: [], education: [], rawJson: {} } });
   const company = await db.company.create({ data: { source: "mock", slug: `learn-http-${stamp}`, name: `Learn Http Co ${stamp}`, active: false } });
   const make = (title: string, track: string, i: number) =>

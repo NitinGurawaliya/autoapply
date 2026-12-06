@@ -657,7 +657,7 @@ export const workdayAdapter: AtsAdapter = {
   inspect: readPage,
 
   async uploadFile(page, value, bytes) {
-    const dir = join(tmpdir(), `swipeapply-${randomUUID()}`);
+    const dir = join(tmpdir(), `wingman-${randomUUID()}`);
     await fs.mkdir(dir, { recursive: true });
     const path = join(dir, value.fileName ?? "resume.pdf");
     await fs.writeFile(path, bytes);

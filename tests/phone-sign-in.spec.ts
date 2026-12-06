@@ -9,7 +9,7 @@ const NUMBER = "9000012345";
 async function open(page: Page, verify: (code: string) => { status: number; body: object }) {
   const sent: string[] = [];
   // The opening splash plays once; the cookie it sets skips it.
-  await page.context().addCookies([{ name: "swipeapply_opening_seen", value: "1", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
+  await page.context().addCookies([{ name: "wingman_opening_seen", value: "1", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   await page.route("**/api/auth/phone/start", async (route) => {
     sent.push(String((route.request().postDataJSON() as { phone?: string }).phone));
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, resendIn: 30 }) });

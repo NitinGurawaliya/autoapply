@@ -13,13 +13,13 @@ function check(name: string, ok: boolean, detail = "") {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? ` (${detail})` : ""}`);
 }
 const BASE = "http://localhost:3000";
-const OUT = process.argv[2] ?? `${process.env.TEMP ?? "."}/swipeapply-apps`;
+const OUT = process.argv[2] ?? `${process.env.TEMP ?? "."}/wingman-apps`;
 // A 1x1 transparent PNG.
 const PNG = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64"));
 
 async function main() {
   mkdirSync(OUT, { recursive: true });
-  const user = await db.user.findUnique({ where: { email: "t12-check@swipeapply.local" } });
+  const user = await db.user.findUnique({ where: { email: "t12-check@wingman.local" } });
   const job = await db.job.findFirst({ where: { source: "greenhouse" }, include: { company: true } });
   if (!user || !job) throw new Error("test user or greenhouse job missing");
   const token = randomBytes(16).toString("hex");

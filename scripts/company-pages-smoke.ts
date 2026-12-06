@@ -87,7 +87,7 @@ async function main() {
     ok("the plain page is indexable", /<meta name="robots" content="index, follow"/.test(page.body));
 
     // Signed in: a person with a profile and one sent application here.
-    const user = await db.user.create({ data: { email: `w6-${stamp}@swipeapply.local`, name: "W6 Person" } });
+    const user = await db.user.create({ data: { email: `w6-${stamp}@wingman.local`, name: "W6 Person" } });
     ids.users.push(user.id);
     await db.profile.create({ data: { userId: user.id, resumeKey: `resumes/${user.id}/resume.pdf`, resumeText: "x", fullName: "W6 Person", email: user.email, skills: [], experience: [], education: [], rawJson: {} } });
     const token = randomBytes(16).toString("hex");

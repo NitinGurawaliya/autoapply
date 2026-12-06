@@ -409,7 +409,7 @@ async function fillCheckbox(page: Page, value: ResolvedValue) {
 /** Attach the resume to the form's own file field and wait for its name to show in that row (Zoho uploads it at once). */
 async function attachFile(page: Page, value: ResolvedValue, bytes: Uint8Array) {
   const name = value.fileName ?? "resume.pdf";
-  const dir = await mkdtemp(join(tmpdir(), "swipeapply-"));
+  const dir = await mkdtemp(join(tmpdir(), "wingman-"));
   const cleanup = async () => {
     await rm(dir, { recursive: true, force: true });
   };

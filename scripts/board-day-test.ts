@@ -38,7 +38,7 @@ async function main() {
   const A = await db.company.create({ data: { source: SOURCE, slug: `a-${stamp}`, name: "BD A", active: true } });
   const B = await db.company.create({ data: { source: SOURCE, slug: `b-${stamp}`, name: "BD B", active: true } });
   await db.company.create({ data: { source: SOURCE, slug: `c-${stamp}`, name: "BD C", active: false } });
-  const user = await db.user.create({ data: { email: `bd-${stamp}@swipeapply.local`, name: "bd" } });
+  const user = await db.user.create({ data: { email: `bd-${stamp}@wingman.local`, name: "bd" } });
   const jobs = [];
   try {
     for (const [i, seed] of SEEDS.entries()) {

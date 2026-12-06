@@ -33,7 +33,7 @@ const TOAST_AFTER_SENT_MS = 1600;
 const TOAST_AFTER_STOP_MS = 4000;
 
 /** The day (YYYY-MM-DD, local) this device last played the swipe hint. */
-const HINT_KEY = "swipeapply:swipe-hint";
+const HINT_KEY = "wingman:swipe-hint";
 
 function cardData(job: FeedJob, query: string): JobCardData {
   return {

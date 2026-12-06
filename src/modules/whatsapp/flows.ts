@@ -11,7 +11,7 @@ import { formatLpa, parseCtc } from "./onboard-parse";
 
 export const PREFS_SCREEN = "PREFS";
 /** Put in the message and echoed in the answer: the reply carries no Flow id, so this says which form it is. */
-export const PREFS_TOKEN = "swipeapply_prefs_v1";
+export const PREFS_TOKEN = "wingman_prefs_v1";
 
 const NOTICE = [
   { id: "d0", title: "Immediately", days: "0" },

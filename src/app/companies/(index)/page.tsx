@@ -6,7 +6,7 @@ import { letterCounts, topEmployers } from "@/modules/jobs/employer-pages";
 import { EmployerList, JsonLd, LetterStrip } from "../parts";
 
 export const metadata: Metadata = {
-  title: "Companies hiring | SwipeApply",
+  title: "Companies hiring | Wingman",
   description: "Companies with open jobs, A to Z. Upload your resume once and your agent applies for you.",
   alternates: { canonical: absoluteUrl("/companies") },
   robots: { index: true, follow: true },

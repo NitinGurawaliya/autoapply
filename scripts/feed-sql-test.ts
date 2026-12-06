@@ -42,7 +42,7 @@ function mentions(text: string, needle: string) {
 
 async function trickySkills() {
   const stamp = Date.now();
-  const user = await db.user.create({ data: { email: `feed-sql-${stamp}@swipeapply.local`, name: "Feed SQL" } });
+  const user = await db.user.create({ data: { email: `feed-sql-${stamp}@wingman.local`, name: "Feed SQL" } });
   const company = await db.company.create({ data: { source: "mock", slug: `feed-sql-${stamp}`, name: "Feed SQL Co" } });
   try {
     const job = await db.job.create({

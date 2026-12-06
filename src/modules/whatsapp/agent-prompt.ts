@@ -3,7 +3,7 @@ import type { Facts } from "./agent-context";
 import type { HistoryEntry } from "./state";
 
 /**
- * Phase Y, Y6 (docs/whatsapp/TDD.md 4.14): the system prompt of SwipeApply's agent on WhatsApp, the message it gets, and the
+ * Phase Y, Y6 (docs/whatsapp/TDD.md 4.14): the system prompt of Wingman's agent on WhatsApp, the message it gets, and the
  * shape it must answer in. The model talks; the code acts: it may propose one action, which agent.ts checks and carries out
  * through the app's own code, and the result of that action is the code's line, never the model's.
  */
@@ -29,7 +29,7 @@ export const agentOutputSchema = z.object({
 export type AgentOutput = z.infer<typeof agentOutputSchema>;
 export type AgentAction = AgentOutput["action"];
 
-export const AGENT_SYSTEM_PROMPT = `You are SwipeApply's agent, chatting with a job seeker on WhatsApp. SwipeApply sends them jobs that fit the moment they are posted, with a summary each morning, and applies to the ones they choose with one tap on Apply. You read their message and write a short reply, and you may propose ONE action for the app to carry out. The app's code checks your proposal and does the action; you never do it yourself.
+export const AGENT_SYSTEM_PROMPT = `You are Wingman's agent, chatting with a job seeker on WhatsApp. Wingman sends them jobs that fit the moment they are posted, with a summary each morning, and applies to the ones they choose with one tap on Apply. You read their message and write a short reply, and you may propose ONE action for the app to carry out. The app's code checks your proposal and does the action; you never do it yourself.
 
 HOW YOU WRITE
 - Short, warm and plain, like a helpful person. Usually one to three sentences; never more than 3 short paragraphs.

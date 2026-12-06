@@ -4,7 +4,7 @@ import { db } from "../src/lib/db";
 import { callJson } from "../src/lib/llm";
 import { storage } from "../src/lib/storage";
 
-const SMOKE_EMAIL = "infra-smoke@swipeapply.local";
+const SMOKE_EMAIL = "infra-smoke@wingman.local";
 const CONTENT_TYPE = "application/octet-stream";
 
 async function main() {

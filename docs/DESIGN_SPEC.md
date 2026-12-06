@@ -1,14 +1,14 @@
-# SwipeApply — Design Brief
+# Wingman — Design Brief
 
 Paste this whole file into the design tool. It explains the product and lists every screen to design, with the real data, actions, copy and states each one needs.
 
-## 1. What SwipeApply is
+## 1. What Wingman is
 
 **Upload your resume once, swipe right on jobs, and an AI agent applies for you.**
 
 Applying to a job on a company's application form takes 10–20 minutes of retyping the same details. Early-career software engineers in India send hundreds of these per job search. Most auto-apply bots spam and make things up, so recruiters filter them out.
 
-SwipeApply is different because the agent is **governed**:
+Wingman is different because the agent is **governed**:
 
 - It only applies to jobs the user swiped right on.
 - It never invents facts. Every value it fills in is labelled with where it came from: **Resume**, **You** (the user typed it), **AI draft** (only cover letters and free-text answers), or **Default**.
@@ -69,7 +69,7 @@ SwipeApply is different because the agent is **governed**:
 
 ### S1. Sign in
 
-- Logo + "SwipeApply" wordmark.
+- Logo + "Wingman" wordmark.
 - One-line value prop, for example: "Swipe right on jobs. A governed agent applies only after you do."
 - One full-width button: **Continue with Google**.
 - States: button loading; sign-in failed (inline message plus retry).

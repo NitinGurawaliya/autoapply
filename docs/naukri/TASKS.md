@@ -146,10 +146,10 @@ Owner, 2 Dec: "all of it will run on our laptop only; max we can get a domain to
 
 <a id="k21"></a>
 ### [x] K21 — The Naukri container from main, on Vertex, with an env file that lasts
-Do: `scripts/naukri-container.ps1` builds `Dockerfile.worker --target screen` from the clean `autoapply-worker` checkout (origin/main) and runs `swipeapply-naukri` (`--only=sources`, Xvfb, relay on 8787, `--restart unless-stopped`) from an env file outside the repo (`C:\Users\USER\swipeapply-tasks\naukri.env`), with `LLM_PROVIDER=vertex` and the service-account key mounted read-only; it refuses while a Naukri apply or sign-in is running. The container ran a 28 Nov branch image on OpenAI (no credits: every Naukri chatbot answer and guess would fail).
+Do: `scripts/naukri-container.ps1` builds `Dockerfile.worker --target screen` from the clean `autoapply-worker` checkout (origin/main) and runs `wingman-naukri` (`--only=sources`, Xvfb, relay on 8787, `--restart unless-stopped`) from an env file outside the repo (`C:\Users\USER\swipeapply-tasks\naukri.env`), with `LLM_PROVIDER=vertex` and the service-account key mounted read-only; it refuses while a Naukri apply or sign-in is running. The container ran a 28 Nov branch image on OpenAI (no credits: every Naukri chatbot answer and guess would fail).
 Design: ARCHITECTURE 6.20 (Owner's laptop host) · [13.12 Architecture](TDD.md#1312-architecture-connect-keep-alive-run).
 **Done when:** the container runs the main image, its log shows the relay and the reader, one reader run stores jobs, and a Vertex call from inside it answers; typecheck and lint pass.
-Done 2 Dec: `swipeapply-screen:main-d46519a` (7.0 GB, built in 171 s) replaced `hirist13` (28 Nov, on OpenAI); a Vertex call from inside answered in 1.6 s; its first reader run: 8 buckets, 75 listed, 29 new. `scripts/naukri-container.ps1`, `scripts/naukri-busy.ts`.
+Done 2 Dec: `wingman-screen:main-d46519a` (7.0 GB, built in 171 s) replaced `hirist13` (28 Nov, on OpenAI); a Vertex call from inside answered in 1.6 s; its first reader run: 8 buckets, 75 listed, 29 new. `scripts/naukri-container.ps1`, `scripts/naukri-busy.ts`.
 
 <a id="k22"></a>
 ### [x] K22 — The relay on a public address (Tailscale Funnel)

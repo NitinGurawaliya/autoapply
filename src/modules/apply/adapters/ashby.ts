@@ -192,7 +192,7 @@ function toFields(rows: Row[], schema: Record<string, { required: boolean; optio
 
 async function attachFile(page: Page, value: ResolvedValue, bytes: Uint8Array) {
   const name = value.fileName ?? "resume.pdf";
-  const dir = await mkdtemp(join(tmpdir(), "swipeapply-"));
+  const dir = await mkdtemp(join(tmpdir(), "wingman-"));
   const cleanup = async () => {
     await rm(dir, { recursive: true, force: true });
   };

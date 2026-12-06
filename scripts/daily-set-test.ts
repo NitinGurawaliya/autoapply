@@ -27,8 +27,8 @@ const MOCK_JOBS = 30;
 const ids = (list: Array<{ id: string }> | undefined) => JSON.stringify((list ?? []).map((job) => job.id));
 
 async function main() {
-  const user = await db.user.create({ data: { email: `daily-${stamp}@swipeapply.local`, name: "Daily" } });
-  const other = await db.user.create({ data: { email: `daily-b-${stamp}@swipeapply.local`, name: "Daily B" } });
+  const user = await db.user.create({ data: { email: `daily-${stamp}@wingman.local`, name: "Daily" } });
+  const other = await db.user.create({ data: { email: `daily-b-${stamp}@wingman.local`, name: "Daily B" } });
   for (const u of [user, other]) {
     await db.profile.create({ data: { userId: u.id, isTest: true, resumeKey: "x", resumeText: "x", fullName: "Daily", email: u.email, currentTitle: "Frontend Engineer", yearsExperience: 1, skills: ["React"], tracks: ["frontend"], experience: [], education: [], rawJson: {} } });
   }

@@ -1,9 +1,9 @@
-# K25 (docs/naukri/TASKS.md#k25, owner 2 Dec): the owner's laptop runs SwipeApply like a server. Run once:
+# K25 (docs/naukri/TASKS.md#k25, owner 2 Dec): the owner's laptop runs Wingman like a server. Run once:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\laptop-server.ps1           (makes the changes)
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\laptop-server.ps1 -Check    (only reports)
 # What it changes, on mains power only (on battery the laptop still sleeps, so a flat battery hibernates cleanly):
 #   - never sleep, never hibernate, closing the lid does nothing;
-#   - Docker Desktop starts at sign-in (its own AutoStart setting), so swipeapply-naukri (restart unless-stopped) is back;
+#   - Docker Desktop starts at sign-in (its own AutoStart setting), so wingman-naukri (restart unless-stopped) is back;
 # and it checks, without changing: the apply worker's Startup shortcut, the Workday read task, the cloudflared service.
 # Left to the owner (it prints them): Windows signing in by itself after a restart, Windows Update's active hours, and an
 # uptime monitor on https://<app>/api/health (503 when the apply worker or the Naukri worker has been down 5 minutes).
@@ -47,15 +47,15 @@ if (Test-Path $store) {
   }
 } else { $left += "Docker Desktop settings not found at $store" }
 
-$container = docker inspect swipeapply-naukri --format '{{.HostConfig.RestartPolicy.Name}}' 2>$null
-if ($container -eq 'unless-stopped' -or $container -eq 'always') { $ok += "swipeapply-naukri restarts by itself ($container)" }
-elseif ($container) { $left += "swipeapply-naukri restart policy is '$container': recreate it with scripts\naukri-container.ps1" }
-else { $left += 'swipeapply-naukri not found (Docker not running, or not created yet: scripts\naukri-container.ps1)' }
+$container = docker inspect wingman-naukri --format '{{.HostConfig.RestartPolicy.Name}}' 2>$null
+if ($container -eq 'unless-stopped' -or $container -eq 'always') { $ok += "wingman-naukri restarts by itself ($container)" }
+elseif ($container) { $left += "wingman-naukri restart policy is '$container': recreate it with scripts\naukri-container.ps1" }
+else { $left += 'wingman-naukri not found (Docker not running, or not created yet: scripts\naukri-container.ps1)' }
 
-$startup = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup\SwipeApply apply worker.lnk'
+$startup = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup\Wingman apply worker.lnk'
 if (Test-Path $startup) { $ok += 'the apply worker starts at sign-in (Startup shortcut)' } else { $left += 'no Startup shortcut for the apply worker (docs/DEPLOY.md, "The worker that applies")' }
 
-$wd = Get-ScheduledTask -TaskName 'SwipeApply Workday browser read' -ErrorAction SilentlyContinue
+$wd = Get-ScheduledTask -TaskName 'Wingman Workday browser read' -ErrorAction SilentlyContinue
 if ($wd) { $ok += "Workday read task: $($wd.State), runs a missed start when the laptop wakes" } else { $left += 'no Workday read task' }
 
 $cf = Get-Service -Name cloudflared -ErrorAction SilentlyContinue

@@ -151,7 +151,7 @@ export function SignInStream({ site, label, onSettled, onClose, onCancel }: { si
         // A run replaced meanwhile (its request aborted) must not paint over the one that replaced it.
         if (stopped) return;
         if (!ticket) {
-          setPhase({ name: "error", message: "Could not reach SwipeApply. Check your connection." });
+          setPhase({ name: "error", message: "Could not reach Wingman. Check your connection." });
           return;
         }
         if (ticket.state === "ready") break;

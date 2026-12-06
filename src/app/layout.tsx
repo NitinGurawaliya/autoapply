@@ -39,7 +39,7 @@ const LOOK_SCRIPT =
   'if(m)document.documentElement.setAttribute("data-look",m[1])}catch(e){}})()';
 
 export const metadata: Metadata = {
-  title: "SwipeApply",
+  title: "Wingman",
   description: "Swipe right. A governed agent applies for you.",
 };
 

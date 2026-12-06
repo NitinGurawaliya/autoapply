@@ -16,11 +16,11 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const TERMINAL = ["submitted", "failed", "blocked", "cancelled", "needs_input"];
 
 async function main() {
-  const user = await db.user.findUnique({ where: { email: "t12-check@swipeapply.local" } });
+  const user = await db.user.findUnique({ where: { email: "t12-check@wingman.local" } });
   const mock = await db.job.findUnique({ where: { source_externalId: { source: "mock", externalId: "greenhouse" } } });
   const other = await db.job.findFirst({ where: { source: "greenhouse" } });
   if (!user || !mock || !other) throw new Error("test user or jobs missing");
-  const stranger = await db.user.create({ data: { email: `lifecycle-${Date.now()}@swipeapply.local`, name: "Stranger" } });
+  const stranger = await db.user.create({ data: { email: `lifecycle-${Date.now()}@wingman.local`, name: "Stranger" } });
   const token = randomBytes(16).toString("hex");
   const session = await db.session.create({ data: { sessionToken: token, userId: user.id, expires: new Date(Date.now() + 1_800_000) } });
   const cookie = `authjs.session-token=${token}`;

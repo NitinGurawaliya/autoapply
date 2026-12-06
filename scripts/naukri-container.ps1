@@ -1,5 +1,5 @@
 # K21 (docs/naukri/TASKS.md#k21, owner 2 Dec): the Naukri worker on the owner's laptop, from main. It builds the screen
-# image (Dockerfile.worker --target screen) from a clean checkout of main and runs `swipeapply-naukri`: --only=sources
+# image (Dockerfile.worker --target screen) from a clean checkout of main and runs `wingman-naukri`: --only=sources
 # (Naukri and Hirist sign-ins, the shared readers, applies on the user's own account), Xvfb, the relay on 8787.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\naukri-container.ps1            (build and replace)
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\naukri-container.ps1 -NoBuild   (replace, same image)
@@ -12,7 +12,7 @@ param(
   [string]$Source = 'C:\Users\USER\Desktop\projects\autoapply-worker',
   [string]$EnvFile = 'C:\Users\USER\swipeapply-tasks\naukri.env',
   [string]$KeyFile = 'C:\Users\USER\Desktop\projects\autoapply-main\.secrets\vertex-sa.json',
-  [string]$Name = 'swipeapply-naukri',
+  [string]$Name = 'wingman-naukri',
   [switch]$NoBuild
 )
 $ErrorActionPreference = 'Stop'
@@ -33,7 +33,7 @@ if (-not $busy) { throw 'Could not check for live Naukri runs (scripts/naukri-bu
 if ([int]$busy[0].Groups[1].Value -gt 0) { throw "A Naukri/Hirist run or sign-in is in progress; try again in a few minutes." }
 
 $sha = (git -C $Source rev-parse --short HEAD).Trim()
-$image = "swipeapply-screen:main-$sha"
+$image = "wingman-screen:main-$sha"
 if (-not $NoBuild) {
   if (git -C $Source status --porcelain --untracked-files=no) { throw "$Source has uncommitted changes; build from a clean main" }
   Write-Host "Building $image from $Source"
@@ -43,7 +43,8 @@ if (-not $NoBuild) {
   $image = docker inspect $Name --format '{{.Config.Image}}'
 }
 
-docker rm -f $Name 2>$null | Out-Null
+# The container was swipeapply-naukri before the rename (6 Dec): remove it too, so two readers never run side by side.
+foreach ($old in $Name, 'swipeapply-naukri') { docker rm -f $old 2>$null | Out-Null }
 docker run -d --init --name $Name --restart unless-stopped `
   --security-opt seccomp=unconfined --shm-size=1g -p 8787:8787 `
   --env-file $EnvFile -v "${KeyFile}:/secrets/vertex-sa.json:ro" `

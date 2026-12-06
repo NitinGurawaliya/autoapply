@@ -21,7 +21,7 @@ The shape in one line: **a stranger's "hi" becomes an onboarding conversation, n
 - Reading a LinkedIn URL. Backdoor accepts one; we would have to fetch someone's LinkedIn page, which our sources rule does not allow (CLAUDE.md: only the user's own profile, through their own signed-in account). The resume step points to LinkedIn's own "Save to PDF" instead.
 - A profile without a resume file. Forms upload a resume; a profile that cannot apply would only delay the moment the user finds that out (default D7, §11).
 - Voice notes and photos of a resume. A voice note gets the help line; a photo gets "send it as a PDF".
-- SMS codes. Codes go on WhatsApp only (owner, 5 Dec). A number that is not on WhatsApp cannot sign in; SwipeApply needs WhatsApp.
+- SMS codes. Codes go on WhatsApp only (owner, 5 Dec). A number that is not on WhatsApp cannot sign in; Wingman needs WhatsApp.
 - The model in onboarding. Every onboarding message is code; free text there is read by rules. Pay, notice and the rest are sensitive (CLAUDE.md), and a fixed sequence is faster to tap than a chat.
 - Editing the whole profile in the chat (skills, experience, education). The web's Account and Profile screens keep that; the chat covers the onboarding answers and a resume replacement.
 - Marketing funnels (click-to-WhatsApp ads, referral codes). Later, with marketing.
@@ -138,7 +138,7 @@ model PhoneCode {
 
 Migration `20261206000000_whatsapp_onboarding`: additive (two columns with defaults, two nullable or defaulted columns, one table). It is written by hand and applied with `prisma migrate deploy` only, never with a shadow of the real database (the 10 Oct wipe). Existing users read `createdVia = google` and their links `source = join`, which is true for all of them today.
 
-**The placeholder email.** A phone-made User gets `phone-<uuid>@users.swipeapply.invalid` (`identity.ts placeholderEmail()`, a random UUID, so it never collides and says nothing about the number). The rest of the code must never show it, send it to a form or treat it as real:
+**The placeholder email.** A phone-made User gets `phone-<uuid>@users.wingman.invalid` (`identity.ts placeholderEmail()`, a random UUID, so it never collides and says nothing about the number). The rest of the code must never show it, send it to a form or treat it as real:
 - `saveParsedResume` uses the account email as a fallback only when `!isPlaceholderEmail(email)`. With `{ emailLater: true }` (phone users) a resume without an email still saves, with `Profile.email = ""`, and the onboarding email step fills it.
 - The runner refuses before the browser opens when `Profile.email` is empty or a placeholder (`governance.check('submit')` gets the rule `profile_email_missing`, which writes a `block` event). Onboarding means this never happens, but the rule makes it impossible.
 - Account shows "No email yet" instead of the placeholder until onboarding fills `Profile.email`. `User.email` stays the placeholder for phone-made users (nothing reads it once Google is gone); existing users keep theirs.
@@ -217,7 +217,7 @@ Why this order. Steps 2–4 need nothing from the resume, so they are asked whil
 A linked user who is not onboarding and sends a PDF gets "Replace your resume with this one?" [Replace] [No]. Replace → `whatsapp-resume` with `emailLater: false` (the merge rules of `saveParsedResume`: the user's own details and answers stay) → "Updated your resume." This takes over the old Y8 (§10).
 
 **S4. An existing Google user adds their number (Y12, Y16)**
-For the 30 days after `PHONE_SIGNIN` goes on, `/sign-in` keeps "Signed up with Google before? Sign in once to add your number". After that Google sign-in, a user with no `WhatsAppLink` lands on `/add-number`, and Account's card offers the same: number → `POST /api/whatsapp/link/code { phone }` (purpose `link`, `userId` = the session's) → code on WhatsApp → `POST /api/whatsapp/link/verify { phone, code }` → `claimLinkByCode`. This makes the same checks as `claimLink`. A number linked to another user, a phone-made account included, is refused (409 `number_in_use`: "This number already has its own SwipeApply account"); with 19 users today, the owner joins such a pair by hand. A test profile needs a test number. `source = phone_code`, `consentAt = now`. From then on the user signs in with the number. The 2 users already linked by Join can sign in by number on day one. On the last day (`GOOGLE_SIGNIN_UNTIL`) the Google provider is removed from `src/lib/auth.ts`, and a user who never added a number is helped by hand (6 users were active in the 30 days to 5 Dec). The Join link stays on the card during the move; it needs no template.
+For the 30 days after `PHONE_SIGNIN` goes on, `/sign-in` keeps "Signed up with Google before? Sign in once to add your number". After that Google sign-in, a user with no `WhatsAppLink` lands on `/add-number`, and Account's card offers the same: number → `POST /api/whatsapp/link/code { phone }` (purpose `link`, `userId` = the session's) → code on WhatsApp → `POST /api/whatsapp/link/verify { phone, code }` → `claimLinkByCode`. This makes the same checks as `claimLink`. A number linked to another user, a phone-made account included, is refused (409 `number_in_use`: "This number already has its own Wingman account"); with 19 users today, the owner joins such a pair by hand. A test profile needs a test number. `source = phone_code`, `consentAt = now`. From then on the user signs in with the number. The 2 users already linked by Join can sign in by number on day one. On the last day (`GOOGLE_SIGNIN_UNTIL`) the Google provider is removed from `src/lib/auth.ts`, and a user who never added a number is helped by hand (6 users were active in the 30 days to 5 Dec). The Join link stays on the card during the move; it needs no template.
 
 **S5. The email is form data (D5, §11)**
 The email step saves what the user confirms or types to `Profile.email`, which is not unique. Another account giving the same email changes nothing: the email is where employers write, not who the user is, so there is no check and nothing to merge. A typo costs the user employers' replies, so the chat shows the email masked for a Yes, and Account lets them change it.
@@ -409,7 +409,7 @@ From the PDF on, the answers are: notice (one tap), both CTCs (one message), Loo
 WhatsApp formatting (`*bold*`), no emoji (CLAUDE.md UI rules apply to the chat), plain words, "I" for the agent (Y6). `<base>` is the app's URL. The button titles fit 20 characters and the list rows 24.
 
 **W1 — welcome** (the first message from an unknown number)
-> Hi, I'm SwipeApply. I find jobs that fit you and apply to them for you, on each company's own form. You tap Apply; I do the rest.
+> Hi, I'm Wingman. I find jobs that fit you and apply to them for you, on each company's own form. You tap Apply; I do the rest.
 >
 > Setting up takes about 3 minutes: your resume and a few taps.
 >
@@ -422,7 +422,7 @@ Buttons: `Get started` · `How it works`
 > 2. Each job comes here as a card. *Apply* sends a real application. *Skip* tells me what you don't want.
 > 3. If a form asks something only you know, I ask you here.
 >
-> You can also use SwipeApply on the web, with this number.
+> You can also use Wingman on the web, with this number.
 
 Buttons: `Get started`
 
@@ -508,7 +508,7 @@ Buttons: `Yes, accept them` · `No, ask each time`
 **W8d — nothing yet**
 > You're all set, *Asha*. No open job fits you well right now. New ones come here as soon as they're posted.
 
-After the first card, once: "New jobs come here as they're posted. Write *jobs* any time, or *app* to open SwipeApply on the web."
+After the first card, once: "New jobs come here as they're posted. Write *jobs* any time, or *app* to open Wingman on the web."
 
 **W9 — the reminder** (once, 2 hours after the last message with a step open, the window still open)
 > Still there? You're a few taps from your first jobs.
@@ -531,13 +531,13 @@ After the first card, once: "New jobs come here as they're posted. Write *jobs* 
 - Heading: "Sign in with your WhatsApp number"
 - Field: the country code (+91) and the number
 - Button: "Send code"
-- Under it: "We'll send a code on WhatsApp. By continuing you agree to the Terms and Privacy Policy and to messages from SwipeApply on WhatsApp."
+- Under it: "We'll send a code on WhatsApp. By continuing you agree to the Terms and Privacy Policy and to messages from Wingman on WhatsApp."
 - Below, for the 30 days of the move only: "Signed up with Google before? Sign in once to add your number"
 
 **Web: the code screen**
 - "Enter the 6-digit code we sent on WhatsApp to +91 ••••• ••482."
 - "Send again" (after 30 s) · "Change number"
-- Errors: "That code isn't right. 4 tries left." · "That code has expired. Send a new one." · "We couldn't reach this number on WhatsApp. Check it; SwipeApply works through WhatsApp." · "Too many codes for this number. Try again in an hour." · "We can't send codes right now. Write *app* to us on WhatsApp for a sign-in link."
+- Errors: "That code isn't right. 4 tries left." · "That code has expired. Send a new one." · "We couldn't reach this number on WhatsApp. Check it; Wingman works through WhatsApp." · "Too many codes for this number. Try again in an hour." · "We can't send codes right now. Write *app* to us on WhatsApp for a sign-in link."
 
 **Template `swipeapply_code`** (category authentication, English): Meta's fixed body "*{{1}}* is your verification code. For your security, do not share this code.", footer "This code expires in 10 minutes.", button "Copy code".
 

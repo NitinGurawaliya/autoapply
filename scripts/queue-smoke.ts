@@ -113,7 +113,7 @@ async function main() {
   check("the lock holds across two processes", childStarted > 0 && childEnded > 0 && mineStarted >= childEnded, `parent started ${mineStarted - childEnded} ms after the other process ended`);
 
   // 6. Cancel: a run waiting for a security code stops within a few seconds and stays cancelled.
-  const user = await db.user.findUnique({ where: { email: "t12-check@swipeapply.local" } });
+  const user = await db.user.findUnique({ where: { email: "t12-check@wingman.local" } });
   const job = await db.job.findUnique({ where: { source_externalId: { source: "mock", externalId: "greenhouse" } } });
   if (!user || !job) throw new Error("test user or mock job missing");
   const created: string[] = [];

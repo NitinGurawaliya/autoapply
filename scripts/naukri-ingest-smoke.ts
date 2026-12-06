@@ -75,7 +75,7 @@ async function offline() {
 
     // Feeds: a connected user sees Naukri jobs, an unconnected one none.
     const person = async (label: string) => {
-      const user = await db.user.create({ data: { email: `naukri-ingest-${label}-${stamp}@swipeapply.local` } });
+      const user = await db.user.create({ data: { email: `naukri-ingest-${label}-${stamp}@wingman.local` } });
       users.push(user.id);
       await db.profile.create({
         data: { userId: user.id, isTest: false, resumeKey: "x", resumeText: "Full stack developer, Java, Spring Boot, Angular, React", fullName: `Ingest ${label}`, email: user.email, city: "Bengaluru", country: "India", yearsExperience: 2, currentTitle: "Full Stack Developer", tracks: ["fullstack", "backend"], skills: ["Java", "Spring Boot", "Angular", "React.js", "Microservices", "REST"], experience: [], education: [], rawJson: {} },

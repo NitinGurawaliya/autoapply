@@ -32,7 +32,7 @@ async function main() {
   check("a country saved under country is used", good.values[0]?.value === "India");
 
   // Saving: the sentence lands under its own question's key, not under `country`.
-  const user = await db.user.create({ data: { email: `shape-${Date.now()}@swipeapply.local` } });
+  const user = await db.user.create({ data: { email: `shape-${Date.now()}@wingman.local` } });
   try {
     const question = "If you are eligible, please select the status that allows you to work in the country";
     await upsert(user.id, { key: "country", question, answer: SENTENCE, source: "user" });

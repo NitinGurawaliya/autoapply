@@ -331,7 +331,7 @@ async function execute(applicationId: string, options: { person?: boolean }) {
         requestCode: codeRequester(applicationId),
         announceHandoff: async (message) => {
           await writeEvent(applicationId, "ask_user", message);
-          void sendPush(application.userId, { title: "SwipeApply needs you at your computer", body: message, url: `/applications/${applicationId}`, tag: `handoff-${applicationId}` }).catch(() => undefined);
+          void sendPush(application.userId, { title: "Wingman needs you at your computer", body: message, url: `/applications/${applicationId}`, tag: `handoff-${applicationId}` }).catch(() => undefined);
         },
         log: async (type, message) => {
           await writeEvent(applicationId, type, message);
@@ -627,10 +627,10 @@ async function execute(applicationId: string, options: { person?: boolean }) {
       if (!options.person) {
         // This window is closed before the person's run can open another, so only one is ever open for the form.
         await session?.close();
-        await writeEvent(applicationId, "ask_user", `${PERSON_HANDOFF}. A Chrome window opens on your computer running SwipeApply: check the form, press Submit and complete Ashby's check.`);
+        await writeEvent(applicationId, "ask_user", `${PERSON_HANDOFF}. A Chrome window opens on your computer running Wingman: check the form, press Submit and complete Ashby's check.`);
         await setApp(applicationId, { status: "queued", attempt: application.attempt, error: null });
         await enqueueApply(applicationId, 0, { person: true });
-        void sendPush(application.userId, { title: `${jobInfo.company}: Ashby wants you`, body: `Ashby asked to confirm a person is applying for ${jobInfo.title}. Open SwipeApply on your computer to press Submit.`, url: `/applications/${applicationId}`, tag: `app-${applicationId}` });
+        void sendPush(application.userId, { title: `${jobInfo.company}: Ashby wants you`, body: `Ashby asked to confirm a person is applying for ${jobInfo.title}. Open Wingman on your computer to press Submit.`, url: `/applications/${applicationId}`, tag: `app-${applicationId}` });
         return;
       }
       await writeEvent(applicationId, "error", message);

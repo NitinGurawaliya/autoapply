@@ -26,7 +26,7 @@ async function main() {
 
   // ---- real data
   // A title no real job has, so real listings never crowd the three test jobs out of the 40 cards.
-  const users = await Promise.all(["a", "viewer"].map((label) => db.user.create({ data: { email: `res-${label}-${stamp}@swipeapply.local`, name: label } })));
+  const users = await Promise.all(["a", "viewer"].map((label) => db.user.create({ data: { email: `res-${label}-${stamp}@wingman.local`, name: label } })));
   const [actor, viewer] = users;
   await db.profile.create({ data: { userId: viewer.id, resumeKey: "x", resumeText: "x", fullName: "Viewer", email: viewer.email, currentTitle: "Quokka Wrangler", yearsExperience: 1, skills: [], experience: [], education: [], rawJson: {} } });
   const companies = await Promise.all(["x", "y", "z"].map((n) => db.company.create({ data: { source: "greenhouse", slug: `results-${n}-${stamp}`, name: `Results ${n.toUpperCase()}`, active: false } })));

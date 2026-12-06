@@ -31,7 +31,7 @@ async function main() {
   if (!token || !waba || !phoneId) throw new Error("WHATSAPP_ACCESS_TOKEN, WHATSAPP_BUSINESS_ACCOUNT_ID and WHATSAPP_PHONE_NUMBER_ID are needed");
   const [command, id, phone, mode] = process.argv.slice(2);
   if (command === "create") {
-    const response = await fetch(graph(`${waba}/flows`), { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ name: `swipeapply_prefs_${Date.now()}`, categories: ["SIGN_UP"], flow_json: JSON.stringify(prefsFlowJson()) }) });
+    const response = await fetch(graph(`${waba}/flows`), { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ name: `wingman_prefs_${Date.now()}`, categories: ["SIGN_UP"], flow_json: JSON.stringify(prefsFlowJson()) }) });
     show("create", response.status, await response.json());
   } else if (command === "update" && id) {
     const form = new FormData();

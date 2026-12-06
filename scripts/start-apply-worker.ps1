@@ -8,14 +8,14 @@
 param([switch]$Check)
 
 $root = Split-Path -Parent $PSScriptRoot
-$mutex = New-Object System.Threading.Mutex($false, "Global\swipeapply-apply-worker")
+$mutex = New-Object System.Threading.Mutex($false, "Global\wingman-apply-worker")
 if (-not $mutex.WaitOne(0)) {
   Write-Host "The apply worker is already running from this script."
   exit 0
 }
 try {
   if (-not (Test-Path (Join-Path $root "package.json")) -or -not (Test-Path (Join-Path $root "src\worker\index.ts"))) {
-    Write-Host "Not the SwipeApply folder: $root"
+    Write-Host "Not the Wingman folder: $root"
     exit 1
   }
   if ($Check) {

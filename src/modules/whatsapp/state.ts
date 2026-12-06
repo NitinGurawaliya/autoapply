@@ -45,7 +45,7 @@ export function maskPhone(phone: string) {
  * WhatsAppLink holds a phone. HMAC with the app secret, 16 hex characters.
  */
 export function phoneKey(phone: string) {
-  return createHmac("sha256", process.env.WHATSAPP_APP_SECRET ?? "swipeapply").update(phone).digest("hex").slice(0, 16);
+  return createHmac("sha256", process.env.WHATSAPP_APP_SECRET ?? "wingman").update(phone).digest("hex").slice(0, 16);
 }
 
 /** Digits of WHATSAPP_NUMBER_E164, for the wa.me link; null when it is not set. */

@@ -12,7 +12,7 @@ function check(name: string, ok: boolean, detail = "") {
 }
 
 async function main() {
-  const user = await db.user.create({ data: { email: `memory-${Date.now()}@swipeapply.local`, name: "Memory" } });
+  const user = await db.user.create({ data: { email: `memory-${Date.now()}@wingman.local`, name: "Memory" } });
   try {
     const usOffice = "Are you able to work from our US office three days per week?";
     const save = (question: string, answer: string, context?: { company: string; country: string }) =>

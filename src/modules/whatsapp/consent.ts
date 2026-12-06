@@ -9,7 +9,7 @@ import type { ConsentPatch } from "./store";
  * model. One small function, `consentStep`, that the conversation runs before anything else (an open question included) and
  * that Y6's fast path calls the same way:
  *
- *   "stop"            → confirm_stop: "Stop all messages from SwipeApply?" with Yes, stop / No, keep them.
+ *   "stop"            → confirm_stop: "Stop all messages from Wingman?" with Yes, stop / No, keep them.
  *   yes (in confirm)  → `optedOutAt = now`, "Stopped. Write *start* any time." → idle. Nothing proactive goes out after it.
  *   anything else     → "Kept." → the mode before (the deck or the question beside it kept as it was).
  *   a stopped user    → "start" opts back in with "Back on."; any other message opts back in too and goes on to the chat

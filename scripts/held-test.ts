@@ -27,7 +27,7 @@ async function main() {
   const d = await job(gh.id, "d", "Mobile Engineer");
   const e = await job(gh.id, "e", "QA Engineer");
   const f = await job(elsewhere.id, "f", "Platform Engineer"); // another employer, same title
-  const user = await db.user.create({ data: { email: `held-${stamp}@swipeapply.local`, name: "held" } });
+  const user = await db.user.create({ data: { email: `held-${stamp}@wingman.local`, name: "held" } });
   await db.profile.create({ data: { userId: user.id, isTest: true, resumeKey: "x", resumeText: "x", fullName: "Held", email: user.email, skills: [], experience: [], education: [], rawJson: {} } });
   const apply = (jobId: string, status = "submitted") => db.application.create({ data: { userId: user.id, jobId, status, fields: [], pendingQuestions: [] } });
   const as = (row: { companyId: string; title: string }, employerId: string | null) => ({ employerId, companyId: row.companyId, title: row.title });

@@ -92,7 +92,7 @@ check("events out of order are sorted first", lastRunMaySendTwice([pressed(5), o
 
 // B. The database side, on the test profile and the mock job.
 async function partB() {
-  const user = await db.user.findUnique({ where: { email: "t12-check@swipeapply.local" } });
+  const user = await db.user.findUnique({ where: { email: "t12-check@wingman.local" } });
   const job = await db.job.findUnique({ where: { source_externalId: { source: "mock", externalId: "greenhouse" } } });
   if (!user || !job) {
     check("test profile and mock job exist", false);

@@ -29,13 +29,13 @@ for (const [name, ua, app, os] of CASES) {
   check(name, (found?.app ?? null) === app && (found?.os ?? null) === os, JSON.stringify(found));
 }
 
-const intent = chromeIntentUrl("https://swipeapply.example/j/razorpay-backend-engineer-cmh3k2x9p0001abcd1234efgh?s=li");
+const intent = chromeIntentUrl("https://wingman.example/j/razorpay-backend-engineer-cmh3k2x9p0001abcd1234efgh?s=li");
 check(
   "the Chrome intent keeps host, path, query and scheme",
-  intent.startsWith("intent://swipeapply.example/j/razorpay-backend-engineer-cmh3k2x9p0001abcd1234efgh?s=li#Intent;scheme=https;package=com.android.chrome;") && intent.endsWith(";end"),
+  intent.startsWith("intent://wingman.example/j/razorpay-backend-engineer-cmh3k2x9p0001abcd1234efgh?s=li#Intent;scheme=https;package=com.android.chrome;") && intent.endsWith(";end"),
   intent,
 );
-check("and falls back to the same page", intent.includes(`S.browser_fallback_url=${encodeURIComponent("https://swipeapply.example/j/razorpay-backend-engineer-cmh3k2x9p0001abcd1234efgh?s=li")}`));
+check("and falls back to the same page", intent.includes(`S.browser_fallback_url=${encodeURIComponent("https://wingman.example/j/razorpay-backend-engineer-cmh3k2x9p0001abcd1234efgh?s=li")}`));
 
 console.log(failed === 0 ? "PASS in-app-browser-test" : `FAIL in-app-browser-test (${failed})`);
 process.exit(failed === 0 ? 0 : 1);

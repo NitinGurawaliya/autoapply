@@ -25,7 +25,7 @@ async function pastDay(userId: string, daysAgo: number, revealed: boolean) {
 const today = (userId: string) => db.$executeRaw`DELETE FROM "DailySet" WHERE "userId" = ${userId} AND "day" = (now() AT TIME ZONE 'Asia/Kolkata')::date`;
 
 async function main() {
-  const user = await db.user.create({ data: { email: `reveal-${stamp}@swipeapply.local`, name: "Reveal" } });
+  const user = await db.user.create({ data: { email: `reveal-${stamp}@wingman.local`, name: "Reveal" } });
   await db.profile.create({ data: { userId: user.id, isTest: true, resumeKey: "x", resumeText: "x", fullName: "Reveal", email: user.email, currentTitle: "Frontend Engineer", yearsExperience: 1, skills: ["React"], tracks: ["frontend"], experience: [], education: [], rawJson: {} } });
   const company = await db.company.create({ data: { source: "mock", slug: `reveal-${stamp}`, name: `Reveal Co ${stamp}`, active: false } });
   await Promise.all(

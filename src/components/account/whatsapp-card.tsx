@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/eyebrow";
 import { cn } from "cn";
 
 /**
- * Phase Y, Y2 (docs/whatsapp/TDD.md 5, design/whatsapp.html "The Account card"): SwipeApply on WhatsApp. Unlinked, linking
+ * Phase Y, Y2 (docs/whatsapp/TDD.md 5, design/whatsapp.html "The Account card"): Wingman on WhatsApp. Unlinked, linking
  * (the code, polling until the user's own "Join" message arrives), linked (the number masked), paused, stopped, plus loading
  * and error. Not rendered at all while WHATSAPP_ENABLED is off (the Account page decides). Y5: Pause asks for the days and
  * Resume ends a pause early (PATCH /api/whatsapp/settings `pausedUntil`); the time and the drops a day are shown, not edited.
@@ -49,7 +49,7 @@ function Head({ meta, off }: { meta: string; off?: boolean }) {
         <ChatMark />
       </div>
       <div className="min-w-0 flex-1">
-        <h2 className="m-0 text-lg font-semibold">SwipeApply on WhatsApp</h2>
+        <h2 className="m-0 text-lg font-semibold">Wingman on WhatsApp</h2>
         <p className="m-0 text-sm text-muted-foreground" aria-live="polite">
           {meta}
         </p>

@@ -13,7 +13,7 @@ copying them; read those for detail. Kept on this branch only, at the root (the 
 
 ## 2. The product (one paragraph)
 
-SwipeApply: a candidate swipes right on a job and a governed AI agent applies for them, end to end.
+Wingman: a candidate swipes right on a job and a governed AI agent applies for them, end to end.
 - **Stack:** Next.js 16 web (Vercel, runs `main`) plus a separate Playwright worker, Postgres on Neon, the pg-boss queue, files in Postgres behind `lib/storage.ts`, Google sign-in.
 - **Rules:** `CLAUDE.md` holds the hard rules. Real submits only after a right swipe, never for test profiles, and only when governance passes. Never guess identity or EEO answers. Sensitive pay and notice answers come from the user's standing answers.
 - **Source of truth:** `docs/ARCHITECTURE.md`. Read it by section, never whole; CLAUDE.md "Docs and the token budget" says how.
@@ -51,7 +51,7 @@ SwipeApply: a candidate swipes right on a job and a governed AI agent applies fo
   - The boards that appear in the feed and can be swiped (`APPLY_BOARDS` in `modules/jobs/match.ts`): Greenhouse, Ashby, plus Lever, Keka and Workable only with `ENABLE_LEVER`, `ENABLE_KEKA` or `ENABLE_WORKABLE` set to 1.
   - Visible-window boards are listed in `lib/queue.ts HANDOFF_BOARDS` (ashby, keka, lever, workable).
 - **Swipe and retry rules:** `modules/apply/lifecycle.ts` (`swipeRight`, `retryApplication`, `cancelApplication`), checked by `modules/governance` (`config/rules.json`: minimum match score 40, 120 a day, 3 per company per week).
-- **Worker:** the Docker container `swipeapply-worker` on the owner's laptop. Image `swipeapply-worker:m-tick`, built from this worktree with `docker build -f Dockerfile.worker`. Run flags: `docs/DEPLOY.md` "Docker worker with a screen", plus `-e INGEST_MODE=tick -e ENABLE_LEVER=1 -e ENABLE_KEKA=1 -e ENABLE_WORKABLE=1`.
+- **Worker:** the Docker container `wingman-worker` on the owner's laptop. Image `wingman-worker:m-tick`, built from this worktree with `docker build -f Dockerfile.worker`. Run flags: `docs/DEPLOY.md` "Docker worker with a screen", plus `-e INGEST_MODE=tick -e ENABLE_LEVER=1 -e ENABLE_KEKA=1 -e ENABLE_WORKABLE=1`.
 
 ## 5. Where each task stands (16 Nov)
 
@@ -142,7 +142,7 @@ npx tsx --env-file=.env scripts/ats-smoke.ts --user <id end> <jobId> --screensho
 npx tsx --env-file=.env scripts/ingest-tick-now.ts --board workable --all
 npx tsx --env-file=.env scripts/discover-boards.ts --import <file> --boards <board>       # dry run; add --write to record
 npx tsx --env-file=.env scripts/feed-report.ts --from 2026-11-10 --to 2026-11-16
-docker build -f Dockerfile.worker -t swipeapply-worker:m-tick .
+docker build -f Dockerfile.worker -t wingman-worker:m-tick .
 ```
 
 ## 9. Read in this order

@@ -29,7 +29,7 @@ type SummaryState = {
 
 const POLL_MS = 5000;
 // Until when this device has shown the "Sent!" moment (ms). A first visit starts from now, so it never replays history.
-const CELEBRATED_KEY = "swipeapply:celebrated-until";
+const CELEBRATED_KEY = "wingman:celebrated-until";
 const SummaryContext = createContext<SummaryState>({ waiting: null, sent: null, celebrated: () => undefined, refresh: () => undefined, sentToday: null, inProgress: null });
 
 function readCelebrated(): number {

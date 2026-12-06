@@ -8,7 +8,7 @@ import { writeEvent } from "@/modules/governance";
 
 export const STALE_AFTER_MINUTES = 3;
 export const STALE_MESSAGE = "The worker stopped while running this application. Retry it.";
-export const PERSON_WAIT_EXPIRED = `No computer with a screen opened it within ${PERSON_WAIT_HOURS} hours, which every application needs (it runs in a Chrome window). Nothing was sent; press Retry when SwipeApply runs on your computer, or apply on the posting.`;
+export const PERSON_WAIT_EXPIRED = `No computer with a screen opened it within ${PERSON_WAIT_HOURS} hours, which every application needs (it runs in a Chrome window). Nothing was sent; press Retry when Wingman runs on your computer, or apply on the posting.`;
 export const STALE_AFTER_SUBMIT = "The worker stopped right after pressing Submit, so it may have been sent. Check your email before applying again.";
 // A run cut off before Submit is picked up again this many times (worker restarts, deploys) before it fails.
 const MAX_RESUMES = 2;

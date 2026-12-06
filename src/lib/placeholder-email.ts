@@ -7,14 +7,18 @@ import { randomUUID } from "node:crypto";
  * is `Profile.email`; the placeholder is never shown, never put on a form and never copied into a profile.
  */
 
-const DOMAIN = "@users.swipeapply.invalid";
+const DOMAIN = "@users.wingman.invalid";
+// Users made before the rename (6 Dec 2026) carry the old domain; both are placeholders.
+const DOMAINS = [DOMAIN, "@users.swipeapply.invalid"];
 
 export function placeholderEmail() {
   return `phone-${randomUUID()}${DOMAIN}`;
 }
 
 export function isPlaceholderEmail(email: string | null | undefined) {
-  return Boolean(email && email.trim().toLowerCase().endsWith(DOMAIN));
+  if (!email) return false;
+  const e = email.trim().toLowerCase();
+  return DOMAINS.some((d) => e.endsWith(d));
 }
 
 /** The email as a person's address: "" for a placeholder or nothing. */

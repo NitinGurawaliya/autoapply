@@ -1,4 +1,4 @@
-# SwipeApply
+# Wingman
 
 Upload your resume once, swipe right on jobs, and a governed AI agent applies for you. Every answer is traceable to its source, every step is logged, and nothing is submitted without your swipe.
 

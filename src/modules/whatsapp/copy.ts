@@ -6,14 +6,16 @@ import { appBase } from "./state";
  * add theirs here. No emoji; WhatsApp's own `*bold*` for what matters. No resume text, email or phone in any line.
  */
 
-/** The template Meta approves for the morning message (Y1 page, template 1): body "Good morning. {{1}} jobs fit you today, {{2}} ready now." and one quick reply, "Show me". */
+/** The template Meta approves for the morning message (Y1 page, template 1): body "Good morning. {{1}} jobs fit you today, {{2}} ready now." and one quick reply, "Show me".
+ * The template names keep the `swipeapply_` prefix after the rename to Wingman (6 Dec 2026): they are the names registered
+ * with Meta, never shown to a user; a new name means a new template and a new approval. Same for DROP, NEEDS_YOU and the code template. */
 export const MORNING_TEMPLATE = "swipeapply_morning";
 
 export const copy = {
   /** After "Join <code>" is accepted (Y1 page, chat, "Linked."). */
   linked: (morningAt: string) => `Linked. I'll send you jobs that fit the moment they're posted; tap *Apply* and I do the rest. A summary comes at ${morningAt}, and you can write *jobs* any time.\nWrite *stop* to stop.`,
   /** One reply to a number nobody linked, once a day, nothing more (TDD 4.5 item 4; Y1 page, "A stranger's number"). */
-  stranger: () => `This is SwipeApply's agent. Link your account from the app: ${appBase()}/account`,
+  stranger: () => `This is Wingman's agent. Link your account from the app: ${appBase()}/account`,
   /** A "Join <code>" that was refused. Not on the Y1 page: new in Y2, for the owner's eye with the rest. */
   /** Y11, W11 (docs/whatsapp-onboarding/TDD.md 5): `app` or `login`, the one-time sign-in link. */
   // Y13 (docs/whatsapp-onboarding/TDD.md 5, W4 and W6a to W6d; 4.5 S3): a resume sent as a document.
@@ -119,7 +121,7 @@ export const copy = {
 
   // Y5: consent (TDD 4.4 confirm_stop, 4.8; Y1 page, the evening STOP and "Pause").
   /** STOP, asked once before it takes (Y1 page, 19:05). */
-  confirmStop: () => "Stop all messages from SwipeApply? Applications in progress still finish; you'll see how they went in the app.",
+  confirmStop: () => "Stop all messages from Wingman? Applications in progress still finish; you'll see how they went in the app.",
   stopYes: { id: "stop_yes", title: "Yes, stop" },
   stopNo: { id: "stop_no", title: "No, keep them" },
   stopped: () => "Stopped. Write *start* any time.",
@@ -173,11 +175,11 @@ export const NEEDS_YOU_TEMPLATE = "swipeapply_needs_you";
  */
 export const onboardCopy = {
   welcome: () =>
-    `Hi, I'm SwipeApply. I find jobs that fit you and apply to them for you, on each company's own form. You tap Apply; I do the rest.\n\nSetting up takes about 3 minutes: your resume and a few taps.\n\nBy tapping *Get started* you agree to our Terms and Privacy Policy (${appBase()}/privacy) and to messages from me here about jobs and your applications. Write *stop* any time.`,
+    `Hi, I'm Wingman. I find jobs that fit you and apply to them for you, on each company's own form. You tap Apply; I do the rest.\n\nSetting up takes about 3 minutes: your resume and a few taps.\n\nBy tapping *Get started* you agree to our Terms and Privacy Policy (${appBase()}/privacy) and to messages from me here about jobs and your applications. Write *stop* any time.`,
   getStarted: { id: "ob:start", title: "Get started" },
   howItWorksButton: { id: "ob:how", title: "How it works" },
   howItWorks:
-    "1. You send your resume. I read it and look for jobs that fit, on company career pages.\n2. Each job comes here as a card. *Apply* sends a real application. *Skip* tells me what you don't want.\n3. If a form asks something only you know, I ask you here.\n\nYou can also use SwipeApply on the web, with this number.",
+    "1. You send your resume. I read it and look for jobs that fit, on company career pages.\n2. Each job comes here as a card. *Apply* sends a real application. *Skip* tells me what you don't want.\n3. If a form asks something only you know, I ask you here.\n\nYou can also use Wingman on the web, with this number.",
   resume: "Send me your resume as a PDF: tap the clip, then *Document*.\n\nNo PDF at hand? On a computer, open your LinkedIn profile, click *More*, then *Save to PDF*, and send that file.",
   received: "Got it. I'm reading it now.",
   stillReading: "Still reading your resume. One moment.",
@@ -286,7 +288,7 @@ export const onboardCopy = {
   /** W8d: nothing fits yet. */
   nothingYet: (name: string | null) => `You're all set${name ? `, *${name}*` : ""}. No open job fits you well right now. New ones come here as soon as they're posted.`,
   /** Once, after the first card. */
-  afterFirstCard: "New jobs come here as they're posted. Write *jobs* any time, or *app* to open SwipeApply on the web.",
+  afterFirstCard: "New jobs come here as they're posted. Write *jobs* any time, or *app* to open Wingman on the web.",
   /** W8c: the last step is done and the feed is still building; the first card follows on feed_ready. */
   finding: (name: string | null) => `You're all set${name ? `, *${name}*` : ""}. I'm finding jobs that fit you now; they'll be here in a minute or two.`,
   reminder: "Still there? You're a few taps from your first jobs.",

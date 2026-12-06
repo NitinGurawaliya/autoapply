@@ -5,7 +5,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { db } from "../src/lib/db";
 
-const OUT = process.argv[2] ?? `${process.env.TEMP ?? "."}/swipeapply-theme`;
+const OUT = process.argv[2] ?? `${process.env.TEMP ?? "."}/wingman-theme`;
 let failed = 0;
 function check(name: string, ok: boolean, detail = "") {
   if (!ok) failed += 1;
@@ -16,7 +16,7 @@ const PAGE_BG = "rgb(246, 246, 247)"; // --background #f6f6f7
 
 async function main() {
   mkdirSync(OUT, { recursive: true });
-  const user = await db.user.findUnique({ where: { email: "t12-check@swipeapply.local" } });
+  const user = await db.user.findUnique({ where: { email: "t12-check@wingman.local" } });
   const mock = await db.job.findUnique({ where: { source_externalId: { source: "mock", externalId: "greenhouse" } } });
   if (!user || !mock) throw new Error("test user or mock job missing");
   // Fixture applications point at a different job so the mock job stays in the feed (applied roles are hidden there).

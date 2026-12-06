@@ -587,7 +587,7 @@ async function fillOne(page: Page, value: ResolvedValue) {
 /** Attach the resume to the form's resume dropzone and wait for its name to show (SmartRecruiters uploads it at once). */
 async function attachFile(page: Page, value: ResolvedValue, bytes: Uint8Array) {
   const name = value.fileName ?? "resume.pdf";
-  const dir = await mkdtemp(join(tmpdir(), "swipeapply-"));
+  const dir = await mkdtemp(join(tmpdir(), "wingman-"));
   const cleanup = async () => {
     await rm(dir, { recursive: true, force: true });
   };

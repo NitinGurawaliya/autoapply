@@ -11,8 +11,8 @@ const TTL_MS = 60_000;
 // Map would give each bundle its own copy (a swipe saved by /api/swipes would not clear the copy the feed page reads).
 // `degraded`: the model's verdict is missing for part of the shortlist (a failed call); the daily set is not built from it.
 // `extra`: what the build found besides the cards (the gate pool's size and a sample, for the daily reveal, Phase R).
-const holder = globalThis as unknown as { swipeApplyFeedCache?: Map<string, { at: number; value: unknown; degraded?: boolean; extra?: unknown }> };
-const cache = (holder.swipeApplyFeedCache ??= new Map());
+const holder = globalThis as unknown as { wingmanFeedCache?: Map<string, { at: number; value: unknown; degraded?: boolean; extra?: unknown }> };
+const cache = (holder.wingmanFeedCache ??= new Map());
 
 export function cachedFeed<T>(userId: string, filtersKey: string): T | undefined {
   const hit = cache.get(`${userId}\u0000${filtersKey}`);

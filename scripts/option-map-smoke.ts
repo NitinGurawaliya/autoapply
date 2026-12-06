@@ -13,7 +13,7 @@ function check(name: string, ok: boolean, detail = "") {
 }
 
 async function main() {
-  const user = await db.user.findUniqueOrThrow({ where: { email: "t12-check@swipeapply.local" }, include: { profile: true } });
+  const user = await db.user.findUniqueOrThrow({ where: { email: "t12-check@wingman.local" }, include: { profile: true } });
   if (!user.profile?.isTest) throw new Error("t12-check must be a test profile");
   const job = await db.job.findFirstOrThrow({ where: { source: "mock" } });
   const keys = ["work_authorization", customQuestionKey("Work authorization")];

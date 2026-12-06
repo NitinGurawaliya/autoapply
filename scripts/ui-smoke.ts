@@ -12,7 +12,7 @@ function check(name: string, ok: boolean, detail = "") {
 }
 
 async function main() {
-  const user = await db.user.findUnique({ where: { email: "t12-check@swipeapply.local" } });
+  const user = await db.user.findUnique({ where: { email: "t12-check@wingman.local" } });
   const mock = await db.job.findUnique({ where: { source_externalId: { source: "mock", externalId: "greenhouse" } }, include: { company: true } });
   if (!user || !mock) throw new Error("test user or mock job missing");
 

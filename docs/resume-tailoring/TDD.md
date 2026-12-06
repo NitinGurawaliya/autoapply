@@ -1,6 +1,6 @@
 # Resume tailored to each job — technical design (Phase L: L1–L6)
 
-Version 1, 5 Nov 2026. Owner's ask (5 Nov): "modify each resume as per the job … so there are higher chances of getting the resume screened in", on the fly while applying, and at what latency cost. Users have sent 389 applications through SwipeApply, every one with the same resume file. PRD §8 lists "resume tailoring" as out of scope; L6 moves it into scope (PRD FR11) when it lands. ARCHITECTURE stays the source of truth: L4 copies the decisions here into a new §6.21.
+Version 1, 5 Nov 2026. Owner's ask (5 Nov): "modify each resume as per the job … so there are higher chances of getting the resume screened in", on the fly while applying, and at what latency cost. Users have sent 389 applications through Wingman, every one with the same resume file. PRD §8 lists "resume tailoring" as out of scope; L6 moves it into scope (PRD FR11) when it lands. ARCHITECTURE stays the source of truth: L4 copies the decisions here into a new §6.21.
 
 The one-line design: **per application, the worker rewrites the order and wording of the user's own resume for that job, code checks that nothing new was claimed, renders a PDF in the user's own measured style, and uploads it instead of the original; if anything is late or fails a check, the original goes.** The application is never held for it.
 

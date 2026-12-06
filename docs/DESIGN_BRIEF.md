@@ -1,4 +1,4 @@
-# SwipeApply — Creative Brief
+# Wingman — Creative Brief
 
 We are not asking for a reskin. We want you to rethink how this app looks, feels and flows. Treat everything below as the *problem* to solve, not a layout to copy. Wherever this brief says what the user needs to know or do, you decide how to show it.
 
@@ -8,7 +8,7 @@ We are not asking for a reskin. We want you to rethink how this app looks, feels
 
 Applying to one job on a company's form takes 10–20 minutes of retyping the same details. Early-career software engineers in India send hundreds of these per job search. Bots exist, but they spam and make things up, so recruiters filter them out.
 
-SwipeApply's agent is different: it is **honest and accountable**.
+Wingman's agent is different: it is **honest and accountable**.
 
 - It only applies where you swiped right.
 - It never invents anything about you. Every value it fills in comes from your resume, from you, from a sensible default, or (only for cover letters and open text) from an AI draft that is clearly marked as one.

@@ -72,7 +72,7 @@ async function replayUser(userId: string) {
 
 async function main() {
   const profiles = await db.profile.findMany({
-    where: { isTest: false, user: { email: { not: { endsWith: "@swipeapply.local" } } }, ...(onlyUser ? { userId: { endsWith: onlyUser } } : {}) },
+    where: { isTest: false, user: { email: { not: { endsWith: "@wingman.local" } } }, ...(onlyUser ? { userId: { endsWith: onlyUser } } : {}) },
     select: { userId: true },
   });
   const all: Row[] = [];

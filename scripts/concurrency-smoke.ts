@@ -5,7 +5,7 @@ import { enqueueApply } from "../src/lib/queue";
 
 async function main() {
   const n = Number(process.argv[2]) || 4;
-  const user = await db.user.findUnique({ where: { email: "t12-check@swipeapply.local" } });
+  const user = await db.user.findUnique({ where: { email: "t12-check@wingman.local" } });
   const job = await db.job.findUnique({ where: { source_externalId: { source: "mock", externalId: "greenhouse" } } });
   if (!user || !job) throw new Error("test user or mock job missing");
   await db.answer.upsert({

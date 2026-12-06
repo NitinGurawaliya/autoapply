@@ -1,4 +1,4 @@
-// Phase Y (docs/whatsapp/TDD.md 4.11, Y6): one line for the last 7 days of SwipeApply on WhatsApp. Linked users, messages out
+// Phase Y (docs/whatsapp/TDD.md 4.11, Y6): one line for the last 7 days of Wingman on WhatsApp. Linked users, messages out
 // by kind and in, applies from the chat, answers given in the chat against the app, STOPs, the agent's turns (by what it did,
 // its fallbacks and refusals) and the estimated template cost (templates sent x WHATSAPP_TEMPLATE_RATE_INR). Y15 adds the
 // onboarding line: starts, done, first cards, the median and p90 seconds to done and to the first card, and sign-in codes
@@ -32,7 +32,7 @@ async function main() {
   const byKind = new Map(out.map((row) => [row.kind, row._count._all]));
   const outTotal = [...byKind.values()].reduce((sum, n) => sum + n, 0);
   const templates = [...byKind.entries()].filter(([kind]) => kind.startsWith("template:")).reduce((sum, [, n]) => sum + n, 0);
-  const kinds = [...byKind.entries()].sort((a, b) => b[1] - a[1]).map(([kind, n]) => `${kind.replace(/^template:swipeapply_/, "t:")} ${n}`).join(", ");
+  const kinds = [...byKind.entries()].sort((a, b) => b[1] - a[1]).map(([kind, n]) => `${kind.replace(/^template:wingman_/, "t:")} ${n}`).join(", ");
 
   const step = (name: string) => funnel.filter((row) => row.step === name).reduce((sum, row) => sum + row._count._all, 0);
   const agentRows = funnel.filter((row) => row.step === "whatsapp_agent");

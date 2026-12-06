@@ -103,7 +103,7 @@ async function readFields(page: Page): Promise<FormField[]> {
 /** Lever reads the resume after it is attached; wait for that to finish before touching the form. */
 async function attachFile(page: Page, value: ResolvedValue, bytes: Uint8Array) {
   const name = value.fileName ?? "resume.pdf";
-  const dir = await mkdtemp(join(tmpdir(), "swipeapply-"));
+  const dir = await mkdtemp(join(tmpdir(), "wingman-"));
   const cleanup = async () => {
     await rm(dir, { recursive: true, force: true });
   };

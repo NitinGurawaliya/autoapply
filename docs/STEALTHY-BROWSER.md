@@ -75,9 +75,9 @@ Before the stealthy Chrome, the same day: 5 of 5 Workable runs stuck at Turnstil
 
 ## Operating rules
 
-1. One worker on the queue. The Docker container `swipeapply-worker` (WorkerBeat id `laptop-docker`) runs the old code
+1. One worker on the queue. The Docker container `wingman-worker` (WorkerBeat id `laptop-docker`) runs the old code
    and takes jobs from the same pg-boss queue; its Playwright Chrome shows through WSLg as a light, classic-framed window.
-   `docker ps` and the WorkerBeat table (`scripts/_nitin-workers.ts`) before any run; `docker stop swipeapply-worker`
+   `docker ps` and the WorkerBeat table (`scripts/_nitin-workers.ts`) before any run; `docker stop wingman-worker`
    once nothing is inspecting or filling.
 2. Which browser a run used is read from `stealthy-browser.log`, never from how the window looks.
 3. A stopped worker leaves its runs to the reaper: a form a person then submits by hand shows as pending verification;

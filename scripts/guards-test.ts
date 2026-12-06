@@ -11,7 +11,7 @@ function ok(name: string, pass: boolean, detail = "") {
 }
 
 async function main() {
-  const user = await db.user.findUnique({ where: { email: "t12-check@swipeapply.local" } });
+  const user = await db.user.findUnique({ where: { email: "t12-check@wingman.local" } });
   if (!user) throw new Error("test user missing");
   const slug = `guard-test-${Date.now()}`;
   const company = await db.company.create({ data: { source: "mock", slug, name: "Guard Test Co", active: false } });

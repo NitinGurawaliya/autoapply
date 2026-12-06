@@ -46,11 +46,11 @@ export async function runAccountStep(ctx: PrepareContext, system: AccountSystem,
     return;
   }
   if (!vaultReady()) throw new AccountError(`Employer accounts are not set up on this server (no ACCOUNTS_KEY). Nothing was sent.`);
-  if (!ctx.email) throw new AccountError("No email on your SwipeApply account to create the employer account with. Nothing was sent.");
+  if (!ctx.email) throw new AccountError("No email on your Wingman account to create the employer account with. Nothing was sent.");
 
   const existing = await accountFor(ctx.userId, system, employer);
   if (existing?.state === "exists_elsewhere" || (existing && !existing.password)) {
-    throw new AccountError(`You already had a ${label.replace(`${ctx.company}'s `, "")} at ${ctx.company} with ${ctx.email}, made before SwipeApply. Sign in there yourself, or reset its password; nothing was sent.`);
+    throw new AccountError(`You already had a ${label.replace(`${ctx.company}'s `, "")} at ${ctx.company} with ${ctx.email}, made before Wingman. Sign in there yourself, or reset its password; nothing was sent.`);
   }
 
   if (existing?.password) {

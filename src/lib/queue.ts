@@ -72,14 +72,14 @@ async function ensureQueue(boss: PgBoss, name: string, options?: Parameters<PgBo
 // One started queue per process, kept on globalThis (e2e verify, 18 Nov): as a module variable each route bundle
 // (swipes, answers, retry, every after()) started its own pg-boss on first use, 2.5 s for start() plus 1.7 s for seven
 // queue checks one after another, about 4.2 s per bundle, and each ran the queue's maintenance in the web process.
-const global = globalThis as unknown as { swipeapplyBoss?: Promise<PgBoss> };
+const global = globalThis as unknown as { wingmanBoss?: Promise<PgBoss> };
 
 /**
  * The queue. `role: "worker"` (src/worker) also runs pg-boss's maintenance and schedules; the web app only sends jobs,
  * so it starts without either. Queues are checked in parallel, once per process.
  */
 export function getBoss(role: "web" | "worker" = "web") {
-  if (!global.swipeapplyBoss) {
+  if (!global.wingmanBoss) {
     const connectionString = process.env.DIRECT_URL;
     if (!connectionString) throw new Error("DIRECT_URL is not set");
     const boss = new PgBoss(role === "worker" ? { connectionString } : { connectionString, supervise: false, schedule: false });
@@ -97,11 +97,11 @@ export function getBoss(role: "web" | "worker" = "web") {
     });
     // A start that fails (network down) is not cached, so the next call tries again.
     starting.catch(() => {
-      if (global.swipeapplyBoss === starting) global.swipeapplyBoss = undefined;
+      if (global.wingmanBoss === starting) global.wingmanBoss = undefined;
     });
-    global.swipeapplyBoss = starting;
+    global.wingmanBoss = starting;
   }
-  return global.swipeapplyBoss;
+  return global.wingmanBoss;
 }
 
 /** The event that hands an application to a person (runner.ts), and the one that starts it afresh (lifecycle.ts retry). */

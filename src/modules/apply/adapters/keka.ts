@@ -284,7 +284,7 @@ async function readFields(page: Page): Promise<FormField[]> {
 /** Through the page's own uploader: it parses the resume and fills the hidden `resume.*` inputs the submit sends. */
 async function attachFile(page: Page, value: ResolvedValue, bytes: Uint8Array) {
   const name = value.fileName ?? "resume.pdf";
-  const dir = await mkdtemp(join(tmpdir(), "swipeapply-"));
+  const dir = await mkdtemp(join(tmpdir(), "wingman-"));
   const cleanup = async () => {
     await rm(dir, { recursive: true, force: true });
   };

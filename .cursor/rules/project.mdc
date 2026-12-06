@@ -1,9 +1,9 @@
 ---
 alwaysApply: true
 ---
-# project.mdc — SwipeApply
+# project.mdc — Wingman
 
-SwipeApply is a governed AI agent that applies to jobs for a candidate after they swipe right. Built for the AgentForge hackathon (3 Oct 2026) with the production architecture from day 1: Next.js web + a separate Playwright worker, Postgres (Neon), pg-boss queue, files in Postgres behind a storage interface, Google auth.
+Wingman is a governed AI agent that applies to jobs for a candidate after they swipe right. Built for the AgentForge hackathon (3 Oct 2026) with the production architecture from day 1: Next.js web + a separate Playwright worker, Postgres (Neon), pg-boss queue, files in Postgres behind a storage interface, Google auth.
 
 Always read before a task: `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/TASKS.md`. ARCHITECTURE.md is the source of truth. If you must deviate, update it in the same change and say why.
 

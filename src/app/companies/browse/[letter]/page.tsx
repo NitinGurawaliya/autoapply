@@ -15,10 +15,10 @@ const pageOf = (query: Record<string, string | string[] | undefined>) => Number(
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { letter } = await params;
-  if (!valid(letter)) return { title: "SwipeApply", robots: { index: false, follow: false } };
+  if (!valid(letter)) return { title: "Wingman", robots: { index: false, follow: false } };
   const label = letterLabel(letter);
   return {
-    title: `Companies starting with ${label} | SwipeApply`,
+    title: `Companies starting with ${label} | Wingman`,
     description: `Companies starting with ${label} that have open jobs. Upload your resume once and your agent applies for you.`,
     alternates: { canonical: absoluteUrl(`/companies/browse/${letter}`) },
     robots: { index: true, follow: true },

@@ -62,7 +62,7 @@ async function main() {
   const port = (server.address() as AddressInfo).port;
 
   const stamp = Date.now();
-  const user = await db.user.create({ data: { email: `naukri-mock-${stamp}@swipeapply.local` } });
+  const user = await db.user.create({ data: { email: `naukri-mock-${stamp}@wingman.local` } });
   const company = await db.company.create({ data: { slug: `naukri-mock-${stamp}`, name: "Mock Naukri Co", source: "mock", active: false } });
   const jobRow = (source: string, externalId: string, applyUrl: string) =>
     db.job.create({ data: { companyId: company.id, source, externalId, title: "Java Full Stack Developer", location: "Bengaluru", country: "IN", remoteType: "onsite", description: "Java, Spring Boot, React. 1-3 years.", applyUrl, postedAt: new Date(), fetchedAt: new Date(), raw: {} } });

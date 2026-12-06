@@ -1,4 +1,4 @@
-# The home server (docs/DEPLOY.md, "Home server"): two SwipeApply workers from the Docker Hub image, for Greenhouse and the
+# The home server (docs/DEPLOY.md, "Home server"): two Wingman workers from the Docker Hub image, for Greenhouse and the
 # background jobs (ingest, discovery, pre-scan). They have no screen, so they never take Ashby handoff jobs; those run
 # on a worker where a person can press Submit (`npm run worker` on your own computer).
 #
@@ -10,7 +10,7 @@
 # Update:  ./update.sh   (the systemd timer runs it every 5 minutes)
 
 x-worker: &worker
-  image: ${DOCKERHUB_USERNAME:?set DOCKERHUB_USERNAME in deploy/.env}/swipeapply-worker:latest
+  image: ${DOCKERHUB_USERNAME:?set DOCKERHUB_USERNAME in deploy/.env}/wingman-worker:latest
   restart: unless-stopped
   # tini as PID 1 passes the stop signal on, so the worker finishes the runs in progress (worker/index.ts).
   init: true
@@ -26,7 +26,7 @@ x-worker: &worker
 services:
   worker-1:
     <<: *worker
-    container_name: swipeapply-home-1
+    container_name: wingman-home-1
     environment:
       WORKER_NAME: home-1
       APPLY_CONCURRENCY: "4"
@@ -35,7 +35,7 @@ services:
 
   worker-2:
     <<: *worker
-    container_name: swipeapply-home-2
+    container_name: wingman-home-2
     environment:
       WORKER_NAME: home-2
       APPLY_CONCURRENCY: "4"

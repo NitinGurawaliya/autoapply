@@ -2,14 +2,14 @@
 //   npx tsx scripts/design-shots.ts boards <design bundle .html> [outDir]   every board of the owner's design file
 //   npx tsx scripts/design-shots.ts app <path> [path...]                   app pages at 390x844, light and dark
 //   SHOT_STEPS=1 takes 390x844 slices down each page instead of one full-page image.
-// App pages are opened as the test account (t12-check@swipeapply.local) with a short-lived session.
+// App pages are opened as the test account (t12-check@wingman.local) with a short-lived session.
 import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { db } from "../src/lib/db";
 
-const OUT = process.env.SHOTS_DIR ?? `${process.env.TEMP ?? "."}/swipeapply-design`;
+const OUT = process.env.SHOTS_DIR ?? `${process.env.TEMP ?? "."}/wingman-design`;
 
 async function boards(file: string) {
   const browser = await chromium.launch();
@@ -34,7 +34,7 @@ async function boards(file: string) {
 }
 
 async function app(paths: string[]) {
-  const user = await db.user.findUnique({ where: { email: "t12-check@swipeapply.local" } });
+  const user = await db.user.findUnique({ where: { email: "t12-check@wingman.local" } });
   if (!user) throw new Error("test user missing");
   const token = randomBytes(16).toString("hex");
   const session = await db.session.create({ data: { sessionToken: token, userId: user.id, expires: new Date(Date.now() + 900_000) } });

@@ -9,7 +9,7 @@ import type { FormField } from "./adapter";
  */
 export const ACKNOWLEDGEMENT_KEY = "accept_acknowledgements";
 export const ACKNOWLEDGEMENT_QUESTION =
-  "Forms often require you to accept a privacy notice, a \"my answers are true\" declaration, an arbitration agreement or interviews being recorded before they accept an application. May SwipeApply accept these for you on every form? (Marketing opt-ins and questions about you, such as work authorization, are always asked.)";
+  "Forms often require you to accept a privacy notice, a \"my answers are true\" declaration, an arbitration agreement or interviews being recorded before they accept an application. May Wingman accept these for you on every form? (Marketing opt-ins and questions about you, such as work authorization, are always asked.)";
 
 const ACKNOWLEDGE =
   /acknowledg|privacy (policy|notice|statement)|candidate privacy|data (protection|processing)|personal (data|information)|\bgdpr\b|\bconsent\b|i (have )?read|read and (agree|understood|understand)|\bi understand\b|i agree|agree to|terms (and|&) conditions|\bcertify\b|\bcertification\b|\battest\b|arbitration|true and (correct|complete|accurate)|accurate and complete|not knowingly withheld|\b(hereby )?declare\b|\bdeclaration\b|to the best of my knowledge|interview recording|record(ed|ing)? (and|&) transcrib|\btranscrib(e|ed|ing)\b.*\binterview|\binterviews?\b.*\b(recorded|recording|transcribed)\b|note.?taker|\bai (policy|usage policy|use policy)\b/i;

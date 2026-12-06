@@ -48,7 +48,7 @@ async function main() {
   ok("5. an unlinked company counts as its own board account", employerKey({ employerId: null, companyId: "c-x" }) === "c:c-x" && employerKey({ employerId: "E", companyId: "c-x" }) === "e:E");
 
   // 3-5 on the database: the guards read the employer through the application's job's company.
-  const user = await db.user.findUnique({ where: { email: "t12-check@swipeapply.local" } });
+  const user = await db.user.findUnique({ where: { email: "t12-check@wingman.local" } });
   if (!user) throw new Error("test user missing");
   const stamp = Date.now();
   const employer = await db.employer.create({ data: { slug: `w4-${stamp}`, name: `W4 ${stamp}`, nameKey: `w4${stamp}`, domain: `w4-${stamp}.example.com` } });

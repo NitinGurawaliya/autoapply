@@ -18,7 +18,7 @@ import { detectConcept, matchKeyBySynonym } from "@/modules/answers";
 export const ESSAY_PERMISSION_KEY = "accept_ai_essays";
 export const BEST_PROJECT_KEY = "essay_best_project";
 export const ESSAY_PERMISSION_QUESTION =
-  "Some forms ask open questions such as \"Why do you want to work here?\" or \"Tell us about a project you're proud of\". May SwipeApply draft these answers for you from your resume and the job? Drafts are marked as AI drafts, never invent facts, and your \"best project\" draft is saved where you can edit it.";
+  "Some forms ask open questions such as \"Why do you want to work here?\" or \"Tell us about a project you're proud of\". May Wingman draft these answers for you from your resume and the job? Drafts are marked as AI drafts, never invent facts, and your \"best project\" draft is saved where you can edit it.";
 
 /** "cover_letter": a required cover letter (text or a file upload) the user has no saved letter for (letter.ts). */
 export type EssayKind = "best_project" | "motivation" | "other" | "cover_letter";

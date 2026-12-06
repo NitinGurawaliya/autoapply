@@ -46,14 +46,14 @@ async function main() {
     check("'null', 'N/A', 'Not found' and 'none' are read as missing", [read.phone, read.city, read.country, read.linkedin, read.github, read.currentTitle].every((value) => value === null), JSON.stringify(read));
 
     // 3. No name on the resume and none on the account: refused, nothing stored.
-    const nameless = await db.user.create({ data: { email: `replace-noname-${stamp}@swipeapply.local` } });
+    const nameless = await db.user.create({ data: { email: `replace-noname-${stamp}@wingman.local` } });
     users.push(nameless.id);
     const refused = await saveParsedResume(nameless.id, pdf("BT /F1 12 Tf 72 720 Td (x) Tj ET"), { profile: parsed, resumeText: "x", usedFallback: false });
     check("a resume with no name anywhere is refused as no_name", !refused.ok && refused.failure === "no_name", JSON.stringify(refused));
     check("and nothing is stored for it", !(await db.profile.findUnique({ where: { userId: nameless.id } })) && !(await storage.get(`resumes/${nameless.id}/resume.pdf`)));
 
     // 4. The review screen's save.
-    const user = await db.user.create({ data: { email: `replace-${stamp}@swipeapply.local`, name: "Replace Smoke" } });
+    const user = await db.user.create({ data: { email: `replace-${stamp}@wingman.local`, name: "Replace Smoke" } });
     users.push(user.id);
     await db.profile.create({ data: { userId: user.id, isTest: true, resumeKey: `resumes/${user.id}/resume.pdf`, resumeText: "x", fullName: "Replace Smoke", email: user.email, phone: "+91 98888 77777", city: "Pune", country: "India", linkedin: "linkedin.com/in/bare-link", currentTitle: "Backend Engineer", skills: ["Go"], experience: [], education: [], rawJson: {} } });
     const saved = Array.from({ length: 80 }, (_, i) => ({ userId: user.id, key: customQuestionKey(`replace smoke ${stamp} ${i}`), question: `Question ${i}`, answer: `answer ${i}`, source: i % 2 ? "user" : "derived" }));

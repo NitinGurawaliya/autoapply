@@ -32,10 +32,10 @@ async function load(slug: string): Promise<PublicJob | null> {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const job = await load((await params).slug);
-  if (!job) return { title: "SwipeApply", robots: { index: false, follow: false } };
+  if (!job) return { title: "Wingman", robots: { index: false, follow: false } };
   const title = `${job.title} at ${job.company.name}`;
   const description = job.closedAt
-    ? `${job.company.name} has closed this job. See open jobs like it on SwipeApply.`
+    ? `${job.company.name} has closed this job. See open jobs like it on Wingman.`
     : (job.summary ?? `${job.title} at ${job.company.name}. Upload your resume once and your agent applies for you.`);
   const url = absoluteUrl(jobPath(job));
   return {
@@ -46,7 +46,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     // Indexed only while the page carries its JobPosting data (Phase W7, docs/employers/TDD.md 4.2): an open job of a
     // public source, read in the last 3 days. Closed, Naukri and stale jobs stay out of search.
     robots: jobPostingJsonLd(job, url) ? { index: true, follow: true } : { index: false, follow: false },
-    openGraph: { type: "website", siteName: "SwipeApply", title, description, url },
+    openGraph: { type: "website", siteName: "Wingman", title, description, url },
     twitter: { card: "summary_large_image", title, description },
   };
 }

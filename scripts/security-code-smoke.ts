@@ -35,7 +35,7 @@ async function waitForPending(id: string) {
 }
 
 async function main() {
-  const user = await db.user.findUnique({ where: { email: "t12-check@swipeapply.local" } });
+  const user = await db.user.findUnique({ where: { email: "t12-check@wingman.local" } });
   const job = await db.job.findUnique({ where: { source_externalId: { source: "mock", externalId: "greenhouse" } } });
   if (!user || !job) throw new Error("test user or mock job missing");
   const app = await db.application.create({

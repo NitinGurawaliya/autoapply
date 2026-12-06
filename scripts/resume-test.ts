@@ -59,7 +59,7 @@ async function main() {
   check("a link's text is not taken as the link, a bare address gets https://", links.linkedin === null && links.github === "https://github.com/me" && links.portfolio === "https://me.dev/work", JSON.stringify([links.linkedin, links.github, links.portfolio]));
 
   // 3. A replace against the database.
-  const user = await db.user.create({ data: { email: `resume-test-${Date.now()}@swipeapply.local`, name: "Resume Test" } });
+  const user = await db.user.create({ data: { email: `resume-test-${Date.now()}@wingman.local`, name: "Resume Test" } });
   try {
     await db.profile.create({ data: { userId: user.id, resumeKey: `resumes/${user.id}/resume.pdf`, resumeText: "old", fullName: "Hand Fixed Name", email: user.email, phone: "+91 98888 77777", city: "Bengaluru", country: "India", currentTitle: "Frontend Engineer", skills: ["React"], experience: [{ title: "Frontend Engineer", company: "Old Co" }], education: [], rawJson: {} } });
     await db.answer.createMany({ data: [

@@ -23,7 +23,7 @@ model User {
   applicationSecret   String?
   applicationSecretAt DateTime?
   // Y10 (docs/whatsapp-onboarding/TDD.md 4.3): google | whatsapp (Get started in the chat) | phone_web (a code on
-  // /sign-in for a new number). A phone-made user's email is a placeholder in users.swipeapply.invalid (lib/placeholder-email.ts).
+  // /sign-in for a new number). A phone-made user's email is a placeholder in users.wingman.invalid (lib/placeholder-email.ts).
   createdVia          String    @default("google")
 
   profile      Profile?
@@ -770,7 +770,7 @@ model FunnelEvent {
   @@index([detail])
 }
 
-// Phase Y, Y2 (docs/whatsapp/TDD.md 4.3, modules/whatsapp): SwipeApply on WhatsApp through Meta's Cloud API. The link is the
+// Phase Y, Y2 (docs/whatsapp/TDD.md 4.3, modules/whatsapp): Wingman on WhatsApp through Meta's Cloud API. The link is the
 // user's opt-in. `phone` is the only copy of the number anywhere: never logged, never in an event, shown masked.
 model WhatsAppLink {
   userId         String    @id

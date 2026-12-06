@@ -12,7 +12,7 @@ function check(name: string, ok: boolean, detail = "") {
 const BASE = "http://localhost:3000";
 
 async function main() {
-  const user = await db.user.findUnique({ where: { email: "t12-check@swipeapply.local" } });
+  const user = await db.user.findUnique({ where: { email: "t12-check@wingman.local" } });
   const other = await db.job.findFirst({ where: { source: "greenhouse" } });
   if (!user || !other) throw new Error("test user or greenhouse job missing");
   const token = randomBytes(16).toString("hex");
@@ -62,7 +62,7 @@ async function main() {
     await page.getByRole("button", { name: "Your profile and sign out" }).click();
     const menu = page.getByRole("menu");
     const menuText = await menu.innerText();
-    check("profile menu shows the email and Sign out", menuText.includes("t12-check@swipeapply.local") && (await menu.getByRole("button", { name: "Sign out" }).isVisible()));
+    check("profile menu shows the email and Sign out", menuText.includes("t12-check@wingman.local") && (await menu.getByRole("button", { name: "Sign out" }).isVisible()));
     const links = ["Saved answers", "Fill your gaps", "Governance", "Account and data"];
     check("profile menu links Saved answers, Fill your gaps, Governance, Account and data", links.every((label) => menuText.includes(label)));
     await page.keyboard.press("Escape");

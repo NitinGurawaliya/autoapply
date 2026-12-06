@@ -13,7 +13,7 @@ function check(name: string, ok: boolean, detail = "") {
 }
 
 async function main() {
-  const user = await db.user.findUniqueOrThrow({ where: { email: "t12-check@swipeapply.local" }, include: { profile: true } });
+  const user = await db.user.findUniqueOrThrow({ where: { email: "t12-check@wingman.local" }, include: { profile: true } });
   if (!user.profile?.isTest) throw new Error("t12-check must be a test profile");
   const job = await db.job.findFirstOrThrow({ where: { source: "mock" } });
   const keys = ["free_text", customQuestionKey("Why this role?"), "accept_ai_essays"];
@@ -28,7 +28,7 @@ async function main() {
   try {
     await db.answer.deleteMany({ where: { userId: user.id, key: { in: keys } } });
     // 30 Oct: no permission question; "No" to drafts makes the essay the user's.
-    await db.answer.create({ data: { userId: user.id, key: "accept_ai_essays", question: "May SwipeApply draft essay answers?", answer: "No", source: "user" } });
+    await db.answer.create({ data: { userId: user.id, key: "accept_ai_essays", question: "May Wingman draft essay answers?", answer: "No", source: "user" } });
     const first = await run();
     const asked = (first.pendingQuestions as Array<{ key: string }>) ?? [];
     check("after 'No' to drafts the essay is asked", first.status === "needs_input" && asked.some((q) => q.key === customQuestionKey("Why this role?")), `${first.status} ${JSON.stringify(asked.map((q) => q.key))}`);

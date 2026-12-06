@@ -1,4 +1,4 @@
-# TASKS — SwipeApply
+# TASKS — Wingman
 
 The index of every task, one line each, linked to its full entry (Do, Done when, the Done line once it lands). Pick the next open task here, then read only its entry and what that entry links. Full entries live in `docs/tasks/<phase>.md` for the phases before K and in `docs/<feature>/TASKS.md` for a feature with a design (`docs/naukri/`). Status is marked in the entry first, then mirrored here. Process: CLAUDE.md "Design to tasks".
 
@@ -372,7 +372,7 @@ Design: [docs/feed/TDD.md](feed/TDD.md). Tasks: [docs/feed/TASKS.md](feed/TASKS.
 - [x] [X5 — Apply to all that fit](feed/TASKS.md#x5)
 - [x] [X6 — The employer in the feed](feed/TASKS.md#x6)
 
-## Phase Y — SwipeApply on WhatsApp: the app, optional (owner, 26 Nov)
+## Phase Y — Wingman on WhatsApp: the app, optional (owner, 26 Nov)
 
 Design: [docs/whatsapp/TDD.md](whatsapp/TDD.md) (v1, 26 Nov; the seven decisions in its section 11 closed with the owner the same day). Tasks: [docs/whatsapp/TASKS.md](whatsapp/TASKS.md), in build order, behind `WHATSAPP_ENABLED` until W7. Y1 before any template is submitted.
 

@@ -12,6 +12,6 @@ export async function GET() {
   if (!limit.ok) return NextResponse.json({ error: "rate_limited" }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } });
   const data = await exportAccount(user.id);
   return new NextResponse(JSON.stringify(data, null, 2), {
-    headers: { "Content-Type": "application/json", "Content-Disposition": 'attachment; filename="swipeapply-my-data.json"', "Cache-Control": "private, no-store" },
+    headers: { "Content-Type": "application/json", "Content-Disposition": 'attachment; filename="wingman-my-data.json"', "Cache-Control": "private, no-store" },
   });
 }

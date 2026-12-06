@@ -1,5 +1,5 @@
 {
-  "name": "SwipeApply",
+  "name": "Wingman",
   "version": "1.0.0",
   "description": "A governed AI agent that applies to jobs for a candidate after they swipe right. It reads the live application form, fills only facts the candidate has provided, asks the candidate for anything missing, and submits only when its governance rules pass.",
   "agent_type": "workflow",

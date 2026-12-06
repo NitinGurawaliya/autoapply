@@ -56,7 +56,7 @@ const RESUME = [
 
 async function main() {
   const stamp = Date.now();
-  const user = await db.user.create({ data: { email: `prefs-${stamp}@swipeapply.local`, name: "Meera Iyer" } });
+  const user = await db.user.create({ data: { email: `prefs-${stamp}@wingman.local`, name: "Meera Iyer" } });
   const sessionToken = randomBytes(16).toString("hex");
   await db.session.create({ data: { sessionToken, userId: user.id, expires: new Date(Date.now() + 1_800_000) } });
   const headers = { cookie: `authjs.session-token=${sessionToken}`, "Content-Type": "application/json" };

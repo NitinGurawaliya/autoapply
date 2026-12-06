@@ -28,7 +28,7 @@ const FAKE_NOTIFICATION = `
 `;
 
 async function main() {
-  const user = await db.user.findUnique({ where: { email: "t12-check@swipeapply.local" } });
+  const user = await db.user.findUnique({ where: { email: "t12-check@wingman.local" } });
   const other = await db.job.findFirst({ where: { source: "greenhouse" }, include: { company: true } });
   if (!user || !other) throw new Error("test user or greenhouse job missing");
   const company = other.company.name;

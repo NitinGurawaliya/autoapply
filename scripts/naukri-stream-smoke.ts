@@ -47,7 +47,7 @@ async function main() {
   const login = await fakeLogin();
 
   async function makeUser(label: string, isTest: boolean) {
-    const user = await db.user.create({ data: { email: `naukri-stream-${label}-${Date.now()}@swipeapply.local`, name: `Stream ${label}` } });
+    const user = await db.user.create({ data: { email: `naukri-stream-${label}-${Date.now()}@wingman.local`, name: `Stream ${label}` } });
     await db.profile.create({ data: { userId: user.id, isTest, resumeKey: "x", resumeText: "x", fullName: `Stream ${label}`, email: user.email, skills: [], experience: [], education: [], rawJson: {} } });
     return user;
   }
