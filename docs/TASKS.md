@@ -397,5 +397,5 @@ Onboarding on WhatsApp and the phone number as the account (owner, 5 Dec): desig
 - [~] [Y16 — Google retired, and Change number](whatsapp-onboarding/TASKS.md#y16)
 - [x] [Y17 — Faster replies: the dots at once, a faster queue, a timing line](whatsapp-onboarding/TASKS.md#y17)
 - [x] [Y18 — The "what we found" message after the resume](whatsapp-onboarding/TASKS.md#y18)
-- [ ] [Y19 — The preferences form (a WhatsApp Flow)](whatsapp-onboarding/TASKS.md#y19)
+- [~] [Y19 — The preferences form (a WhatsApp Flow)](whatsapp-onboarding/TASKS.md#y19)
 - [ ] [Y20 — The roles form, and the timed run](whatsapp-onboarding/TASKS.md#y20)

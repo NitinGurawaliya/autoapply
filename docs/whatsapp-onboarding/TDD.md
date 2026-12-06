@@ -391,7 +391,7 @@ WhatsApp's buttons offer 3 choices and its lists one pick, so several answers in
 | 4 | submits the form | the "what we found" message with the job count |
 | 5 | Looks right | the first card at once, "11 more today" |
 
-Open with the owner: whether a Yes or No field in a form satisfies "asked once" for the acknowledgements (§11, D3; the rule in CLAUDE.md); whether sending the PDF can be the agreement (Get started's tap goes, 4 messages); whether Meta asks for business verification before Flows (Y19's first step sends a test Flow to find out). The LinkedIn tip stays the answer for people without a resume: LinkedIn's own More → Save to PDF, read by the same reader.
+Open with the owner: whether a Yes or No field in a form satisfies "asked once" for the acknowledgements (§11, D3; the rule in CLAUDE.md); whether sending the PDF can be the agreement (Get started's tap goes, 4 messages); whether Meta asks for business verification before Flows: it does (6 Dec: a draft Flow sent to an open window was refused with `139000 Blocked by Integrity`; the WABA's business verification is `pending_submission`), so the form waits on the owner verifying the business. The LinkedIn tip stays the answer for people without a resume: LinkedIn's own More → Save to PDF, read by the same reader.
 
 ---
 
