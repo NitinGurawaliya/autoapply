@@ -480,10 +480,29 @@ async function fillOne(page: Page, value: ResolvedValue) {
       return;
     }
     case "checkbox-group": {
-      for (const choice of value.value.split(/\n/).map((line) => line.trim()).filter(Boolean)) {
-        const pick = bestOption(await block.locator("label").allInnerTexts(), choice);
-        if (pick) await clickExact(block.locator("label"), pick);
+      // Each box by its own label, clicked natively inside the page and read back (7 Dec, Genpact: "Please share your
+      // shift preference" had its label clicked, no box was ticked, and Workday refused the page as empty).
+      const boxes = block.locator('input[type="checkbox"]');
+      const labels = await boxes.evaluateAll((inputs) => inputs.map((input) => ((input.id ? document.querySelector(`label[for="${CSS.escape(input.id)}"]`)?.textContent : null) ?? input.closest("div")?.querySelector("label")?.textContent ?? input.getAttribute("aria-label") ?? "").trim()));
+      let wanted = value.value.split(/\n/).map((line) => line.trim()).filter(Boolean);
+      // "Day Job, Flex Job": two choices when every part is one of the boxes.
+      const parts = wanted.length === 1 ? wanted[0].split(/[,;]/).map((part) => part.trim()).filter(Boolean) : [];
+      if (parts.length > 1 && parts.every((part) => bestOption(labels, part))) wanted = parts;
+      let matched = 0;
+      let ticked = 0;
+      for (const choice of wanted) {
+        const at = labels.indexOf(bestOption(labels, choice) ?? "");
+        if (at < 0) continue;
+        matched += 1;
+        const box = boxes.nth(at);
+        if (!(await box.isChecked().catch(() => false))) {
+          await box.evaluate((input) => (input as HTMLInputElement).click());
+          await page.waitForTimeout(300);
+        }
+        if (await box.isChecked().catch(() => false)) ticked += 1;
       }
+      if (matched === 0) throw new NeedsAnswerError({ key: value.key, label: value.label, type: "checkbox-group", options: labels.filter(Boolean), required: value.required ?? true });
+      if (ticked === 0) throw new Error(`Workday did not take the ticks for "${value.label.slice(0, 60)}"`);
       return;
     }
     case "date": {

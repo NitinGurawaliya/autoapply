@@ -43,6 +43,13 @@ const SEARCHES = `<!doctype html><body><div data-automation-id="applyFlowMyInfoP
   </script>
 </div></body>`;
 
+// D (7 Dec, third try at Genpact): a required group of checkboxes whose labels pass no click to their boxes.
+const GROUP = `<!doctype html><body><div data-automation-id="applyFlowPage">
+  <div data-automation-id="formField-shift" data-swipe-field="0"><fieldset><legend>Please share your shift preference*</legend>
+    ${["Night Job", "Day Job", "Flex Job", "Evening Job", "Rotating Shift"].map((text, at) => `<div><input type="checkbox" id="s${at}" style="opacity:0"><label onclick="event.preventDefault()">${text}</label></div>`).join("")}
+  </fieldset></div>
+</div></body>`;
+
 async function main() {
   check("chosen item that is the answer holds", promptHolds(["Jaypee University of Information Technology"], "Jaypee University of Information Technology", "school"));
   check("how did you hear: any chosen entry holds", promptHolds(["Linkedin"], "Job Board", "how_heard"));
@@ -91,6 +98,14 @@ async function main() {
     const searchSeconds = (Date.now() - searchStarted) / 1000;
     check("C: a search whose Enter chose the match ends there", searched.error === "" && searched.fields.length === 2 && searchSeconds < 40, `${searched.error} ${searchSeconds.toFixed(1)} s`);
     check("C: the chosen items are the answers", (await page.locator(`${at(0)} [data-automation-id="selectedItem"]`).innerText()) === "Linkedin" && (await page.locator(`${at(1)} [data-automation-id="selectedItem"]`).count()) === 1);
+    for (const [answer, want] of [["Day Job", "Day Job"], ["Day Job, Flex Job", "Day Job|Flex Job"]] as const) {
+      await page.setContent(GROUP);
+      const group = await workdayAdapter
+        .fill(page, [{ key: "shift_preference", label: "Please share your shift preference", value: answer, source: "guessed", selector: at(0), type: "checkbox-group", required: true }])
+        .then(() => "", (thrown: Error) => thrown.message.split("\n")[0]);
+      const ticked = await page.locator('input[type="checkbox"]').evaluateAll((inputs) => inputs.filter((input) => (input as HTMLInputElement).checked).map((input) => input.nextElementSibling?.textContent ?? "").join("|"));
+      check(`D: "${answer}" ticks ${want}`, group === "" && ticked === want, `${group} ticked=${ticked}`);
+    }
   } finally {
     await browser.close();
   }
