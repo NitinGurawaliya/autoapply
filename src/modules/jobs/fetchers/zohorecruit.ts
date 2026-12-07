@@ -114,19 +114,24 @@ export async function fetchZohoRecruit(slug: string, options: { known?: Readonly
   for (let job of listed) {
     const externalId = `${page.portal.host}:${job.id}`;
     let listOnly = false;
+    let detailRead = false;
     // An opening in another country (and not remote), or listed as opened past ingest's 60 days, is not stored: its
     // page is not read.
     const abroad = !!job.Country?.trim() && !indian(job) && job.Remote_Job !== true;
     const old = (asDate(job.Date_Opened)?.getTime() ?? Date.now()) < Date.now() - 60 * 86_400_000;
-    if (options.known && !abroad && !old && plainText(job.Job_Description ?? "").length < 50) {
+    const hidden = plainText(job.Job_Description ?? "").length < 50 || !asDate(job.Date_Opened);
+    if (options.known && !abroad && !old && hidden) {
       if (options.known.has(externalId)) listOnly = true;
       else if (detailsLeft > 0 && (indian(job) || unsureLeft > 0)) {
         detailsLeft--;
         if (!indian(job)) unsureLeft--;
         const full = await readZohoJob(page.portal.url, job.id);
-        // Not its date: a list that hides the date keeps the opening dated when first seen (it is listed, so open now);
-        // the page's older date would put it past ingest's cutoff and leave the stored row without text.
-        if (full) job = { ...job, Job_Description: full.Job_Description ?? job.Job_Description, Work_Experience: full.Work_Experience ?? job.Work_Experience };
+        // The page's own date too (8 Dec, owner): Xiarch's "Frontend Developer" showed "Posted today" while its page said
+        // 17 Dec 2025. An opening past ingest's cutoff then leaves the pool (ingest rewrites a stored one with its date).
+        if (full) {
+          detailRead = true;
+          job = { ...job, Job_Description: full.Job_Description ?? job.Job_Description, Work_Experience: full.Work_Experience ?? job.Work_Experience, Date_Opened: full.Date_Opened ?? job.Date_Opened };
+        }
         await new Promise((resolve) => setTimeout(resolve, DETAIL_PAUSE_MS));
       }
     }
@@ -150,7 +155,7 @@ export async function fetchZohoRecruit(slug: string, options: { known?: Readonly
       isRemote: remote,
       ...(opened ? {} : { undated: true }),
       ...(listOnly ? { listOnly: true } : {}),
-      raw: { id: job.id, title, location, remote, jobType: job.Job_Type ?? null, dateOpened: job.Date_Opened ?? null },
+      raw: { id: job.id, title, location, remote, jobType: job.Job_Type ?? null, dateOpened: job.Date_Opened ?? null, ...(detailRead ? { detailRead } : {}) },
     });
   }
   return jobs;

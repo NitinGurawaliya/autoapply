@@ -94,9 +94,13 @@ export async function ingestCompany(company: IngestCompany, cutoff: number, opti
   // Postings already stored for this company: a list-then-detail board (Workday) reads only the new ones in full.
   // 8 Dec: only those stored with a description count; one whose detail read failed is read in full again (before,
   // 438 pool jobs, mostly Workday and Zoho, kept no text forever and so were never read by the model).
-  const knownRows = await db.$queryRaw<Array<{ externalId: string }>>`
-    SELECT "externalId" FROM "Job" WHERE "companyId" = ${company.id} AND source = ${company.source} AND length(coalesce(description, '')) >= 50`;
-  const known = new Set(knownRows.map((row) => row.externalId));
+  // A Zoho opening also needs its date: one stored undated and never read from its own page is read again (8 Dec).
+  const storedRows = await db.$queryRaw<Array<{ externalId: string; known: boolean }>>`
+    SELECT "externalId", (length(coalesce(description, '')) >= 50
+      AND NOT (source = 'zohorecruit' AND raw->>'dateOpened' IS NULL AND raw->>'detailRead' IS NULL)) AS known
+    FROM "Job" WHERE "companyId" = ${company.id} AND source = ${company.source}`;
+  const known = new Set(storedRows.filter((row) => row.known).map((row) => row.externalId));
+  const stored = new Set(storedRows.map((row) => row.externalId));
   let jobs: FetchedJob[];
   try {
     jobs = await fetchCompany(company.source, company.slug, known, options.http);
@@ -112,7 +116,9 @@ export async function ingestCompany(company: IngestCompany, cutoff: number, opti
     }
   }
   const indiaListed = jobs.filter((job) => INDIA.has(tagPosting(job).eligibility)).length;
-  const kept = jobs.filter((job) => job.postedAt.getTime() >= cutoff && storedFromBoard(company.source, job, company.keepAbroad));
+  // A stored posting is written even past the cutoff, so a date learnt later (a Zoho opening first stored undated)
+  // replaces the stored one and takes it out of the pool.
+  const kept = jobs.filter((job) => (job.postedAt.getTime() >= cutoff || stored.has(job.externalId)) && storedFromBoard(company.source, job, company.keepAbroad));
   const written = await storeJobs(company, kept);
   const closed = await markClosed(company.id, company.source, jobs.map((job) => job.externalId));
   return { fetched: jobs.length, ...written, closed, indiaListed, listHash };
