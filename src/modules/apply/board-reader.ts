@@ -42,23 +42,71 @@ async function onChallenge(page: Page): Promise<boolean> {
  * the tenant's own page sets its cookies), given that first request's address; by default the origin itself.
  */
 export async function openStealthyBoardReader(owner: string, options: { landing?: (url: URL) => string } = {}): Promise<StealthyBoardReader | null> {
-  const session: StealthyBrowserSession | null = await openStealthyBrowser("about:blank", owner);
+  let session: StealthyBrowserSession | null = await openStealthyBrowser("about:blank", owner);
   if (!session) return null;
+  let page: Page = session.page;
   const stats = { origins: 0, requests: 0, refused: 0 };
   let current = "";
+  // The origin the page was last seen on, kept when a request clears `current` (a lapsed clearance).
+  let previous = "";
   // Requests run one at a time: the page is one tab, and a board is read gently anyway.
   let chain: Promise<unknown> = Promise.resolve();
 
+  // Where the page really is: its own location, read in the page. Playwright's page.url() is the last address it was
+  // told of, which stays on the earlier tenant when the tab is closed or stops answering. Null: the page is gone.
+  const whereIs = async (): Promise<URL | null> => {
+    // A few tries: a page still navigating has no context to read for a moment ("Execution context was destroyed").
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      if (page.isClosed()) return null;
+      const href = await Promise.race([page.evaluate(() => location.href).catch(() => null), wait(10_000).then(() => null)]);
+      if (href) return new URL(href);
+      await wait(1000);
+    }
+    return null;
+  };
+
+  // The tab to read in: the session's page, or another open tab of the same Chrome when that one was closed.
+  const livePage = async (s: StealthyBrowserSession): Promise<Page> => {
+    if (!page.isClosed()) return page;
+    return s.context.pages().find((candidate) => !candidate.isClosed()) ?? (await s.context.newPage());
+  };
+
+  // One navigation: through SeleniumBase (stealthier), else Playwright's own goto. Returns where the page landed.
+  const navigate = async (s: StealthyBrowserSession, url: string): Promise<{ reply: string; landed: URL | null }> => {
+    const reply = await s.command(`GOTO ${url}`, 60_000);
+    page = await livePage(s);
+    if (!reply.startsWith("OK")) await page.goto(url, { waitUntil: "domcontentloaded", timeout: 45_000 }).catch(() => undefined);
+    else await page.waitForLoadState("domcontentloaded", { timeout: 45_000 }).catch(() => undefined);
+    return { reply, landed: await whereIs() };
+  };
+
+  // A fresh Chrome in place of one that stopped navigating.
+  const relaunch = async (): Promise<StealthyBrowserSession> => {
+    await session?.close().catch(() => undefined);
+    session = await openStealthyBrowser("about:blank", owner);
+    if (!session) throw new Error("the stealthy Chrome could not be started again");
+    page = session.page;
+    return session;
+  };
+
   const open = async (origin: string, first: URL) => {
     const url = options.landing?.(first) ?? `${origin}/`;
-    const reply = await session.command(`GOTO ${url}`, 60_000);
-    if (!reply.startsWith("OK")) await session.page.goto(url, { waitUntil: "domcontentloaded", timeout: 45_000 });
-    else await session.page.waitForLoadState("domcontentloaded", { timeout: 45_000 }).catch(() => undefined);
+    if (!session) throw new Error("the stealthy Chrome is closed");
+    let { reply, landed } = await navigate(session, url);
+    // 6 Dec: partway through a run one GOTO took over 60 s, and from then on every tenant "sent the browser" to the
+    // tenant read before it: the Chrome no longer moved (468 of 601 companies failed). A page that did not move off
+    // the earlier tenant, a page that is gone, or a GOTO that failed is that state, not the site's redirect: the read
+    // goes on in a fresh Chrome, once.
+    const stuck = !landed || !reply.startsWith("OK") || (landed.origin !== origin && landed.origin === previous);
+    if (stuck && landed?.origin !== origin) {
+      console.log(`board-reader: Chrome stuck opening ${url} (${reply}; page at ${landed ? landed.href : "nothing, the tab is gone"}): starting a fresh Chrome`);
+      ({ reply, landed } = await navigate(await relaunch(), url));
+    }
     stats.origins += 1;
     // Cloudflare's managed challenge clears itself in a real Chrome within a few seconds; an interactive one is for
     // the person at the window.
     const started = Date.now();
-    while (await onChallenge(session.page)) {
+    while (await onChallenge(page)) {
       if (Date.now() - started > CHALLENGE_WAIT_MS) {
         stats.refused += 1;
         throw new Error(`${new URL(origin).hostname} refused (bot check in the stealthy Chrome, not cleared in ${Math.round(CHALLENGE_WAIT_MS / 1000)} s)`);
@@ -67,7 +115,9 @@ export async function openStealthyBoardReader(owner: string, options: { landing?
     }
     // A site that sent the browser elsewhere cannot be read from its own page: the request would be cross-site and the
     // browser blocks it ("Failed to fetch"). 23 Nov, Qualcomm: Workday's maintenance page (community.workday.com).
-    const landed = new URL(session.page.url());
+    landed = (await whereIs()) ?? landed;
+    if (!landed) throw new Error(`${new URL(origin).hostname} not available: the browser tab closed while opening ${url}`);
+    previous = landed.origin;
     if (landed.origin !== origin) throw new Error(`${new URL(origin).hostname} not available: the career site sent the browser to ${landed.hostname}${landed.pathname}`);
     current = origin;
   };
@@ -76,15 +126,21 @@ export async function openStealthyBoardReader(owner: string, options: { landing?
     const address = new URL(url);
     if (address.origin !== current) await open(address.origin, address);
     stats.requests += 1;
-    const reply = await session.page.evaluate(
-      async ({ url, init }) => {
-        const response = await fetch(url, { method: init?.method ?? "GET", headers: init?.headers, body: init?.body, credentials: "include" });
-        const headers: Record<string, string> = {};
-        response.headers.forEach((value, name) => (headers[name.toLowerCase()] = value));
-        return { status: response.status, ok: response.ok, headers, text: await response.text() } as InPageReply;
-      },
-      { url, init },
-    );
+    const reply = await page
+      .evaluate(
+        async ({ url, init }) => {
+          const response = await fetch(url, { method: init?.method ?? "GET", headers: init?.headers, body: init?.body, credentials: "include" });
+          const headers: Record<string, string> = {};
+          response.headers.forEach((value, name) => (headers[name.toLowerCase()] = value));
+          return { status: response.status, ok: response.ok, headers, text: await response.text() } as InPageReply;
+        },
+        { url, init },
+      )
+      .catch((error: unknown) => {
+        // 6 Dec, Walmart: the tab closed under a read. The next request opens the site again, in a live tab.
+        if (page.isClosed()) current = "";
+        throw error;
+      });
     if (reply.status === 429 || (reply.status === 403 && reply.headers["cf-mitigated"])) {
       stats.refused += 1;
       // The clearance may have lapsed: the next request on this origin opens the site again.
@@ -105,5 +161,5 @@ export async function openStealthyBoardReader(owner: string, options: { landing?
       return next;
     },
   };
-  return { http, stats, close: () => session.close() };
+  return { http, stats, close: async () => session?.close() };
 }

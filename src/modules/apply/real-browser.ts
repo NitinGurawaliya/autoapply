@@ -70,8 +70,11 @@ export class StealthyBrowserManager {
   private buffer = "";
   // A proxied launch's own working folder (SeleniumBase writes the proxy's sign-in extension there), removed on close.
   private workDir: string | null = null;
-  // Replies to commands arrive in order, one line each; each waiter takes the next "OK"/"ERR" line.
-  private waiters: ((line: string) => void)[] = [];
+  // The launcher answers every command with exactly one "OK"/"ERR" line, in the order sent; each sent command stays
+  // here until its own reply arrives. A command that timed out is kept, marked abandoned, so its late reply is
+  // dropped instead of being taken as the answer to the next command (6 Dec: a GOTO that took over 60 s answered
+  // after Node had given up on it).
+  private waiters: { line: string; abandoned: boolean; resolve: (line: string) => void }[] = [];
 
   constructor(private cdpPort: number = 0) {}
 
@@ -98,8 +101,9 @@ export class StealthyBrowserManager {
     if (line === "OK QUIT") return;
     if (line.startsWith("OK ") || line.startsWith("ERR ")) {
       const waiter = this.waiters.shift();
-      if (waiter) waiter(line);
-      else record(`#${this.id} unexpected reply: ${line}`);
+      if (!waiter) record(`#${this.id} unexpected reply: ${line}`);
+      else if (waiter.abandoned) record(`#${this.id} late reply, dropped (${waiter.line.split(" ")[0]} had timed out): ${line}`);
+      else waiter.resolve(line);
       return;
     }
     if (line === "CLOSING") return;
@@ -147,7 +151,7 @@ export class StealthyBrowserManager {
       child.on("exit", (code) => {
         settle.reject(new Error(`SeleniumBase launcher exited with code ${code} before READY`));
         // Replies that will never come
-        for (const waiter of this.waiters.splice(0)) waiter(`ERR EXIT launcher exited with code ${code}`);
+        for (const waiter of this.waiters.splice(0)) if (!waiter.abandoned) waiter.resolve(`ERR EXIT launcher exited with code ${code}`);
       });
     });
 
@@ -181,15 +185,18 @@ export class StealthyBrowserManager {
     const child = this.process;
     if (!child || child.exitCode !== null || !child.stdin?.writable) return Promise.resolve("ERR launcher not running");
     return new Promise((resolve) => {
+      const waiter = {
+        line,
+        abandoned: false,
+        resolve: (reply: string) => {
+          clearTimeout(timer);
+          resolve(reply);
+        },
+      };
       const timer = setTimeout(() => {
-        const index = this.waiters.indexOf(waiter);
-        if (index >= 0) this.waiters.splice(index, 1);
+        waiter.abandoned = true;
         resolve(`ERR ${line.split(" ")[0]} no reply within ${timeoutMs} ms`);
       }, timeoutMs);
-      const waiter = (reply: string) => {
-        clearTimeout(timer);
-        resolve(reply);
-      };
       this.waiters.push(waiter);
       child.stdin!.write(`${line}\n`);
     });
