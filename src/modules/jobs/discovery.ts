@@ -186,14 +186,15 @@ export async function recordChecked(
   candidate: { name: string; stage: string | null; from: string },
   result: Awaited<ReturnType<typeof checkCandidate>>,
   log: (line: string) => void = () => undefined,
-  options: { watchAll?: boolean } = {},
+  options: { watchAll?: boolean; anyIndia?: boolean } = {},
 ) {
   const source = board.source;
   let status = "not_on_board";
   if (result.slug) {
     // Phase M (M3, owner 7 Nov): with `watchAll` every board that answers is watched, India jobs or not; its first tier
     // comes from what it lists and tick mode reads it at that tier's pace (cadence.ts). Otherwise the board's own rule.
-    const passes = result.indiaJobs >= board.minIndiaJobs && (!board.needsFresh || result.freshIndiaJobs >= 1);
+    // `anyIndia` (owner, 8 Dec, city lists): one open India job of any age; the company is then read for what comes next.
+    const passes = (options.anyIndia && result.indiaJobs >= 1) || (result.indiaJobs >= board.minIndiaJobs && (!board.needsFresh || result.freshIndiaJobs >= 1));
     status = passes || options.watchAll ? "added" : "few_india_jobs";
     if (status === "added") {
       const tier = result.indiaJobs > 0 ? "active" : result.openJobs > 0 ? "open" : "empty";

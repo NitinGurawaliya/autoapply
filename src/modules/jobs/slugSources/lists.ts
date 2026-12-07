@@ -46,6 +46,16 @@ export const SLUG_LISTS: SlugList[] = [
     version: "live",
     ownerApproved: "owner, 8 Dec 2026: full permission from the site's owner; board links only",
   },
+  // Owner's decision, 8 Dec: startuparena.gg's Indian city maps (its robots.txt allows them; its terms have no scraping
+  // clause). Company names only, read from the map pages (startupArena.ts); each name's board is guessed and checked on
+  // the board's own API. Its company pages, /api/ and job data are not read.
+  {
+    name: "startuparena",
+    licence: "none",
+    source: "https://startuparena.gg/<city>/map for bangalore, mumbai, hyderabad, delhi, chennai, gurgaon",
+    version: "live",
+    ownerApproved: "owner, 8 Dec 2026: company names from the city maps",
+  },
   // Known and refused: its data is non-commercial only.
   { name: "feashliaa", licence: "CC-BY-NC-4.0", source: "https://github.com/Feashliaa/job-board-aggregator", version: "-" },
 ];

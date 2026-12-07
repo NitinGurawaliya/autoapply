@@ -151,6 +151,8 @@ export async function verifySeeds(
     from: string;
     recheck?: boolean;
     watchAll?: boolean;
+    /** Owner, 8 Dec: one open India job of any age passes (a company of a city list is kept for the jobs it posts later). */
+    anyIndia?: boolean;
     log?: (line: string) => void;
     /** Only the slugs of this shard (`index` of `count`), so several runs can share one board without overlap. */
     shard?: { index: number; count: number };
@@ -230,14 +232,14 @@ export async function verifySeeds(
           result.valid += 1;
           result.openJobs += found.openJobs;
           result.indiaJobs += found.indiaJobs;
-          const passes = options.watchAll || (found.indiaJobs >= board.minIndiaJobs && (!board.needsFresh || found.freshIndiaJobs >= 1));
+          const passes = options.watchAll || (options.anyIndia && found.indiaJobs >= 1) || (found.indiaJobs >= board.minIndiaJobs && (!board.needsFresh || found.freshIndiaJobs >= 1));
           if (passes) {
             result.passing += 1;
             if (result.examples.length < 15) result.examples.push(`${found.slug} (${found.indiaJobs} India jobs)`);
           }
         }
         if (options.write) {
-          const status = await recordChecked(board, { name: slug, stage: null, from: options.from }, found, log, { watchAll: options.watchAll });
+          const status = await recordChecked(board, { name: slug, stage: null, from: options.from }, found, log, { watchAll: options.watchAll, anyIndia: options.anyIndia });
           if (status === "added") result.added += 1;
         }
         note(false);
