@@ -36,6 +36,16 @@ export const SLUG_LISTS: SlugList[] = [
     version: "sha256:0ec7f58d2d1f0bc9",
     ownerApproved: "owner, 24 Nov 2026: names only",
   },
+  // Owner's decision, 8 Dec: bangalorestartupmap.com is a friend's product and its owner gave full permission to read it.
+  // Read live every day (startupMap.ts): only the job-board links on each company page; every board is checked on its
+  // own API like any other list's.
+  {
+    name: "bangalorestartupmap",
+    licence: "none",
+    source: "https://www.bangalorestartupmap.com/sitemap.xml (company pages' job-board links)",
+    version: "live",
+    ownerApproved: "owner, 8 Dec 2026: full permission from the site's owner; board links only",
+  },
   // Known and refused: its data is non-commercial only.
   { name: "feashliaa", licence: "CC-BY-NC-4.0", source: "https://github.com/Feashliaa/job-board-aggregator", version: "-" },
 ];
