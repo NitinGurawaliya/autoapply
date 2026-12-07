@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { readerRules, type ReaderRules } from "@/modules/governance";
-import { jobAgeFor, matchesCompany } from "@/modules/jobs/fetchers/naukriBuckets";
+import { jobAgeFor, matchesCompany, pagesFor } from "@/modules/jobs/fetchers/naukriBuckets";
 import type { SiteListing } from "@/modules/jobs/fetchers/siteListing";
 import { storeSiteListings } from "@/modules/jobs/ingest";
 import { embedPendingJobs } from "@/modules/jobs/semantic";
@@ -92,7 +92,8 @@ async function readBucket(
   let failed: string | null = null;
   let listed = 0;
   const jobAge = jobAgeFor(bucket.lastReadAt, deps.now(), company ? "company" : "search");
-  for (let pageNo = 1; pageNo <= rules.pages_per_bucket; pageNo += 1) {
+  const pages = pagesFor(bucket, rules);
+  for (let pageNo = 1; pageNo <= pages; pageNo += 1) {
     if (used.pages + counts.pages >= rules.max_pages_per_day) {
       stop = "budget";
       break;

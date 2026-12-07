@@ -59,6 +59,11 @@ async function pure() {
     ["EY", "Keynote Systems", false],
   ];
   check("Naukri's spelling of a company still matches, another company never does", pairs.every(([a, c, want]) => b.matchesCompany(a, c) === want), pairs.map(([a, c]) => `${a}~${c}:${b.matchesCompany(a, c)}`).join(" "));
+  const depth = { pages_per_bucket: 2, fresher_pages_per_bucket: 4 };
+  check(
+    "a fresher search reads deeper; other searches, companies and rules without the setting keep the usual pages",
+    b.pagesFor({ kind: "search", experience: 1 }, depth) === 4 && b.pagesFor({ kind: "search", experience: 3 }, depth) === 2 && b.pagesFor({ kind: "search", experience: null }, depth) === 2 && b.pagesFor({ kind: "company", experience: 1 }, depth) === 2 && b.pagesFor({ kind: "search", experience: 1 }, { pages_per_bucket: 2 }) === 2,
+  );
   const rules = readerRules("naukri");
   check("the rules file has the reader's pace and caps", !!rules && rules.buckets_per_run >= 1 && rules.pause_hours_after_challenge >= 1 && rules.every_hours.length >= 1, JSON.stringify(rules)?.slice(0, 120));
 }
@@ -78,7 +83,7 @@ async function database() {
   const search = JSON.parse(readFileSync("tests/fixtures/naukri/search.json", "utf8"));
   const stamp = Date.now();
   const users: string[] = [];
-  const rules = { ...rules0, buckets_per_run: 8, pages_per_bucket: 2, details_per_bucket: 0, max_pages_per_day: 1000, max_details_per_day: 0 };
+  const rules = { ...rules0, buckets_per_run: 8, pages_per_bucket: 2, fresher_pages_per_bucket: 2, details_per_bucket: 0, max_pages_per_day: 1000, max_details_per_day: 0 };
   const base = new Date();
   const person = async (label: string, tracks: string[], city: string, years: number, status = "connected") => {
     const user = await db.user.create({ data: { email: `naukri-reader-${label}-${stamp}@wingman.local` } });

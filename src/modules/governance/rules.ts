@@ -26,6 +26,8 @@ export type SourceRules = z.infer<typeof sourceRulesSchema>;
 const readerRulesSchema = z.object({
   buckets_per_run: z.number().int().min(1),
   pages_per_bucket: z.number().int().min(1),
+  // A fresher search (the lowest experience band) may read this many pages instead (naukriBuckets.ts pagesFor).
+  fresher_pages_per_bucket: z.number().int().min(1).optional(),
   details_per_bucket: z.number().int().min(0),
   seconds_between_pages: z.number().min(1),
   max_pages_per_day: z.number().int().min(1),

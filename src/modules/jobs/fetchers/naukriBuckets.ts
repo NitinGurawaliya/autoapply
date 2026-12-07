@@ -26,6 +26,16 @@ export function bucketKey(search: Pick<NaukriSearch, "keyword" | "location" | "e
   return `${slugPart(search.keyword)}|${search.location ? slugPart(search.location) : ""}|${search.experience ?? ""}`;
 }
 
+/**
+ * How many search pages one bucket may read (7 Dec, owner: more fresher tech jobs). A fresher search (the lowest band)
+ * goes deeper (rules fresher_pages_per_bucket) within the same daily page budget; searches are claimed before company
+ * buckets, so the company ones take what is left. Paging still stops at a page with nothing new.
+ */
+export function pagesFor(bucket: { kind: string; experience: number | null }, rules: { pages_per_bucket: number; fresher_pages_per_bucket?: number }) {
+  const fresher = bucket.kind !== "company" && bucket.experience === EXPERIENCE_BANDS[0];
+  return fresher && rules.fresher_pages_per_bucket ? rules.fresher_pages_per_bucket : rules.pages_per_bucket;
+}
+
 /** The buckets one user's searches fall into, field first as their own run would search them (planSearches). */
 export function bucketsOf(input: BucketInput, limit: number, plan: SearchPlanner = planSearches): Bucket[] {
   const seen = new Set<string>();
