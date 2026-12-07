@@ -62,7 +62,7 @@ export async function readZohoPortal(slug: string) {
   return { portal, items, title: unescape(html.match(/<title>([^<]{1,160})<\/title>/i)?.[1] ?? "").trim() };
 }
 
-/** Every published opening on the portal; one without an opening date is left out (we cannot tell how old it is). */
+/** Every published opening on the portal; one without an opening date is dated when first seen (8 Dec; before, dropped). */
 export async function fetchZohoRecruit(slug: string): Promise<FetchedJob[]> {
   const page = await readZohoPortal(slug);
   if (!page) throw new Error(`zohorecruit ${slug}: no portal`);
@@ -72,8 +72,11 @@ export async function fetchZohoRecruit(slug: string): Promise<FetchedJob[]> {
     if (!parsed.success || parsed.data.Publish === false) continue;
     const job = parsed.data;
     const title = (job.Posting_Title || job.Job_Opening_Name || "").trim();
-    const postedAt = asDate(job.Date_Opened);
-    if (!title || !postedAt) continue;
+    // 8 Dec: many portals hide "Date Opened" (in a sample of 60 empty Zoho companies, 19 listed only undated openings, all
+    // dropped before). A listed opening is open now: it is kept, dated when first seen (FetchedJob.undated).
+    const opened = asDate(job.Date_Opened);
+    const postedAt = opened ?? new Date();
+    if (!title) continue;
     const location = [job.City, job.State, job.Country].filter((part) => part?.trim()).join(", ");
     const remote = job.Remote_Job === true;
     // Experience is a field of its own ("1-3 years"): kept with the description so the tags read it.
@@ -86,6 +89,7 @@ export async function fetchZohoRecruit(slug: string): Promise<FetchedJob[]> {
       applyUrl: `${page.portal.url}/${job.id}/${title.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "")}`,
       postedAt,
       isRemote: remote,
+      ...(opened ? {} : { undated: true }),
       raw: { id: job.id, title, location, remote, jobType: job.Job_Type ?? null, dateOpened: job.Date_Opened ?? null },
     });
   }

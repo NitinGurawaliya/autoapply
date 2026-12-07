@@ -17,7 +17,7 @@ import { activeLearned, LEARNED_RANK } from "@/modules/profile/learning";
 import { companyResultsById, judge } from "./results";
 import { APPLY_BOARDS } from "./pool";
 import { formatSalary } from "./salary";
-import { judgeJobs, type Judgement, type JudgementStore, profileVector } from "./semantic";
+import { judgeJobs, type Judgement, type JudgementStore, profileVector, yearsOver } from "./semantic";
 import { candidateShows, compareSkills, jobSkills } from "./skills";
 import { offStack, STACK_GATED_SOURCES } from "./stack";
 import { requiredYears } from "./tagging";
@@ -515,7 +515,7 @@ function scoreInBand(
 
   const asks = job.requiredYears;
   const have = candidate.yearsExperience ?? 0;
-  const gap = asks == null ? 0 : asks - have;
+  const gap = yearsOver(asks, have);
   const experienceScore = experiencePoints(asks, gap);
   // A big seniority gap can't be offset by a matching title or skills.
   const ceiling = gap >= 4 ? 25 : gap === 3 ? 35 : gap === 2 ? 50 : 100;
@@ -578,7 +578,7 @@ function scoreByMeaning(
 
   const asks = job.requiredYears;
   const have = candidate.yearsExperience ?? 0;
-  const gap = asks == null ? 0 : asks - have;
+  const gap = yearsOver(asks, have);
   const experienceScore = experiencePoints(asks, gap);
   const ceiling = gap >= 4 ? 25 : gap === 3 ? 35 : gap === 2 ? 50 : 100;
 

@@ -181,12 +181,23 @@ export function levelFit(field: keyof typeof FROM_FIELD, job: JudgedJob, years: 
   return levelOn(FROM_FIELD[field], job.title, requiredYears(job.title, job.description), years);
 }
 
+/**
+ * How many years a job asks beyond the candidate's (0 when it asks none, or no more). Owner, 8 Dec: a fresher is not
+ * short for a "1 year" job; most companies take freshers for those, so for under a year of experience 1 year asks none.
+ */
+export function yearsOver(asks: number | null, years: number | null | undefined) {
+  if (asks == null) return 0;
+  const have = years ?? 0;
+  if (have < 1 && asks <= 1) return 0;
+  return Math.round(asks - have);
+}
+
 /** The level rules of levelFit on a verdict already made (the fit path, P6, passes the job's stored years asked). */
 export function levelOn(start: Fit, title: string, asks: number | null, years: number | null): { fit: Fit; note: string | null } {
   let fit = start;
   if (fit === "no") return { fit, note: null };
   const have = years ?? 0;
-  const more = asks == null ? 0 : Math.round(asks - have);
+  const more = yearsOver(asks, years);
   const level = seniorityOf(title);
   let note: string | null = null;
   if (more >= 3) return { fit: "no", note: `asks ${more} more years than you have` };

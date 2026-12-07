@@ -60,7 +60,7 @@ function payOf(job: FetchedJob) {
 }
 
 export function contentHash(job: FetchedJob) {
-  const parts = [job.title, job.location, (job.offices ?? []).join("|"), job.description, job.applyUrl, job.postedAt.toISOString(), job.isRemote ? "remote" : ""];
+  const parts = [job.title, job.location, (job.offices ?? []).join("|"), job.description, job.applyUrl, job.undated ? "undated" : job.postedAt.toISOString(), job.isRemote ? "remote" : ""];
   return createHash("md5").update(parts.join("\u0000")).digest("hex");
 }
 
@@ -166,7 +166,8 @@ export async function storeJobs(company: { id: string; source: string }, kept: F
       changed.slice(i, i + 50).map((job) =>
         db.job.update({
           where: { source_externalId: { source: company.source, externalId: job.externalId } },
-          data: job.listOnly ? { companyId: company.id, fetchedAt: now, closedAt: null } : { ...fields(job), closedAt: null },
+          // An undated posting keeps the date it was first seen (FetchedJob.undated).
+          data: job.listOnly ? { companyId: company.id, fetchedAt: now, closedAt: null } : { ...fields(job), ...(job.undated ? { postedAt: undefined } : {}), closedAt: null },
         }),
       ),
     );
