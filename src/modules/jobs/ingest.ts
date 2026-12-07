@@ -92,7 +92,10 @@ export async function ingestCompany(company: IngestCompany, cutoff: number, opti
     if (listHash && company.listHash && listHash === company.listHash) return { ...empty, unchanged: true };
   }
   // Postings already stored for this company: a list-then-detail board (Workday) reads only the new ones in full.
-  const knownRows = await db.job.findMany({ where: { companyId: company.id, source: company.source }, select: { externalId: true } });
+  // 8 Dec: only those stored with a description count; one whose detail read failed is read in full again (before,
+  // 438 pool jobs, mostly Workday and Zoho, kept no text forever and so were never read by the model).
+  const knownRows = await db.$queryRaw<Array<{ externalId: string }>>`
+    SELECT "externalId" FROM "Job" WHERE "companyId" = ${company.id} AND source = ${company.source} AND length(coalesce(description, '')) >= 50`;
   const known = new Set(knownRows.map((row) => row.externalId));
   let jobs: FetchedJob[];
   try {

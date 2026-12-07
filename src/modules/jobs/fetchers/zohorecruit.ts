@@ -62,15 +62,74 @@ export async function readZohoPortal(slug: string) {
   return { portal, items, title: unescape(html.match(/<title>([^<]{1,160})<\/title>/i)?.[1] ?? "").trim() };
 }
 
-/** Every published opening on the portal; one without an opening date is dated when first seen (8 Dec; before, dropped). */
-export async function fetchZohoRecruit(slug: string): Promise<FetchedJob[]> {
+/** A JavaScript string literal's body, unescaped (\xHH, \uHHHH, \n, \/ and the like). */
+const jsString = (raw: string) =>
+  raw.replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|.)/g, (_, esc: string) =>
+    esc.length > 1 ? String.fromCharCode(parseInt(esc.slice(1), 16)) : ({ n: "\n", r: "\r", t: "\t" } as Record<string, string>)[esc] ?? esc,
+  );
+
+// Job pages read per portal read: the rest wait for the next read (a page is ~1.7 MB).
+const DETAIL_MAX = 40;
+const UNSURE_MAX = 10;
+const DETAIL_PAUSE_MS = 300;
+
+/**
+ * One opening's own page (`/jobs/<portal>/<id>`), which carries it as `var jobs = JSON.parse('[…]')` with its description,
+ * experience and opening date even where the portal's list hides them. Null when the page fails.
+ */
+async function readZohoJob(portalUrl: string, id: string) {
+  const response = await fetch(`${portalUrl}/${id}`, { headers: { Accept: "text/html" }, signal: AbortSignal.timeout(30000) }).catch(() => null);
+  if (!response?.ok) return null;
+  const html = await response.text();
+  const literal = html.match(/var jobs = JSON\.parse\('((?:[^'\\]|\\.)*)'\)/)?.[1];
+  if (!literal) return null;
+  try {
+    const items = z.array(jobSchema).parse(JSON.parse(jsString(literal)));
+    return items.find((item) => item.id === id) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Every published opening on the portal; one without an opening date is dated when first seen (8 Dec; before, dropped).
+ * `known` (ingest only): openings stored with a description. 8 Dec: where the list hides an opening's description, a
+ * known one is kept from the list alone (its stored text stays) and a new one is read from its own page, at most
+ * DETAIL_MAX a read; before, those openings were stored with no text and never reached a feed.
+ */
+export async function fetchZohoRecruit(slug: string, options: { known?: ReadonlySet<string> } = {}): Promise<FetchedJob[]> {
   const page = await readZohoPortal(slug);
   if (!page) throw new Error(`zohorecruit ${slug}: no portal`);
   const jobs: FetchedJob[] = [];
-  for (const item of page.items) {
+  const listed = page.items.flatMap((item) => {
     const parsed = jobSchema.safeParse(item);
-    if (!parsed.success || parsed.data.Publish === false) continue;
-    const job = parsed.data;
+    return parsed.success && parsed.data.Publish !== false ? [parsed.data] : [];
+  });
+  // India openings' pages are read first. One with no country (a remote one, mostly) may not be stored and so is read
+  // again each time: at most UNSURE_MAX of those a read.
+  const indian = (job: { Country?: string | null }) => /india/i.test(job.Country ?? "");
+  listed.sort((a, b) => Number(indian(b)) - Number(indian(a)));
+  let detailsLeft = DETAIL_MAX;
+  let unsureLeft = UNSURE_MAX;
+  for (let job of listed) {
+    const externalId = `${page.portal.host}:${job.id}`;
+    let listOnly = false;
+    // An opening in another country (and not remote), or listed as opened past ingest's 60 days, is not stored: its
+    // page is not read.
+    const abroad = !!job.Country?.trim() && !indian(job) && job.Remote_Job !== true;
+    const old = (asDate(job.Date_Opened)?.getTime() ?? Date.now()) < Date.now() - 60 * 86_400_000;
+    if (options.known && !abroad && !old && plainText(job.Job_Description ?? "").length < 50) {
+      if (options.known.has(externalId)) listOnly = true;
+      else if (detailsLeft > 0 && (indian(job) || unsureLeft > 0)) {
+        detailsLeft--;
+        if (!indian(job)) unsureLeft--;
+        const full = await readZohoJob(page.portal.url, job.id);
+        // Not its date: a list that hides the date keeps the opening dated when first seen (it is listed, so open now);
+        // the page's older date would put it past ingest's cutoff and leave the stored row without text.
+        if (full) job = { ...job, Job_Description: full.Job_Description ?? job.Job_Description, Work_Experience: full.Work_Experience ?? job.Work_Experience };
+        await new Promise((resolve) => setTimeout(resolve, DETAIL_PAUSE_MS));
+      }
+    }
     const title = (job.Posting_Title || job.Job_Opening_Name || "").trim();
     // 8 Dec: many portals hide "Date Opened" (in a sample of 60 empty Zoho companies, 19 listed only undated openings, all
     // dropped before). A listed opening is open now: it is kept, dated when first seen (FetchedJob.undated).
@@ -82,7 +141,7 @@ export async function fetchZohoRecruit(slug: string): Promise<FetchedJob[]> {
     // Experience is a field of its own ("1-3 years"): kept with the description so the tags read it.
     const description = plainText([job.Work_Experience ? `Experience: ${job.Work_Experience}` : "", job.Job_Description ?? ""].join(" "));
     jobs.push({
-      externalId: `${page.portal.host}:${job.id}`,
+      externalId,
       title,
       location: remote ? `Remote, ${location}`.replace(/, $/, "") : location,
       description,
@@ -90,6 +149,7 @@ export async function fetchZohoRecruit(slug: string): Promise<FetchedJob[]> {
       postedAt,
       isRemote: remote,
       ...(opened ? {} : { undated: true }),
+      ...(listOnly ? { listOnly: true } : {}),
       raw: { id: job.id, title, location, remote, jobType: job.Job_Type ?? null, dateOpened: job.Date_Opened ?? null },
     });
   }
