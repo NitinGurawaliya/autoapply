@@ -375,6 +375,7 @@ model ReaderBucket {
   keyword      String
   location     String?
   experience   Int?
+  department   Int? // Naukri functionAreaIdGid of a company bucket (fetchers/naukri.ts TRACK_DEPARTMENT); null = no department filter
   users        Int       @default(0) // connected users whose searches it serves at the last plan
   everyHours   Int       @default(24)
   nextReadAt   DateTime  @default(now())

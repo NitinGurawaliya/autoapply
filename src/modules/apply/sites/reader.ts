@@ -79,7 +79,7 @@ async function storedIds(site: string, ids: string[]) {
 async function readBucket(
   site: string,
   driver: SiteDriver["reader"],
-  bucket: { kind: string; keyword: string; location: string | null; experience: number | null; lastReadAt: Date | null },
+  bucket: { kind: string; keyword: string; location: string | null; experience: number | null; department?: number | null; lastReadAt: Date | null },
   window: ReaderWindow,
   rules: ReaderRules,
   used: { pages: number; details: number },
@@ -99,7 +99,7 @@ async function readBucket(
       break;
     }
     await deps.pause(rules.seconds_between_pages);
-    const read = await window.search(driver.searchUrl({ keyword: bucket.keyword, location: bucket.location, experience: bucket.experience }, pageNo, jobAge, company ? "company" : "search"));
+    const read = await window.search(driver.searchUrl({ keyword: bucket.keyword, location: bucket.location, experience: bucket.experience, department: bucket.department ?? null }, pageNo, jobAge, company ? "company" : "search"));
     counts.pages += 1;
     if (!read.ok) {
       // The site sending a signed-out page to its login is a refusal for this reader, like Access Denied.

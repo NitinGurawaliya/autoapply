@@ -49,6 +49,36 @@ async function pure() {
   check("a company never read asks a month, one read this week the last week", b.jobAgeFor(null, now, "company") === 30 && b.jobAgeFor(new Date("2026-11-24T12:00:00Z"), now, "company") === 7 && b.jobAgeFor(new Date("2026-11-01T12:00:00Z"), now, "company") === 30);
   const kotak = b.companyBucket("Kotak Mahindra Bank Ltd..");
   check("a company's bucket is its cleaned name", kotak?.key === "co|kotak-mahindra-bank-ltd" && kotak.keyword === "Kotak Mahindra Bank Ltd" && kotak.location === null && b.companyBucket("A") === null, JSON.stringify(kotak));
+  const cut = b.companyBucket("Kotak Mahindra Bank Ltd..", { department: 5, experience: 1 });
+  check("a company's cut is the name with the department and the band", cut?.key === "co|kotak-mahindra-bank-ltd|5|1" && cut.department === 5 && cut.experience === 1 && cut.keyword === "Kotak Mahindra Bank Ltd", JSON.stringify(cut));
+  const { departmentOf } = await import("../src/modules/jobs/fetchers/naukri");
+  const cuts = b.companyCuts(
+    [
+      { tracks: ["backend", "frontend"], yearsExperience: 1 },
+      { tracks: ["fullstack"], yearsExperience: 2 },
+      { tracks: ["ml_ai", "backend"], yearsExperience: 1 },
+      { tracks: ["security"], yearsExperience: null },
+    ],
+    departmentOf,
+  );
+  check(
+    "the cuts users want: software at 1 year for three, data science at 1 year, security with no years; most wanted first",
+    cuts.map((c) => `${c.department}|${c.experience}|${c.users}`).join(" ") === "5|1|3 3|1|1 8|null|1",
+    cuts.map((c) => `${c.department}|${c.experience}|${c.users}`).join(" "),
+  );
+  check("a site without departments has one cut, the name alone", JSON.stringify(b.companyCuts([{ tracks: ["qa"], yearsExperience: 3 }], null)) === JSON.stringify([{ department: null, experience: null, users: 1 }]));
+  const { departmentsOf } = await import("../src/modules/jobs/fetchers/siteSearches");
+  check("only Naukri cuts its company buckets; Hirist reads its names as before", departmentsOf("naukri") !== null && departmentsOf("naukri-smoke") !== null && departmentsOf("hirist") === null);
+  const spread = b.planCompanyBuckets(["Infosys", "Wipro", "TCS"], cuts, 5);
+  check("the cap is shared by how many users want each cut, the first companies first", spread.map((x) => x.key).join(" ") === "co|infosys|5|1 co|wipro|5|1 co|tcs|5|1 co|infosys|3|1 co|infosys|8|", spread.map((x) => x.key).join(" "));
+  const even = b.planCompanyBuckets(["A1", "B2", "C3"], [5, 3, 8, 6].map((department) => ({ department, experience: 1, users: 1 })), 8);
+  check("cuts of one user each share the cap evenly: no kind of profile is left out", [5, 3, 8, 6].every((d) => even.filter((x) => x.department === d).length === 2) && even.length === 8, even.map((x) => x.key).join(" "));
+  const { planSearches } = await import("../src/modules/jobs/fetchers/naukri");
+  const sec = planSearches({ tracks: ["security"], currentTitle: null, city: "Bangalore", yearsExperience: 0, skills: ["Wireshark", "Burp Suite", "OWASP", "Python"] }, 4);
+  check("a security candidate searches the field's phrases across India first, its own phrase first, then by the skill most prominent", sec.map((s) => `${s.keyword}|${s.location ?? ""}`).join(" ; ") === "security engineer| ; cyber security analyst| ; soc analyst| ; penetration tester|", sec.map((s) => `${s.keyword}|${s.location ?? ""}`).join(" ; "));
+  const blr = [...new Set(planSearches({ tracks: ["security"], currentTitle: null, city: "Bangalore", yearsExperience: 0, skills: ["Wireshark"] }, 12).map((s) => s.location ?? ""))];
+  check("Bangalore is searched once, as Naukri names it", blr.join(",") === ",bengaluru,pune,hyderabad", blr.join(","));
+  check("a company's cut reads its own page count, one by default", b.pagesFor({ kind: "company", experience: 1 }, { pages_per_bucket: 2, company_pages_per_bucket: 1 }) === 1);
   const pairs: Array<[string, string, boolean]> = [
     ["Kotak Mahindra Bank Ltd..", "Kotak Mahindra Bank", true],
     ["Jones Lang Lasalle", "Jones Lang LaSalle (JLL)", true],
@@ -147,7 +177,7 @@ async function database() {
     const run1 = await runReader(SITE, { rules, deps: fake(() => base) });
     check("a window reads the due bucket, stores its listings and records the run", run1.status === "ran" && run1.stopReason === "done" && run1.buckets === 1 && run1.pages === 1 && run1.listed === 3, JSON.stringify(run1));
     const stored = await db.job.count({ where: { source: SITE } });
-    check("the jobs are ordinary Job rows under companies of their own", stored >= 1 && (await db.company.count({ where: { source: SITE } })) >= 1, `${stored} jobs`);
+    check("the jobs are ordinary Job rows under companies of their own", stored >= 1 && (await db.company!.count({ where: { source: SITE } })) >= 1, `${stored} jobs`);
     const after = await db.readerBucket.findUnique({ where: { id: target.id } });
     check("the bucket is read, not claimed, and due again after its cadence", !!after?.lastReadAt && after.claimedUntil === null && after.nextReadAt.getTime() > base.getTime() + 20 * 3_600_000 && after.lastStop === "done" && after.lastListed === 3, JSON.stringify({ next: after?.nextReadAt, stop: after?.lastStop }));
     check("a never-read search asks a week of postings", urls[0].includes("jobAge=7") && urls[0].includes(`-jobs-in-${target.location?.toLowerCase()}`), urls[0]);
@@ -186,7 +216,10 @@ async function database() {
     // 6. A company's bucket keeps only that company's jobs; a name Naukri has none for waits two weeks.
     const seeded = await reader.seedCompanyBuckets(SITE, ["Infosys BPM", "Nobody Corp"], 96, base);
     const seededAgain = await reader.seedCompanyBuckets(SITE, ["Infosys BPM"], 96, base);
-    check("a list's names become company buckets once", seeded.added === 2 && seededAgain.added === 0 && seededAgain.known === 1, JSON.stringify({ seeded, seededAgain }));
+    check("a list's names become the registry once, never read themselves", seeded.added === 2 && seededAgain.added === 0 && seededAgain.known === 1 && (await db.readerBucket.count({ where: { site: SITE, kind: "company", active: true } })) === 0, JSON.stringify({ seeded, seededAgain }));
+    // K27: the plan tick cuts every name by what the connected users want (b: backend, 1 year: software at the 1-year band).
+    const cutPlan = await reader.planReaderBuckets(SITE, { ...rules, buckets_per_user: 3, max_company_buckets: 10 }, base, { userIds: [b] });
+    check("the plan makes one bucket per company and cut the users want", cutPlan.company!.names === 2 && cutPlan.company!.cuts === 1 && cutPlan.company!.buckets === 2 && cutPlan.company!.added === 2, JSON.stringify(cutPlan.company));
     answer = () => search;
     await db.readerBucket.updateMany({ where: { site: SITE, kind: "search" }, data: { nextReadAt: new Date(base.getTime() + 86_400_000) } });
     urls.length = 0;
@@ -194,8 +227,10 @@ async function database() {
     const run4 = await runReader(SITE, { rules, deps: fake(() => new Date(base.getTime() + 180_000)) });
     const infosys = await db.job.findMany({ where: { source: SITE, externalId: search.jobDetails[0].jobId } });
     check("a company's search keeps only the listings of that company", run4.status === "ran" && run4.buckets === 2 && run4.listed === 1 && infosys.length === 1 && (await db.job.count({ where: { source: SITE } })) === before, JSON.stringify(run4));
-    check("a company is searched by its name alone, a month back the first time", urls.some((url) => /\/infosys-bpm-jobs\?/.test(url) && url.includes("jobAge=30") && !url.includes("experience=")), urls.join(" "));
-    const nobody = await db.readerBucket.findUnique({ where: { site_key: { site: SITE, key: "co|nobody-corp" } } });
+    check("a company is searched by its name in the cut's department and band, a month back the first time", urls.some((url) => /\/infosys-bpm-jobs\?/.test(url) && url.includes("jobAge=30") && url.includes("experience=1") && url.includes("functionAreaIdGid=5")), urls.join(" "));
+    const cutAgain = await reader.planReaderBuckets(SITE, { ...rules, buckets_per_user: 3, max_company_buckets: 10 }, base, { userIds: [b] });
+    check("planning the cuts again changes nothing", cutAgain.company!.added === 0 && cutAgain.company!.retired === 0, JSON.stringify(cutAgain.company));
+    const nobody = await db.readerBucket.findUnique({ where: { site_key: { site: SITE, key: "co|nobody-corp|5|1" } } });
     check("a name with no jobs of its own is tried again only after about two weeks (14 days, 10% either way)", nobody?.lastStop === "no_match" && nobody.nextReadAt.getTime() > base.getTime() + 12 * 86_400_000, `${nobody?.lastStop} ${nobody?.nextReadAt?.toISOString()}`);
 
     // 7. A check ends the window and pauses the reader; the next window comes from a new address.
@@ -218,7 +253,7 @@ async function database() {
     await db.swipe.deleteMany({ where: { jobId: { in: jobs.map((job) => job.id) } } }).catch(() => undefined);
     await db.jobJudgement.deleteMany({ where: { jobId: { in: jobs.map((job) => job.id) } } }).catch(() => undefined);
     await db.job.deleteMany({ where: { source: SITE } });
-    await db.company.deleteMany({ where: { source: SITE } });
+    await db.company!.deleteMany({ where: { source: SITE } });
     await db.siteConnection.deleteMany({ where: { userId: { in: users } } });
     await db.profile.deleteMany({ where: { userId: { in: users } } });
     await db.user.deleteMany({ where: { id: { in: users } } });

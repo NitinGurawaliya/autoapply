@@ -1,6 +1,14 @@
 import { planSearches as hiristPlan } from "./hirist";
-import { planSearches } from "./naukri";
+import { departmentOf as naukriDepartmentOf, planSearches } from "./naukri";
+import type { DepartmentOf } from "./naukriBuckets";
 import type { SiteSearch } from "./siteListing";
+
+const DEPARTMENTS: Record<string, DepartmentOf> = { naukri: naukriDepartmentOf };
+
+/** The site's department filter for a track (K27, company buckets), or null for a site without one (Hirist). */
+export function departmentsOf(site: string): DepartmentOf | null {
+  return DEPARTMENTS[site] ?? DEPARTMENTS[site.split("-")[0]] ?? null;
+}
 
 /**
  * How each site turns a user's profile into searches (docs/hirist/TDD.md 4.1). Pure, so the bucket planner

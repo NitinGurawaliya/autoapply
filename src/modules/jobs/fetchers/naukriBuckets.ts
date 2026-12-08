@@ -10,7 +10,7 @@ import type { SearchPlanner } from "./siteSearches";
 /** Years of experience Naukri's filter is asked for: a user's years go to the nearest, so users share a bucket. */
 export const EXPERIENCE_BANDS = [1, 3, 6, 10] as const;
 
-export type Bucket = { key: string; keyword: string; location: string | null; experience: number | null };
+export type Bucket = { key: string; keyword: string; location: string | null; experience: number | null; department?: number | null };
 export type BucketInput = { tracks: string[]; currentTitle: string | null; city: string | null; yearsExperience: number | null; skills?: readonly string[] };
 export type PlannedBucket = Bucket & { users: number };
 
@@ -31,8 +31,10 @@ export function bucketKey(search: Pick<NaukriSearch, "keyword" | "location" | "e
  * goes deeper (rules fresher_pages_per_bucket) within the same daily page budget; searches are claimed before company
  * buckets, so the company ones take what is left. Paging still stops at a page with nothing new.
  */
-export function pagesFor(bucket: { kind: string; experience: number | null }, rules: { pages_per_bucket: number; fresher_pages_per_bucket?: number }) {
-  const fresher = bucket.kind !== "company" && bucket.experience === EXPERIENCE_BANDS[0];
+export function pagesFor(bucket: { kind: string; experience: number | null }, rules: { pages_per_bucket: number; fresher_pages_per_bucket?: number; company_pages_per_bucket?: number }) {
+  // A company's cut (K27: one department, one band) is small: its own page count, one by default.
+  if (bucket.kind === "company") return rules.company_pages_per_bucket ?? rules.pages_per_bucket;
+  const fresher = bucket.experience === EXPERIENCE_BANDS[0];
   return fresher && rules.fresher_pages_per_bucket ? rules.fresher_pages_per_bucket : rules.pages_per_bucket;
 }
 
@@ -92,11 +94,86 @@ export function cleanCompanyName(name: string) {
   return name.replace(/\s+/g, " ").replace(/[.,;:\s]+$/g, "").trim();
 }
 
-/** The bucket of one company's own jobs, searched by its name with no place and no years. */
-export function companyBucket(name: string): Bucket | null {
+/** One cut of a company's jobs (K27): the site's department and the years band the connected users want, and how many. */
+export type CompanyCut = { department: number | null; experience: number | null; users: number };
+/** A site's department for a track (naukri.ts departmentOf); a site without departments has none. */
+export type DepartmentOf = (track: string) => number | null;
+
+/**
+ * The bucket of one company's own jobs in one cut: searched by its name, no place, with the cut's department and years
+ * band (K27, 8 Dec; the name alone, the first design, listed every department's jobs: sales and tax for a tech user).
+ * Without a cut (the registry row of a name, or a site without departments) the key is the name alone.
+ */
+export function companyBucket(name: string, cut: { department: number | null; experience: number | null } = { department: null, experience: null }): Bucket | null {
   const keyword = cleanCompanyName(name);
   const slug = slugPart(keyword);
-  return keyword.length >= 2 && slug ? { key: `co|${slug}`, keyword, location: null, experience: null } : null;
+  if (keyword.length < 2 || !slug) return null;
+  const suffix = cut.department == null && cut.experience == null ? "" : `|${cut.department ?? ""}|${cut.experience ?? ""}`;
+  return { key: `co|${slug}${suffix}`, keyword, location: null, experience: cut.experience, department: cut.department };
+}
+
+/**
+ * The cuts the connected users want of any company's jobs: each user's tracks' departments at their years band, deduped
+ * with how many users want each, the most wanted first. A site without departments gets one cut, the name alone (its
+ * company search takes no years either).
+ */
+export function companyCuts(inputs: Pick<BucketInput, "tracks" | "yearsExperience">[], departmentOf: DepartmentOf | null): CompanyCut[] {
+  if (!departmentOf) return inputs.length > 0 ? [{ department: null, experience: null, users: inputs.length }] : [];
+  const cuts = new Map<string, CompanyCut>();
+  for (const input of inputs) {
+    const experience = bandOf(input.yearsExperience);
+    const departments = new Set((input.tracks.length > 0 ? input.tracks : ["software"]).map(departmentOf));
+    for (const department of departments) {
+      const key = `${department ?? ""}|${experience ?? ""}`;
+      const known = cuts.get(key);
+      if (known) known.users += 1;
+      else cuts.set(key, { department, experience, users: 1 });
+    }
+  }
+  return [...cuts.values()].sort((a, b) => b.users - a.users || (a.department ?? 0) - (b.department ?? 0) || (a.experience ?? 99) - (b.experience ?? 99));
+}
+
+/**
+ * The companies of every cut, at most `max` in all: the cap is shared among the cuts by how many users want each (largest
+ * remainder), so every kind of profile gets its share and none is left out by a tie (8 Dec: four cuts of one user each
+ * would otherwise give 1,200 slots to the first two). Each cut takes the first names in the order given (the plan
+ * passes the companies that listed most first).
+ */
+export function planCompanyBuckets(names: string[], cuts: CompanyCut[], max: number): Bucket[] {
+  const total = cuts.reduce((sum, cut) => sum + cut.users, 0);
+  if (total === 0 || names.length === 0 || max <= 0) return [];
+  const room = Math.min(max, names.length * cuts.length);
+  const exact = cuts.map((cut) => (room * cut.users) / total);
+  const quotas = exact.map((share) => Math.min(names.length, Math.floor(share)));
+  let left = room - quotas.reduce((sum, quota) => sum + quota, 0);
+  const byRemainder = cuts.map((_, index) => index).sort((a, b) => exact[b] - Math.floor(exact[b]) - (exact[a] - Math.floor(exact[a])) || a - b);
+  while (left > 0) {
+    let gave = false;
+    for (const index of byRemainder) {
+      if (left === 0) break;
+      if (quotas[index] < names.length) {
+        quotas[index] += 1;
+        left -= 1;
+        gave = true;
+      }
+    }
+    if (!gave) break;
+  }
+  const planned: Bucket[] = [];
+  const seen = new Set<string>();
+  cuts.forEach((cut, index) => {
+    let taken = 0;
+    for (const name of names) {
+      if (taken >= quotas[index]) break;
+      const bucket = companyBucket(name, cut);
+      if (bucket && !seen.has(bucket.key)) {
+        seen.add(bucket.key);
+        planned.push(bucket);
+        taken += 1;
+      }
+    }
+  });
+  return planned;
 }
 
 const SUFFIX = /\b(?:ltd|limited|pvt|private|inc|llp|llc|corp|corporation|the)\b/g;

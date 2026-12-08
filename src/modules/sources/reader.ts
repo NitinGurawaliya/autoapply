@@ -3,8 +3,8 @@ import { db } from "@/lib/db";
 import { siteOn, sitesOn } from "@/lib/site-flags";
 import type { ReaderRules } from "@/modules/governance";
 import { tracksOf } from "@/modules/jobs/functions";
-import { companyBucket, everyHours, planBuckets, type BucketInput } from "@/modules/jobs/fetchers/naukriBuckets";
-import { plannerOf } from "@/modules/jobs/fetchers/siteSearches";
+import { companyBucket, companyCuts, everyHours, planBuckets, planCompanyBuckets, type BucketInput } from "@/modules/jobs/fetchers/naukriBuckets";
+import { departmentsOf, plannerOf } from "@/modules/jobs/fetchers/siteSearches";
 import { candidateShows } from "@/modules/jobs/skills";
 
 /**
@@ -53,13 +53,49 @@ export async function planReaderBuckets(site: string, rules: ReaderRules, now = 
   }
   const wanted = planned.map((bucket) => bucket.key);
   const retired = await db.readerBucket.updateMany({ where: { site, kind: "search", active: true, key: { notIn: wanted } }, data: { active: false, users: 0 } });
-  return { users: inputs.length, buckets: planned.length, added, retired: retired.count };
+  // Cut company buckets (K27) only where the site has departments (Naukri); elsewhere (Hirist) the names are read as before.
+  const company = departmentsOf(site) ? await planCompanyRows(site, inputs, rules, now) : null;
+  return { users: inputs.length, buckets: planned.length, added, retired: retired.count, company };
 }
 
 /**
- * The companies of a list as buckets (K14, company buckets): each searched by its name, no place, no years, read every
- * `hours`, after the searches users want (they carry users, these carry none). New names are due at once; a known one is
- * left as it is. Names only: nothing else of the list is kept.
+ * The company buckets (K27, 8 Dec): every listed company in the cuts the connected users want (naukriBuckets.ts
+ * companyCuts: their tracks' departments at their years band), capped at `max_company_buckets`, shared among the cuts by
+ * how many users want each (planCompanyBuckets). The names are the registry rows seedCompanyBuckets keeps
+ * (kind company, no cut, never read), the companies that listed most first. A cut no connected user wants any
+ * more is switched off; with nobody connected nothing of a company is read, as nobody would see it.
+ */
+async function planCompanyRows(site: string, inputs: BucketInput[], rules: ReaderRules, now: Date) {
+  const registry = await db.readerBucket.findMany({
+    where: { site, kind: "company", department: null, experience: null },
+    orderBy: [{ lastListed: { sort: "desc", nulls: "last" } }, { createdAt: "asc" }],
+    select: { keyword: true },
+  });
+  const names = registry.map((row) => row.keyword);
+  const cuts = companyCuts(inputs, departmentsOf(site));
+  const planned = planCompanyBuckets(names, cuts, rules.max_company_buckets);
+  const existing = new Map((await db.readerBucket.findMany({ where: { site, kind: "company" }, select: { key: true, active: true } })).map((row) => [row.key, row.active]));
+  let added = 0;
+  for (const bucket of planned) {
+    const active = existing.get(bucket.key);
+    if (active === undefined) {
+      await db.readerBucket.create({
+        data: { site, key: bucket.key, kind: "company", keyword: bucket.keyword, experience: bucket.experience, department: bucket.department ?? null, users: 0, everyHours: rules.company_every_hours, nextReadAt: now },
+      });
+      added += 1;
+    } else if (!active) {
+      await db.readerBucket.update({ where: { site_key: { site, key: bucket.key } }, data: { active: true, everyHours: rules.company_every_hours } });
+    }
+  }
+  const retired = await db.readerBucket.updateMany({ where: { site, kind: "company", active: true, key: { notIn: planned.map((bucket) => bucket.key) } }, data: { active: false } });
+  return { names: names.length, cuts: cuts.length, buckets: planned.length, added, retired: retired.count };
+}
+
+/**
+ * The companies of a list as the reader's registry of names (K14, company buckets; K27: names only, never read): one
+ * row per name, kind company, no cut, switched off on a site with departments (Naukri), where the plan tick (planReaderBuckets) makes the buckets read from them:
+ * each name in the cuts the connected users want. A known name is left as it is. Names only: nothing else of the list
+ * is kept. `hours` is the cadence those buckets get (rules company_every_hours), kept on the row for the record.
  */
 export async function seedCompanyBuckets(site: string, names: string[], hours: number, now = new Date()) {
   const buckets = new Map<string, NonNullable<ReturnType<typeof companyBucket>>>();
@@ -70,7 +106,7 @@ export async function seedCompanyBuckets(site: string, names: string[], hours: n
   const known = new Set((await db.readerBucket.findMany({ where: { site, kind: "company" }, select: { key: true } })).map((row) => row.key));
   const fresh = [...buckets.values()].filter((bucket) => !known.has(bucket.key));
   if (fresh.length > 0) {
-    await db.readerBucket.createMany({ data: fresh.map((bucket) => ({ site, key: bucket.key, kind: "company", keyword: bucket.keyword, users: 0, everyHours: hours, nextReadAt: now })), skipDuplicates: true });
+    await db.readerBucket.createMany({ data: fresh.map((bucket) => ({ site, key: bucket.key, kind: "company", keyword: bucket.keyword, users: 0, everyHours: hours, nextReadAt: now, active: !departmentsOf(site) })), skipDuplicates: true });
   }
   return { names: names.length, buckets: buckets.size, added: fresh.length, known: buckets.size - fresh.length };
 }

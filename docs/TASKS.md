@@ -207,6 +207,7 @@ Design: [docs/naukri/TDD.md](naukri/TDD.md) (final, 3 Nov). Tasks with their Do,
 - [~] [K24 — Health: the apply worker and the Naukri worker each](naukri/TASKS.md#k24)
 - [~] [K25 — The laptop as a server](naukri/TASKS.md#k25)
 - [ ] [K26 — Naukri open to users: a pilot of 5, then 20](naukri/TASKS.md#k26)
+- [x] [K27 — Company buckets cut by department and experience band](naukri/TASKS.md#k27)
 
 ## Phase L — Resume tailored to each job (owner, 5 Nov)
 

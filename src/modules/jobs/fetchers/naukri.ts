@@ -176,6 +176,19 @@ export const TRACK_SEARCH: Record<string, string> = {
   software: "software engineer",
 };
 
+/**
+ * Naukri's department (its `functionAreaIdGid` filter) a track's jobs sit in, read off Naukri's own filter on 8 Dec: 3
+ * Data Science & Analytics, 5 Engineering - Software & QA, 8 IT & Information Security. A company bucket (K27) is cut by
+ * it: the company's name alone lists every department's jobs, and a role phrase added to the name is matched loosely
+ * ("deloitte java developer" listed Deloitte's tax jobs), while the name with the department and the years band listed
+ * exactly its junior software openings.
+ */
+export const TRACK_DEPARTMENT: Record<string, number> = { ml_ai: 3, data_science: 3, data_engineering: 3, security: 8 };
+export const SOFTWARE_DEPARTMENT = 5;
+export function departmentOf(track: string): number {
+  return TRACK_DEPARTMENT[track] ?? SOFTWARE_DEPARTMENT;
+}
+
 export type NaukriSearch = SiteSearch;
 
 export const slugPart = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -185,6 +198,9 @@ export const slugPart = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+
  * about five jobs a search): the big tech cities and remote. Naukri's own place slugs.
  */
 export const EXTRA_LOCATIONS = ["bengaluru", "pune", "hyderabad", "remote"] as const;
+
+/** A city's other spellings, as Naukri names its page ("bangalore" is "bengaluru"). */
+const CITY_NAMES: Record<string, string> = { bangalore: "bengaluru", "bengaluru-bangalore": "bengaluru", gurgaon: "gurugram", bombay: "mumbai", "new-delhi": "delhi", calcutta: "kolkata", madras: "chennai" };
 
 /**
  * The phrase Naukri is searched with for a stack the candidate shows (owner, 4 Dec: "bring the exact same jobs for the
@@ -212,6 +228,12 @@ export const STACK_SEARCH: ReadonlyArray<{ phrase: string; when: readonly (reado
   { phrase: "android developer", when: [["Android"], ["Kotlin"], ["Jetpack Compose"]], tracks: ["mobile"] },
   { phrase: "ios developer", when: [["iOS"], ["Swift"], ["SwiftUI"]], tracks: ["mobile"] },
   { phrase: "data engineer", when: [["PySpark"], ["Apache Spark"], ["Databricks"], ["Airflow"], ["Snowflake"]], tracks: ["data_engineering"] },
+  // Security (K27, 8 Dec): the field phrase alone missed most fresher openings. Naukri's last week at 1 year: security
+  // engineer 94, penetration tester 50, cyber security analyst 16, soc analyst 15. The field's own phrase stays first.
+  { phrase: "security engineer", when: [["OWASP"], ["Burp Suite"], ["Penetration testing"], ["SIEM"], ["Splunk"], ["Wireshark"]], tracks: ["security"] },
+  { phrase: "penetration tester", when: [["Penetration testing"], ["Burp Suite"], ["OWASP"]], tracks: ["security"] },
+  { phrase: "cyber security analyst", when: [["OWASP"], ["Wireshark"], ["SIEM"]], tracks: ["security"] },
+  { phrase: "soc analyst", when: [["SIEM"], ["Splunk"], ["Wireshark"]], tracks: ["security"] },
 ];
 
 /** At most this many stack phrases a user (the most prominent first): a budget for the field's other searches. */
@@ -244,7 +266,9 @@ export function stackPhrases(skills: readonly string[], tracks: readonly string[
  * Their years either way. At most `limit`.
  */
 export function planSearches(input: { tracks: string[]; currentTitle: string | null; city: string | null; yearsExperience: number | null; skills?: readonly string[] }, limit: number): NaukriSearch[] {
-  const city = input.city?.trim() ? input.city.trim() : null;
+  const typed = input.city?.trim() ? input.city.trim() : null;
+  // One city, one search (8 Dec: "Bangalore" and the shared "bengaluru" were read as two places, the same jobs twice).
+  const city = typed ? (CITY_NAMES[slugPart(typed)] ?? typed) : null;
   const experience = input.yearsExperience != null && Number.isFinite(input.yearsExperience) ? Math.max(0, Math.round(input.yearsExperience)) : null;
   const places: string[] = [];
   for (const place of [city, ...EXTRA_LOCATIONS]) {
@@ -283,5 +307,6 @@ export function searchUrl(search: NaukriSearch, page: number, jobAge = 7) {
   const query = new URLSearchParams();
   if (search.experience != null) query.set("experience", String(search.experience));
   query.set("jobAge", String(jobAge));
+  if (search.department != null) query.set("functionAreaIdGid", String(search.department));
   return `${NAUKRI_ORIGIN}/${path}?${query.toString()}`;
 }

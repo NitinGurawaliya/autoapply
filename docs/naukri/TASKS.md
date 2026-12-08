@@ -182,3 +182,10 @@ Design: ARCHITECTURE 6.20 (Owner's laptop host).
 Do: after K6's checks and K21–K25: `ENABLE_NAUKRI=1` and `ENABLE_NAUKRI_APPLY=1` on Vercel; 5 users connect from their phones; a week's numbers (connects, applies sent, checks and Access Denied per user, proxy GB a user a day), then 20. A check halves `max_applies_per_day` first.
 Design: [8. Rollout](TDD.md#8-rollout) · [9. Risks](TDD.md#9-risks).
 **Done when:** the Done line records the pilot week of 5 users and the decision on 20.
+
+<a id="k27"></a>
+### [x] K27 — Company buckets cut by department and experience band
+Do: owner, 8 Dec: "add role keyword and experience band to company searches so we get more accurate jobs as per profiles". A company bucket becomes one company, one Naukri department and one years band, planned from the connected users (`src/modules/jobs/fetchers/naukriBuckets.ts companyCuts`, `planCompanyBuckets`; `fetchers/naukri.ts TRACK_DEPARTMENT`, `searchUrl` with `functionAreaIdGid`; `src/modules/sources/reader.ts planReaderBuckets`, `seedCompanyBuckets` as a registry; `ReaderBucket.department`; rules `company_pages_per_bucket`, `max_company_buckets`).
+Design: [13.17 Shared signed-out reader](TDD.md#1317-shared-signed-out-reader-k14-owner-27-nov-2026) · ARCHITECTURE 6.20 (Shared reader, Buckets).
+**Done when:** `npx tsx scripts/naukri-reader-test.ts` passes with a company read at `/<name>-jobs?experience=<band>&jobAge=30&functionAreaIdGid=<department>`; typecheck and lint of the changed files pass.
+Done 8 Dec: probe: name + role phrase listed 107 Deloitte jobs, page 1 all tax; name + department 5 + band 1 listed its 1 junior software job. Feed pool after the rules: AI engineer 243 Naukri, full stack 328, security intern 10, so security got its phrases (Naukri at 1 year last week: 94, 50, 16, 15) and "Bangalore" no longer doubles "bengaluru". Offline test PASS (50 checks, 11 new). Hirist keeps reading its names as before (no departments). Dry run: 45 search buckets, 1,200 company buckets, 300 per cut; live after the container runs this code.

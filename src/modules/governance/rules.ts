@@ -37,6 +37,9 @@ const readerRulesSchema = z.object({
   readers: z.number().int().min(1).max(8),
   pause_hours_after_challenge: z.number().min(1),
   company_every_hours: z.number().min(1),
+  // K27: a company bucket reads this many pages (its cut is small), and the cuts of every company together stay under this.
+  company_pages_per_bucket: z.number().int().min(1).default(1),
+  max_company_buckets: z.number().int().min(0).default(0),
   company_no_match_days: z.number().min(1),
   every_hours: z.array(z.object({ users: z.number().int().min(1), hours: z.number().min(1) })).min(1),
 });

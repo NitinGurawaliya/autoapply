@@ -16,7 +16,7 @@ export type SiteListing = FetchedJob & {
 };
 
 /** One search as the reader and a user's run ask for it; each site turns it into its own URL. */
-export type SiteSearch = { keyword: string; location: string | null; experience: number | null };
+export type SiteSearch = { keyword: string; location: string | null; experience: number | null; department?: number | null };
 
 /** One search page: the listings kept, how many were dropped as unreadable, and the total the site reports. */
 export type SearchPage = { total: number | null; listings: SiteListing[]; skipped: number };
