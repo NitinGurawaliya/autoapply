@@ -56,6 +56,16 @@ export const SLUG_LISTS: SlugList[] = [
     version: "live",
     ownerApproved: "owner, 8 Dec 2026: company names from the city maps",
   },
+  // Owner's decision, 9 Dec: jobsinblr.in is a friend's site and its owner lets us read its API (jobsinblr.ts): company
+  // names, the board each job came through and the board addresses in its apply links; never job texts. Every board is
+  // checked on its own API.
+  {
+    name: "jobsinblr",
+    licence: "none",
+    source: "https://jobsinblr.in/api/v1/jobs (city hubs; one job's apply links per company board)",
+    version: "live",
+    ownerApproved: "owner, 9 Dec 2026: the site's owner permits reading its API; names and board addresses only",
+  },
   // Known and refused: its data is non-commercial only.
   { name: "feashliaa", licence: "CC-BY-NC-4.0", source: "https://github.com/Feashliaa/job-board-aggregator", version: "-" },
 ];
