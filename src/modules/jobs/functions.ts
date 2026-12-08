@@ -96,7 +96,7 @@ const RULES: Array<[Track, RegExp]> = [
   ["embedded", /\b(embedded|firmware|hardware|fpga|asic|silicon|electrical engineer|rtl|verification engineer|robotics|kernel|drivers?|(?:memory|digital|analog|mixed[- ]signal|circuit|pcb|rf|chip|layout|physical|connector|board|power|soc|ic|interconnect|dft|logic|gpu|qpu|mask|package) design)\b/i],
   ["devops", /\b(devops|dev ops|sre|site reliability|reliability|infrastructure|infra|platform engineer\w*|cloud|kubernetes|(?<!distributed )systems engineer|production engineer|build engineer|release engineer|network engineer|linux|observability|developer productivity|developer experience|devex)\b/i],
   ["mobile", /\b(mobile|ios|android|react native|flutter|swift|kotlin)\b/i],
-  ["frontend", /\b(front[- ]?end|frontend|ui engineer|ux engineer|web engineer|web developer|javascript engineer|react engineer|design engineer)\b/i],
+  ["frontend", /\b(front[- ]?end|frontend|ui engineer|ux engineer|web engineer|web developer|javascript engineer|react engineer|(?:ui|ux|web|front[- ]?end|product) design engineer)\b/i],
   ["fullstack", /\b(full[- ]?stack|fullstack|mern|mean stack)\b/i],
   ["backend", /\b(back[- ]?end|backend|server|api|distributed systems|java engineer|golang|go engineer|python engineer|payments engineer)\b/i],
   ["qa", /\b(qa|quality assurance|quality engineer|test engineer|sdet|test automation|automation engineer|tester|engineer in test)\b/i],
@@ -122,17 +122,23 @@ export function seniorityOf(title: string): Seniority | null {
 /**
  * A "Design Engineer" of another engineering discipline is not software (1 Dec: on the Workday boards most design
  * engineers are piping, electrical, substation, civil, CAD and aerostructure roles, and "design engineer" alone reads as
- * frontend). A plain, UI or web "Design Engineer" stays frontend; the reading and the fit check judge those.
+ * frontend).
+ * 8 Dec: a plain "Design Engineer" is not software either. In India it is a mechanical, civil, MEP or tooling role
+ * (Indovance, Hill Phoenix, SMEC, Kone, Caterpillar, Skyroot's "Tool Design Engineer"), and a developer was sent to six.
+ * Only one that names UI, UX, web, frontend, product, software or network stays tech; chip design stays embedded.
  */
 const DESIGN_ENGINEER = /\bdesign engineer/i;
 const DISCIPLINE = /\b(electrical|piping|controls?|creo|substation|switchgear|civil|structur\w*|propulsion|wiring|harness|bim|fixture|aero\w*|solar|hvac|mechanical|brake|elv|cad|cada|automotive|transformers?|mv|hv|lv|plant|tooling|mou?ld)\b/i;
 const disciplineDesign = (title: string) => DESIGN_ENGINEER.test(title) && DISCIPLINE.test(title);
+const SOFTWARE_DESIGN = /\b(ui|ux|web|front[- ]?end|frontend|software|product|react|javascript|network)\b/i;
+const CHIP_DESIGN = /\b(embedded|firmware|hardware|fpga|asic|silicon|rtl|verification|soc|chip|pcb|circuit|analog|digital|mixed[- ]signal|layout|physical|memory|dft|logic|ic|rf|cpu|gpu|emib|pcie|ip)\b/i;
+const otherDesign = (title: string) => DESIGN_ENGINEER.test(title) && !SOFTWARE_DESIGN.test(title) && !CHIP_DESIGN.test(title);
 
 export function classifyTitle(title: string): { function: JobFunction; track: Track | null; seniority: Seniority | null } {
   const seniority = seniorityOf(title);
   // "Engineering Manager" is tech even though it says manager; "Product Manager, Infrastructure" is not.
   const management = RULES[0][1].test(title);
-  if (!management && (NOT_TECH.test(title) || disciplineDesign(title))) return { function: "non_tech", track: null, seniority };
+  if (!management && (NOT_TECH.test(title) || disciplineDesign(title) || otherDesign(title))) return { function: "non_tech", track: null, seniority };
   for (const [track, pattern] of RULES) if (pattern.test(title)) return { function: FUNCTION_OF[track], track, seniority };
   return { function: "non_tech", track: null, seniority };
 }

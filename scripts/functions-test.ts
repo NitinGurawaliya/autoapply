@@ -37,11 +37,11 @@ const TITLES: Record<string, string[]> = {
     "Staff Software Engineer, Infrastructure (Distributed Systems)", "Cloud Architect", "Senior Systems Engineer", "Platform Engineer", "Observability Engineer",
   ],
   mobile: ["Senior iOS Engineer", "Android Developer", "Mobile Software Engineer", "Early Career Mobile Software Engineer, Quality Platform", "Senior React Native Engineer", "Flutter Developer"],
-  frontend: ["Senior Frontend Engineer", "Front-End Developer", "Software Development Engineer II - Frontend", "UX Engineer", "Web Engineer", "UI Engineer", "Junior Web Developer"],
+  frontend: ["Senior Frontend Engineer", "Front-End Developer", "Software Development Engineer II - Frontend", "UX Engineer", "Web Engineer", "UI Engineer", "Junior Web Developer", "UI Design Engineer", "Web Design Engineer"],
   fullstack: ["Software Engineer II - Full Stack", "Full Stack Developer", "Platform Full-Stack Engineer, New Grad 2027", "Senior Fullstack Engineer", "MERN Stack Developer", "Full-Stack Engineer"],
   backend: ["Backend Engineer", "Senior Backend Engineer, Payments", "Back-End Developer", "Staff Backend Engineer", "Software Engineer, Backend", "Distributed Systems Engineer", "API Engineer"],
   qa: ["Software Development Engineer in Test, SASE", "Sr. Software Development Engineer in Test (Agentic)", "QA Engineer", "Analyst, Quality Assurance", "Test Automation Engineer", "SDET II", "Quality Engineer"],
-  embedded: ["Embedded Software Engineer", "Firmware Engineer", "Hardware Systems Engineer", "FPGA Engineer", "ASIC Design Verification Engineer", "Linux Kernel Software Engineer - Systems Engineering", "Robotics Engineer"],
+  embedded: ["Embedded Software Engineer", "Firmware Engineer", "Hardware Systems Engineer", "FPGA Engineer", "ASIC Design Verification Engineer", "Linux Kernel Software Engineer - Systems Engineering", "Robotics Engineer", "ASIC Design Engineer", "Physical Design Engineer", "Hardware Design Engineer (AVIONICS)", "PCB Design Engineer"],
   solutions: [
     "Solutions Architect", "Senior Solutions Engineer - Benelux Geo", "Sales Engineer - Enterprise", "Forward Deployed Engineer", "Technical Support Engineer - 2", "Customer Engineer, Korea",
     "Principal Implementation Engineer, Customer Support", "Senior Designated Support Engineer", "Sr. Developer Advocate, Open Source", "Senior Security Sales Engineer", "Technical Architect, Salesforce Engineering",
@@ -53,6 +53,7 @@ const TITLES: Record<string, string[]> = {
     "Software Engineer, Economy Platform", "Senior Software Engineer, Internal Fraud Platform",
   ],
   non_tech: [
+    "Design Engineer", "Tool Design Engineer", "MEP Design Engineer (UK)", "Design Engineer - Survey", "Design Engineer (Land Development)", "Assistant Design Engineer", "Design Engineer - Water supply and Sewerage", "Design Engineer / Fire Protection & Security Systems",
     "Account Executive, Commercial", "Sales Development Representative", "Product Manager - Developer Experience, Bridge", "Senior Staff Product Manager", "Recruiter, Engineering",
     "Technical Recruiter", "Customer Success Manager (Tech Touch & SMB)", "Accountant", "Strategic Finance Intern", "Procurement Manager", "Brand Designer – Identity & Campaigns",
     "Manager, Product Design: AI Products", "Strategic Account Manager", "Project Manager", "Talent Brand Manager", "Tax Operations Intern", "Revenue Enablement Manager, Americas",
