@@ -26,6 +26,7 @@ const TITLES: Record<string, string[]> = {
   ],
   data_engineering: ["Senior Data Engineer", "Data Engineer II", "Staff Data Platform Engineer", "Big Data Engineer", "Database Reliability Engineer", "ETL Developer", "Data Infrastructure Engineer"],
   security: [
+    "GRC Analyst", "Microsoft Security Consultant", "Identity & Access Management Engineer", "Security Support Engineer II", "SOC Analyst L1", "VAPT Trainee", "Cyber Security Analyst - Fresher", "Internal Auditor - GRC", "Chief Information Security Officer",
     "Senior Security Engineer, Incident Response Team (Australia)", "Staff Application Security Engineer", "Offensive Security Engineer", "Security Engineer, Product & Production Infrastructure",
     "Senior Application Security Engineer", "Staff Security Engineer, Threat Hunting", "Senior Threat Intelligence Engineer", "Cybersecurity Threat Researcher (Hybrid)",
     "Security Operations Centre Specialist II", "Software Engineer II - EDR Workflows - Security", "Principal Security Software Engineer, IAM", "SOC Analyst", "Penetration Tester",
@@ -53,6 +54,7 @@ const TITLES: Record<string, string[]> = {
     "Software Engineer, Economy Platform", "Senior Software Engineer, Internal Fraud Platform",
   ],
   non_tech: [
+    "Securities Derivatives Analyst", "Security Officer", "Security Guard", "Security Supervisor", "Senior Account Executive | Cybersecurity Services",
     "Design Engineer", "Tool Design Engineer", "MEP Design Engineer (UK)", "Design Engineer - Survey", "Design Engineer (Land Development)", "Assistant Design Engineer", "Design Engineer - Water supply and Sewerage", "Design Engineer / Fire Protection & Security Systems",
     "Account Executive, Commercial", "Sales Development Representative", "Product Manager - Developer Experience, Bridge", "Senior Staff Product Manager", "Recruiter, Engineering",
     "Technical Recruiter", "Customer Success Manager (Tech Touch & SMB)", "Accountant", "Strategic Finance Intern", "Procurement Manager", "Brand Designer – Identity & Campaigns",

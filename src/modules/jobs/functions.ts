@@ -80,7 +80,7 @@ export const ADJACENT: Record<Track, Track[]> = {
 // Titles that are not engineering even though they contain a tech word ("Product Manager, Payments Platform",
 // "Recruiter, Engineering", "Sales Development Representative").
 const NOT_TECH =
-  /\b(recruit\w*|talent|sourcer|people partner|people (systems|technology|operations)|systems administrator|sysadmin|it support|hr\b|human resources|payroll|account executive|account manager|sales(?!\s+engineer)|business development|\bsdr\b|\bbdr\b|marketing|marketer|brand|content (writer|strategist|designer|manager)|copywriter|communications|public relations|legal|counsel|paralegal|attorney|compliance (manager|analyst|officer|specialist)|finance|financial|accountant|accounting|controller|tax\b|treasury|fp&a|audit\w*|procurement|office manager|executive assistant|administrative|receptionist|facilities|customer success|customer support (specialist|representative|associate|agent)|support (specialist|representative|agent)|community|partnerships?|operations (manager|associate|specialist|analyst|lead)|program manager|project manager|product manager|product owner|product marketing|product designer|product design|ux (designer|researcher|writer|research)|ui designer|visual designer|graphic designer|designer|creative|writer|editor|policy|strategy|chief of staff|consultant(?! engineer)|investor relations|trainer|tool admin|bi admin|and admin|mechanical|civil engineer\w*|chemical engineer\w*|structural|process engineer|metallurg\w*|(?<!software )manufacturing (engineer\w*|quality|test|product|equipment)|advanced? manufacturing|(?<!(software|solutions?) )engineer\W{1,3}manufacturing|sourcing|filmmaker|management trainee|qa\/qc|engineer\W+electrical)\b/i;
+  /\b(recruit\w*|talent|sourcer|people partner|people (systems|technology|operations)|systems administrator|sysadmin|it support|hr\b|human resources|payroll|account executive|account manager|sales(?!\s+engineer)|business development|\bsdr\b|\bbdr\b|marketing|marketer|brand|content (writer|strategist|designer|manager)|copywriter|communications|public relations|legal|counsel|paralegal|attorney|compliance (manager|analyst|officer|specialist)|finance|financial|accountant|accounting|controller|tax\b|treasury|fp&a|audit\w*|procurement|office manager|executive assistant|administrative|receptionist|facilities|customer success|customer support (specialist|representative|associate|agent)|support (specialist|representative|agent)|community|partnerships?|operations (manager|associate|specialist|analyst|lead)|program manager|project manager|product manager|product owner|product marketing|product designer|product design|ux (designer|researcher|writer|research)|ui designer|visual designer|graphic designer|designer|creative|writer|editor|policy|strategy|chief of staff|consultant(?! engineer)|investor relations|trainer|tool admin|bi admin|and admin|mechanical|civil engineer\w*|chemical engineer\w*|structural|process engineer|metallurg\w*|(?<!software )manufacturing (engineer\w*|quality|test|product|equipment)|advanced? manufacturing|(?<!(software|solutions?) )engineer\W{1,3}manufacturing|sourcing|filmmaker|management trainee|qa\/qc|engineer\W+electrical|security (officer|guard|supervisor))\b/i;
 
 // The first match wins: specialties before the general ones ("Machine Learning Platform Engineer" is ML, "Senior
 // Backend Engineer, Data" is backend only when nothing more specific matches first).
@@ -134,10 +134,22 @@ const SOFTWARE_DESIGN = /\b(ui|ux|web|front[- ]?end|frontend|software|product|re
 const CHIP_DESIGN = /\b(embedded|firmware|hardware|fpga|asic|silicon|rtl|verification|soc|chip|pcb|circuit|analog|digital|mixed[- ]signal|layout|physical|memory|dft|logic|ic|rf|cpu|gpu|emib|pcie|ip)\b/i;
 const otherDesign = (title: string) => DESIGN_ENGINEER.test(title) && !SOFTWARE_DESIGN.test(title) && !CHIP_DESIGN.test(title);
 
+/**
+ * A security title is security before the non-tech words and the support and software rules see it (8 Dec: "GRC
+ * Analyst" and "Microsoft Security Consultant" read as non-tech for "consultant" and "compliance", "Identity & Access
+ * Management Engineer" as software, "Security Support Engineer" as solutions; a fresher's security feed missed ~180).
+ * An AI security title stays AI. "Securities" (finance), a security officer or guard (physical) are not matched.
+ */
+const SECURITY_TITLE = /\b(cyber\w*|information security|infosec|appsec|secops|grc|vapt|penetration|pentest\w*|red team|blue team|soc (analyst|engineer|lead|l[1-3])|siem|identity (and|&) access|access management|identity management|iam|vulnerability|threat|incident response|digital forensics?|security (analyst|consultant|engineer|architect|specialist|researcher|operations|support engineer|auditor|tester|developer|administrator|lead))\b/i;
+const ML_RULE = RULES.find(([track]) => track === "ml_ai")![1];
+/** Selling or pre-sales security is not a security job: those keep their non-tech or solutions reading. */
+const SECURITY_SELLING = /\b(account (executive|manager)|sales|pre-?sales|business development|marketing|recruit\w*|talent|solutions? (architect|engineer))\b/i;
+
 export function classifyTitle(title: string): { function: JobFunction; track: Track | null; seniority: Seniority | null } {
   const seniority = seniorityOf(title);
   // "Engineering Manager" is tech even though it says manager; "Product Manager, Infrastructure" is not.
   const management = RULES[0][1].test(title);
+  if (!management && SECURITY_TITLE.test(title) && !ML_RULE.test(title) && !SECURITY_SELLING.test(title)) return { function: FUNCTION_OF.security, track: "security", seniority };
   if (!management && (NOT_TECH.test(title) || disciplineDesign(title) || otherDesign(title))) return { function: "non_tech", track: null, seniority };
   for (const [track, pattern] of RULES) if (pattern.test(title)) return { function: FUNCTION_OF[track], track, seniority };
   return { function: "non_tech", track: null, seniority };
