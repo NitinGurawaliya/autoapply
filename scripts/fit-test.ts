@@ -110,6 +110,10 @@ function pure() {
   check("no level at all keeps the verdict (an answer from before the field)", leveled.get(3)?.fit === "good");
   check("a stretch stays a stretch when above", leveled.get(4)?.fit === "stretch");
   check("an unknown level word is read as none, not a failed batch", leveled.get(5)?.fit === "good");
+  // 9 Dec: the years the posting states win over the model's reading of them.
+  check("stated years within the candidate's keep the work's verdict", applyLevel("strong", "far_above", "x", 0).fit === "strong" && applyLevel("good", "above", "x", -1).fit === "good");
+  check("one stated year more makes far_above only above", applyLevel("strong", "far_above", "x", 1).fit === "stretch" && applyLevel("good", "above", "x", 1).fit === "stretch");
+  check("no stated years, or two more, keep the level rule", applyLevel("strong", "far_above", "x", null).fit === "no" && applyLevel("strong", "far_above", "x", 2).fit === "no");
   check("the level rule on its own: no stays no, far_above never lifts", applyLevel("no", "far_above", "x").fit === "no" && applyLevel("stretch", "far_above", "x").fit === "no" && applyLevel("good", undefined, "x").fit === "good");
   // 20 Nov blind review: a role built on a stack the candidate lacks is at most a stretch, in code (stackGap, applyStack).
   check("a stack gap caps strong and good at stretch, with its reason", applyStack("strong", "x", ["WordPress", "PHP"]).fit === "stretch" && applyStack("good", "x", ["Python"]).why === "Built on Python, not on your resume");

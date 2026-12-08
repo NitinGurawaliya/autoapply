@@ -5,7 +5,7 @@ import { callJson, type LlmLane, strongModel } from "@/lib/llm";
 // The brief file itself, not the profile index (which pulls in resume parsing).
 import { type Brief, briefJson, FIT_VERSION, fitHashOf } from "@/modules/profile/brief";
 import { compareSkills, stackGap } from "./skills";
-import { type Fit, type Judgement, levelOn } from "./semantic";
+import { type Fit, type Judgement, levelOn, yearsOver } from "./semantic";
 
 /**
  * The fit verdict (Phase P, P6; docs/relevance/TDD.md 4.1 item 7), behind RELEVANCE_FIT. Per job the model gets the
@@ -189,7 +189,8 @@ function verdictOf(found: { fit: string; why: string; evidenceIndex: number | nu
   return { fit, why: why.slice(0, 140), quote };
 }
 
-type BatchJob = { json: string; sentIndex: number[] };
+/** `statedOver`: the years the posting states beyond the candidate's (semantic.ts yearsOver); null when it states none. */
+type BatchJob = { json: string; sentIndex: number[]; statedOver?: number | null };
 
 /** The user message: the brief exactly as briefJson sends it, then each job's JSON with its batch index first. */
 export function fitMessage(brief: Brief, jobs: BatchJob[]) {
@@ -203,8 +204,14 @@ const FAR_ABOVE_NOTE = "Asks for far more experience than you have";
  * The seniority the model read, on top of its fit (20 Nov: senior roles with no number of years reached 0-2 year
  * candidates, "expert", "significant experience", an MS/PhD): far above the candidate is a "no", clearly above is at most
  * a "stretch". Stored as the verdict, so the cache and the feed need nothing more.
+ * The years the posting states win over the model's reading of them (9 Dec: "0-1 years" Fullstack, Intern and Junior
+ * roles came back "far more experience" for 0-1 year candidates, 69 of them in 9 fresher feeds): a posting that asks no
+ * more years than the candidate has keeps the work's verdict; one year more makes far_above only "above". Titles
+ * (senior, staff, manager) are still levelOn's.
  */
-export function applyLevel(fit: Fit, level: "fits" | "above" | "far_above" | undefined, why: string): { fit: Fit; why: string } {
+export function applyLevel(fit: Fit, level: "fits" | "above" | "far_above" | undefined, why: string, statedOver: number | null = null): { fit: Fit; why: string } {
+  if (statedOver != null && statedOver <= 0) return { fit, why };
+  if (statedOver === 1 && level === "far_above") level = "above";
   if (level === "far_above" && fit !== "no") return { fit: "no", why: FAR_ABOVE_NOTE };
   if (level === "above" && (fit === "strong" || fit === "good")) return { fit: "stretch", why: why || ABOVE_NOTE };
   return { fit, why };
@@ -218,7 +225,7 @@ export function checkFitAnswer(answer: z.output<typeof fitSchema>, jobs: BatchJo
     if (!job || out.has(result.n)) continue;
     const line = result.evidence ?? null;
     const valid = line != null && line >= 1 && line <= job.sentIndex.length;
-    const judged = applyLevel(result.fit, result.level, capWords(result.why));
+    const judged = applyLevel(result.fit, result.level, capWords(result.why), job.statedOver ?? null);
     out.set(result.n, { fit: judged.fit, why: judged.why, evidenceIndex: valid ? job.sentIndex[line - 1] : null, missed: job.sentIndex.length > 0 && !valid });
   }
   return out;
@@ -270,7 +277,7 @@ export async function fitJobs(who: FitWho, jobIds: string[], options: FitOptions
     store.read(who.profileId, jobIds),
   ]);
   const valid = new Map(cached.filter((row) => row.fitHash === fitHash).map((row) => [row.jobId, row]));
-  const missing: Array<{ job: FitRowIn; json: string; jobHash: string; requirements: string[]; sentIndex: number[]; gap: string[] }> = [];
+  const missing: Array<{ job: FitRowIn; json: string; jobHash: string; requirements: string[]; sentIndex: number[]; gap: string[]; statedOver: number | null }> = [];
   for (const job of rows) {
     const input = fitInput(job, who.shows);
     if (!input) {
@@ -281,7 +288,7 @@ export async function fitJobs(who: FitWho, jobIds: string[], options: FitOptions
     if (row && row.jobHash === input.jobHash) {
       fitStats.cached += 1;
       out.set(job.id, verdictOf(row, job, input.requirements, who.years, input.gap));
-    } else missing.push({ job, json: input.json, jobHash: input.jobHash, requirements: input.requirements, sentIndex: input.sentIndex, gap: input.gap });
+    } else missing.push({ job, json: input.json, jobHash: input.jobHash, requirements: input.requirements, sentIndex: input.sentIndex, gap: input.gap, statedOver: job.experienceMin == null ? null : yearsOver(job.experienceMin, who.years) });
   }
   if (missing.length === 0 || options.judge === false) return out;
   if (options.lease && !(await takeLease(who.userId, who.brief))) {
