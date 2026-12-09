@@ -213,28 +213,65 @@ only from the user's tap on "Apply to all N"; Free users get the upgrade sheet i
 `DODO_PAYMENTS_ENVIRONMENT` (`test_mode` | `live_mode`), `DODO_PRO_PRODUCT_ID`, `PRO_PLAN` (1 = the free cap and the
 paywall are on), `APP_URL` (the return URL's origin; falls back to the request's).
 
-## 5. UI (drawn for the owner's OK before it is built)
+## 5. UI: the paywall loop (owner, 9 Dec: "research how apps reveal the premium thing, then build it")
 
-The paywall is built on value already seen, at the moment of intent, and is honest:
+**5.1 What the research found** (sources in 12)
 
-- **Show the work first.** The feed's strip: "Today, for you: 75,723 jobs read · 4,210 in your field · 65 strong
-  matches". The size of what the agent does is the reason to pay, shown every day before any ask.
-- **Ask at the moment of intent, never on open.** The upgrade appears when the 12th apply is used (the deck's end
-  card) and when a 13th right swipe is refused, with the job the user just wanted still on screen.
-- **Specific, not abstract.** "53 more strong matches today" with three real ones (company, role, why it fits), the
-  rest listed and locked. Real names make the loss concrete.
-- **Anchor the price on time.** ₹399 a month, about ₹13 a day; "53 forms is about 18 hours of your time" (20 minutes a
-  form, the canvas's number).
-- **Low risk, said plainly.** "Cancel anytime, Pro stays until the date you paid for." UPI or card, paid through Dodo
-  Payments. Renews monthly at ₹399; no countdowns, no pre-ticked boxes, no fake scarcity.
-- **Gratification right after paying.** Back from checkout: "You're on Pro. Apply to all 53 now?" then live progress.
-- **A reason to stay.** Applications, "This week": sent, started, hours saved.
-- **Free stays useful.** The 12 picks are unchanged; nothing a free user had is taken away.
+- **When apps ask.** Freemium apps ask at the moment the free limit stops something the user is doing:
+  - Tinder's out-of-likes screen on a right swipe, with a refill countdown beside Plus.
+  - Duolingo when energy runs out.
+  - Zoom at 40 minutes.
+  - Spotify on a skip.
+- **Why that moment works.** Superwall reports that paywalls behind a feature are seen less but convert much better, because the user's intent is high.
+- **How early.** 78–90% of trial starts happen on install day (RevenueCat 2026), so the free limit must be reachable in the first session.
+- **A sealed preview** shows what paying unlocks: Tinder's blurred Likes You, LinkedIn's three latest viewers, Canva's watermarked items.
+- **Paying lifts the limit at once.**
+- **Renewals** depend on reminders, grace periods and retries. Billing failures cause 15–32% of cancellations (RevenueCat 2026). In India, RBI requires a notice 24 h before each recurring charge.
+- **Hard paywall or freemium.** By day 35, hard paywalls convert 10.7% of downloads to paid against freemium's 2.1%. Wingman stays freemium (owner: free users get 10–20 applications a day).
 
-Screens (design file `design/pro.html`, light and dark, 390 px): feed strip and "Pick N of 12"; the after-picks unlock
-card; the locked matches list; the upgrade sheet (Free vs Pro); the payment states (opening checkout, pending UPI,
-active, failed with retry, on hold with "Update payment"); Account → Plan (renews on, cancel, resume, invoices); the
-weekly results. Loading, empty and error states for each.
+**5.2 The loop as built**
+
+1. **Free is quiet.**
+   - The feed has no stats strip (owner, 9 Dec: too much to read above a card).
+   - The top bar's usage pill shows "N left" only from 5 left. This is the existing UsagePill; its cap is now the plan's, 12 on Free.
+2. **The 13th right swipe is the ask** (Tinder's out-of-likes).
+   - The swipe is refused before anything is recorded (4.5), and the card comes back on top.
+   - The sheet says "This one can go now with Pro" and names the job.
+   - The jobs Pro unlocks are the main content (owner, 9 Dec: "show how many more jobs exactly match the resume"):
+     "N more jobs match your resume today", then the best four by score (role, company and city, score, why it fits),
+     fully readable with only applying locked, and "See all N" to `/feed/matches`. A lock makes that job the subject.
+   - It shows when the free applications refill ("12 more free at 5:30 am, in 6 h 12 m"; the cap resets at midnight UTC), and the price.
+3. **The end of the day's set asks the same way once the 12 are used.**
+   - "Keep going" is replaced by the same count, four jobs and "See all", then "Keep applying with Pro" and the refill time.
+   - `/feed/matches` lists them all, best score first, with "Get Pro" pinned above the tab bar.
+   - N is the user's whole ranked list (every unswiped job over the match floor, `rankedFeed`), so it agrees with the deck.
+   - While the 12 are not all used, "Keep going" stays.
+   - The ask comes only at the real limit: never on opening the app, never on a timer.
+4. **The price is anchored on time.** ₹399 a month, about ₹13 a day, and "N forms by hand is about H hours" at 20 minutes a form.
+5. **Low risk, said plainly.**
+   - "Cancel anytime, Pro stays until the date you paid for. Renews monthly at ₹399."
+   - No fake scarcity and nothing pre-ticked. The refill time is a fact, not a sales timer.
+6. **The payoff comes at once.**
+   - The refused job is remembered on the device: id, title and company only, in sessionStorage.
+   - Back from checkout as Pro, the first button is "Send it to {company} now".
+   - The next swipes go out with no limit.
+7. **Every other outcome gets one clear screen.**
+   - Pending, failed and closed checkouts each get a screen on `/pro` that says first whether any money moved.
+   - Account → Plan shows the renewal date and Manage payment (Dodo's portal).
+   - Cancel is a plain row; its confirm sheet names the paid-through date.
+   - A cancelled Pro shows Resume. A renewal on hold shows "Update payment".
+
+**Not built, each needing the owner's call (11):**
+
+- A free trial. 5–9 day trials convert 37.4% to paid, against 25.5% for 4 days or less.
+- An intro price.
+- An annual plan.
+- A one-day "+12 today" pack.
+- A pause offer in the cancel flow.
+- Rewind (take back a left swipe) as a Pro perk.
+- Queueing the refused job for tomorrow's free 12.
+
+**Screens:** `design/pro.html`.
 
 ## 6. API
 
@@ -246,6 +283,7 @@ weekly results. Loading, empty and error states for each.
 | `POST /api/billing/webhook` | Dodo signature | 200 / 401 / 500 |
 | `POST /api/billing/cancel`, `/resume` | session | the new `GET /api/billing` body |
 | `POST /api/billing/portal` | session | `{ url }` (Dodo's customer portal: payment method, invoices) |
+| `GET /api/billing/matches` | session | `{ total, jobs: [{ id, title, company, city, score, reason, logoUrl }] }` (the jobs Pro unlocks, best 60) |
 
 Refusals from `swipeRight` reach the client as `{ error: "blocked", rule: "free_plan_daily_limit" }`, which opens the
 upgrade sheet.
@@ -298,6 +336,11 @@ upgrade sheet.
 Open: Free's 12 a day vs a monthly allowance; a no-tap "apply for me" consent for Pro (today: one tap a day).
 
 ## 12. Sources
+
+- Paywall research (9 Dec): techcrunch.com/2015/03/12/hate-it-or-love-it-tinders-right-swipe-limit-is-working ·
+  tinder.com/faq · blog.duolingo.com/duolingo-energy · linkedin.com/help/billing/answer/4508 ·
+  revenuecat.com/state-of-subscription-apps-2026 · adapty.io/state-of-in-app-subscriptions-report ·
+  superwall.com/blog/what-is-a-mobile-app-paywall · rbi.org.in/Scripts/NotificationUser.aspx?Id=13374
 
 Dodo docs (docs.dodopayments.com: Subscription Integration Guide, Webhooks, Test Mode, Testing Process, API reference
 for checkouts, subscriptions, customers, webhooks), read 9 Dec; `lifecycle.ts`, `history.ts`, `rules.ts`, `daily.ts`.

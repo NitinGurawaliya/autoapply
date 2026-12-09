@@ -7,7 +7,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { boardLabel } from "@/lib/board-label";
 import { db } from "@/lib/db";
 import { feedHref, feedQuery } from "@/lib/feed-url";
-import { dailySent } from "@/modules/governance";
+import { dailySent, dailyUsage, loadRules } from "@/modules/governance";
+import { planOf, proPlanOn } from "@/modules/billing";
 import { dailyView, DEFAULT_FEED_DAYS, FEED_BOARDS, feedBoardsFor, hasSetToday, DEFAULT_PLACES, isDefaultFeed, listFeed, parseFeedFilters, TRACK_LABELS, tracksOf } from "@/modules/jobs";
 import type { Track } from "@/modules/jobs";
 import type { FeedFilters, FeedView } from "@/modules/jobs";
@@ -337,6 +338,13 @@ function DeckSkeleton() {
   );
 }
 
+/** Phase B (docs/payments/TDD.md 5.2): a Free user's allowance today while Pro is switched on; null on Pro or off. */
+async function freeAllowance(userId: string) {
+  if (!proPlanOn()) return null;
+  const [{ plan }, used] = await Promise.all([planOf(userId).catch(() => ({ plan: "free" as const })), dailyUsage(userId)]);
+  return plan === "free" ? { perDay: loadRules().free_applies_per_day, used } : null;
+}
+
 async function FeedDeck({
   userId,
   filters,
@@ -363,14 +371,15 @@ async function FeedDeck({
   // Today's set (P7) serves the default view only: no filter, not the skipped jobs, not "Keep going". No set (the switch
   // off, too few jobs to pick 12) means the ranked list as before.
   const daily = view === "new" && !rest && isDefaultFeed(filters) ? await dailyView(userId) : null;
-  const [jobs, sentToday, inProgress] = await Promise.all([
+  const [jobs, sentToday, inProgress, free] = await Promise.all([
     daily ? daily.jobs : listFeed(userId, filters, view),
     dailySent(userId),
     db.application.count({ where: { userId, status: { in: ["queued", "inspecting", "filling"] } } }),
+    freeAllowance(userId),
   ]);
   // Inside the set the deck renders even with no card left: it offers the next batch or the end of the set.
   if (jobs.length > 0 || daily) {
-    return <SwipeDeck jobs={jobs} query={query} view={view} mainHref={mainHref} skippedHref={skippedHref} stats={{ sentToday, inProgress }} widenFilters={widenFilters} daily={daily} aside={<LastSent userId={userId} />} />;
+    return <SwipeDeck jobs={jobs} query={query} view={view} mainHref={mainHref} skippedHref={skippedHref} stats={{ sentToday, inProgress }} widenFilters={widenFilters} daily={daily} free={free} aside={<LastSent userId={userId} />} />;
   }
 
   if (view === "skipped") {

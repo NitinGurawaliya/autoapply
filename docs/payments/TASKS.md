@@ -1,7 +1,7 @@
 # Phase B tasks: Wingman Pro, paid through Dodo Payments
 
 The task file for [TDD.md](TDD.md). Root [docs/TASKS.md](../TASKS.md) lists each task on one line. Mark `[~]` / `[x]`
-here first, then on the root line. Order: B1 → B8; B6 and B7 wait for the owner's OK on B5.
+here first, then on the root line. Order: B1 → B8; B6 builds the researched paywall loop (owner, 9 Dec); B7 waits.
 
 <a id="b1"></a>
 ### [x] B1 — Billing data model and the Dodo client
@@ -42,19 +42,26 @@ Done 2026-12-09: `billing-gate-test` 10 checks PASS (12 sent, 13th refused with 
 until the date; resume; every test subscription cancelled at the end.
 
 <a id="b5"></a>
-### [~] B5 — The paywall, drawn for the owner's OK
+### [x] B5 — The paywall, drawn for the owner's OK
 **Do:** `design/pro.html` (light and dark, 390 px): feed strip, after-picks unlock, locked matches, upgrade sheet,
 payment states, Account → Plan, weekly results.
-**Design:** [5](TDD.md#5-ui-drawn-for-the-owners-ok-before-it-is-built).
+**Design:** [5](TDD.md#5-ui-the-paywall-loop-owner-9-dec-research-how-apps-reveal-the-premium-thing-then-build-it).
 **Done when:** the owner says OK on the design.
 
+Done 9 Dec: three rounds (stats strip off the feed; the researched loop; the unlocked jobs listed), owner OK on the
+third. `design/pro.html`, artifact UZ9W1TMTVv6rU5voDLxzpc.
+
 <a id="b6"></a>
-### [ ] B6 — The paywall in the app
+### [x] B6 — The paywall in the app
 **Do:** the feed strip and end card, the upgrade sheet, `/pro` (return states), Account → Plan, the refused-swipe
 sheet; behind `PRO_PLAN`.
-**Design:** [5](TDD.md#5-ui-drawn-for-the-owners-ok-before-it-is-built) · `design/pro.html` as approved.
+**Design:** [5](TDD.md#5-ui-the-paywall-loop-owner-9-dec-research-how-apps-reveal-the-premium-thing-then-build-it) · `design/pro.html` as approved.
 **Done when:** at 390 px light and dark the screens match the approved design; a test user upgrades from the sheet in
 test mode and comes back Pro.
+
+Done 9 Dec: a Free test user at 12; the refused 13th swipe opens the sheet with its 23 real matches; Dodo test UPI from
+the sheet; back Pro, "Send it to Faveo now" sent (200). `components/pro/*`, `feed/matches`, `pro/`, `account/plan-section`,
+`api/billing/matches`, `billing/matches.ts`, `price.ts`; the end-of-set ask is built but not seen live (no daily set).
 
 <a id="b7"></a>
 ### [ ] B7 — Pro applies to every strong match

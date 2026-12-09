@@ -22,6 +22,10 @@ import { useDesktop } from "@/lib/use-desktop";
 import type { DailyView, FeedJob, FeedView } from "@/modules/jobs";
 import { markOpenedFromFeed } from "../jobs/[id]/feed-back-link";
 import { JobPane } from "./job-pane";
+import { UnlockedJobs, UpgradeSheet, useRefillWords, type UpgradeReason } from "@/components/pro/upgrade-sheet";
+import { useProMatches } from "@/components/pro/match-list";
+import type { MatchRow } from "@/modules/billing/price";
+import { rememberPendingApply } from "@/components/pro/pending";
 
 // More cards are fetched in the background while this many or fewer are left, so the deck never runs dry while more
 // jobs match (owner, 27 Nov: "keep fetching in the background so the user doesn't have to reload").
@@ -143,6 +147,7 @@ export function SwipeDeck({
   stats,
   widenFilters,
   daily = null,
+  free = null,
   aside,
 }: {
   jobs: FeedJob[];
@@ -157,6 +162,8 @@ export function SwipeDeck({
   daily?: DailyView | null;
   /** Large screens: shown beside "You're all caught up" (the last applications sent). */
   aside?: ReactNode;
+  /** Phase B (docs/payments/TDD.md 5.2): a Free user's allowance while Pro is switched on; null on Pro or off. */
+  free?: { perDay: number; used: number } | null;
 }) {
   // Cards decided this visit stay gone; in the skipped view only the applied ones (a skipped one belongs there).
   const [initial] = useState(() => jobs.filter((job) => !(view === "skipped" ? appliedThisVisit : swipedThisVisit).has(job.id)));
@@ -174,6 +181,10 @@ export function SwipeDeck({
   const { refresh: refreshSummary, sentToday, inProgress, waiting } = useApplicationsSummary();
 
   const [agent, setAgent] = useState<Toast | null>(null);
+  // Phase B: applications counted against today's free allowance (this visit's right swipes added), and the open ask.
+  const [used, setUsed] = useState(free?.used ?? 0);
+  const [upgrade, setUpgrade] = useState<UpgradeReason | null>(null);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
   // Where the deck is in today's set; null outside it (a filter, the skipped jobs, "Keep going", or no set today).
   const [set, setSet] = useState(daily ? { total: daily.total, released: daily.released, more: daily.more, next: daily.next } : null);
   const [releasing, setReleasing] = useState(false);
@@ -312,6 +323,18 @@ export function SwipeDeck({
         updateToast(toastKey, (current) => withStatus({ ...current, id: body.applicationId ?? null }, "blocked", blocked));
         return;
       }
+      if (response.status === 402 && body.blocked === "free_plan_daily_limit") {
+        // Today's free applications are used (Tinder's out-of-likes): nothing was saved, so the card comes back on top
+        // and the ask is about this job; it is remembered so Pro can send it first (TDD 5.2, steps 2 and 6).
+        putBack(job);
+        hideToast();
+        const perDay = free?.perDay ?? used;
+        setUsed(perDay);
+        rememberPendingApply({ jobId: job.id, title: job.title, company: job.company });
+        setUpgrade({ kind: "swipe", job: { id: job.id, title: job.title, company: job.company }, freePerDay: perDay });
+        setUpgradeOpen(true);
+        return;
+      }
       if (response.status === 409 && body.error === "already_swiped") {
         hideToast();
         return;
@@ -322,6 +345,7 @@ export function SwipeDeck({
         updateToast(toastKey, (current) => ({ ...current, id }));
         // The new application counts at once: the end of the set lists it as being filled in.
         refreshSummary();
+        setUsed((count) => count + 1);
       }
     } catch {
       // Nothing was saved: put the card back on top so the user can try again.
@@ -453,6 +477,9 @@ export function SwipeDeck({
   const after = cards[2];
 
   // The after-swipe card (an application's progress) sits in the slot under the top bar.
+  const limited = Boolean(free && used >= free.perDay);
+  const upgradeNode = upgrade ? <UpgradeSheet open={upgradeOpen} onOpenChange={setUpgradeOpen} reason={upgrade} /> : null;
+
   const toastNode = agent ? (
     <div className="fixed inset-x-0 top-[calc(max(12px,env(safe-area-inset-top))+52px)] z-40 mx-auto box-border flex w-full max-w-120 flex-col gap-2 px-4">
       <AgentToast
@@ -519,7 +546,13 @@ export function SwipeDeck({
     }
     return (
       <>
-        <DayDone total={set.total} sent={sentToday ?? stats.sentToday} filling={inProgress ?? stats.inProgress} waiting={waiting?.length ?? 0} />
+        <DayDone
+          total={set.total}
+          sent={sentToday ?? stats.sentToday}
+          filling={inProgress ?? stats.inProgress}
+          waiting={waiting?.length ?? 0}
+          freePerDay={limited && free ? free.perDay : null}
+        />
         {toastNode}
       </>
     );
@@ -592,6 +625,36 @@ export function SwipeDeck({
       </div>
       {desktop ? <JobPane key={top.id} job={top} href={jobHref(top.id, feedQuery)} /> : null}
       {toastNode}
+      {upgradeNode}
+    </div>
+  );
+}
+
+/** What happened to the day's jobs: sent, being filled in, needing the user (the shell's live counts). */
+function DayTally({ total, sent, filling, waiting, className }: { total: number; sent: number; filling: number; waiting: number; className?: string }) {
+  return (
+    <div className={className ?? "mt-6 flex flex-col gap-3 border-t border-line pt-6"} aria-live="polite">
+      {sent > 0 ? (
+        <p className="m-0 flex items-center gap-3 type-body">
+          <Icon name="check" size={24} className="flex-none" />
+          {sent} sent
+        </p>
+      ) : null}
+      {filling > 0 ? (
+        <p className="m-0 flex items-center gap-3 type-body">
+          <span className="w-6 flex-none">
+            <SegmentedProgress count={3} done={2} thickness={4} className="gap-0.5 motion-safe:[&>[data-lit]]:animate-pulse" />
+          </span>
+          {filling} being filled in
+        </p>
+      ) : null}
+      {waiting > 0 ? (
+        <p className="m-0 flex items-center gap-3 type-body">
+          <Icon name="info" size={24} className="flex-none" />
+          {waiting} {waiting === 1 ? "needs" : "need"} you
+        </p>
+      ) : null}
+      {sent + filling + waiting === 0 ? <p className="m-0 type-body text-muted-foreground">You skipped all {total}.</p> : null}
     </div>
   );
 }
@@ -599,8 +662,14 @@ export function SwipeDeck({
 /**
  * The end of the day's set (design/daily-reveal.html, the end screen): what happened to the day's jobs, from the
  * shell's live counts, so an application sent while this is on screen moves from "being filled in" to "sent".
+ * Phase B: once a Free user's applications for today are used, the end of the set is the ask instead (DayDoneFree).
  */
-function DayDone({ total, sent, filling, waiting }: { total: number; sent: number; filling: number; waiting: number }) {
+function DayDone({ total, sent, filling, waiting, freePerDay }: { total: number; sent: number; filling: number; waiting: number; freePerDay: number | null }) {
+  if (freePerDay !== null) return <DayDoneFree total={total} sent={sent} filling={filling} waiting={waiting} freePerDay={freePerDay} />;
+  return <DayDoneOpen total={total} sent={sent} filling={filling} waiting={waiting} />;
+}
+
+function DayDoneOpen({ total, sent, filling, waiting }: { total: number; sent: number; filling: number; waiting: number }) {
   // Past today's set (X1): the rest of the ranked list that matches, counted once the day is done, so the end of the set
   // is never a dead end. Null while counting or when the count failed: the button stays hidden.
   const [more, setMore] = useState<number | null>(null);
@@ -621,29 +690,7 @@ function DayDone({ total, sent, filling, waiting }: { total: number; sent: numbe
       <div className="my-auto">
         <h1 className="m-0 type-heading">That&apos;s today&apos;s jobs</h1>
         <p className="m-0 mt-2 type-body text-muted-foreground">New ones tomorrow morning.</p>
-        <div className="mt-6 flex flex-col gap-3 border-t border-line pt-6" aria-live="polite">
-          {sent > 0 ? (
-            <p className="m-0 flex items-center gap-3 type-body">
-              <Icon name="check" size={24} className="flex-none" />
-              {sent} sent
-            </p>
-          ) : null}
-          {filling > 0 ? (
-            <p className="m-0 flex items-center gap-3 type-body">
-              <span className="w-6 flex-none">
-                <SegmentedProgress count={3} done={2} thickness={4} className="gap-0.5 motion-safe:[&>[data-lit]]:animate-pulse" />
-              </span>
-              {filling} being filled in
-            </p>
-          ) : null}
-          {waiting > 0 ? (
-            <p className="m-0 flex items-center gap-3 type-body">
-              <Icon name="info" size={24} className="flex-none" />
-              {waiting} {waiting === 1 ? "needs" : "need"} you
-            </p>
-          ) : null}
-          {sent + filling + waiting === 0 ? <p className="m-0 type-body text-muted-foreground">You skipped all {total}.</p> : null}
-        </div>
+        <DayTally total={total} sent={sent} filling={filling} waiting={waiting} />
       </div>
       <div className="flex flex-col gap-2">
         {more ? (
@@ -655,6 +702,60 @@ function DayDone({ total, sent, filling, waiting }: { total: number; sent: numbe
           See applications
         </Link>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Phase B (docs/payments/TDD.md 5.2 step 3, design/pro.html 3): today's free applications are used. What happened to
+ * the 12, then the jobs Pro unlocks (the count, the best four, "See all"), and one ask with the free refill time.
+ */
+function DayDoneFree({ total, sent, filling, waiting, freePerDay }: { total: number; sent: number; filling: number; waiting: number; freePerDay: number }) {
+  const [asking, setAsking] = useState(false);
+  const [locked, setLocked] = useState<MatchRow | null>(null);
+  const matches = useProMatches(true);
+  const refill = useRefillWords(true);
+  const reason: UpgradeReason = locked ? { kind: "swipe", job: { id: locked.id, title: locked.title, company: locked.company }, freePerDay } : { kind: "done", freePerDay };
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex-1 px-6 pt-1">
+        <h1 className="m-0 type-heading">That&apos;s today&apos;s jobs</h1>
+        <DayTally total={total} sent={sent} filling={filling} waiting={waiting} className="mt-4 flex flex-col gap-3" />
+        {matches !== null ? (
+          <UnlockedJobs
+            jobs={matches?.jobs ?? []}
+            total={matches?.total ?? 0}
+            loading={matches === undefined}
+            onLock={(job) => {
+              rememberPendingApply({ jobId: job.id, title: job.title, company: job.company });
+              setLocked(job);
+              setAsking(true);
+            }}
+          />
+        ) : null}
+      </div>
+      <div className="sticky bottom-[calc(82px+max(0px,env(safe-area-inset-bottom)-24px))] z-10 bg-background lg:bottom-0 flex flex-none flex-col border-t border-line px-6 pt-2.5 pb-2">
+        <Button variant="primary" size="xl" className="w-full" onClick={() => setAsking(true)}>
+          Keep applying with Pro
+        </Button>
+        <Link href="/applications" className={buttonVariants({ variant: "quiet", size: "text", className: "w-full" })}>
+          See applications
+        </Link>
+        {refill ? (
+          <p className="m-0 flex items-center justify-center gap-1.5 type-meta text-muted-foreground">
+            <Icon name="clock" size={16} />
+            {freePerDay} more free at {refill}
+          </p>
+        ) : null}
+      </div>
+      <UpgradeSheet
+        open={asking}
+        onOpenChange={(next) => {
+          setAsking(next);
+          if (!next) setLocked(null);
+        }}
+        reason={reason}
+      />
     </div>
   );
 }
