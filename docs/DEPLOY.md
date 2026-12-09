@@ -190,6 +190,7 @@ Dodo. Cancel them in Dodo if Pro is being withdrawn.
 - **Greenhouse verification.** A cloud IP and a headless browser are more likely to trigger the emailed security code than your laptop. This is likely, not confirmed. The manual code popup is the fallback.
 - **Lever and Ashby** adapters are switched off (captcha and spam checks); their jobs are fetched but hidden from the feed.
 - **Cold starts / Neon pauses** can fail the first queue call; retry.
+- **Browser crashes.** Every error screen sends the crash to `/api/client-error`, logged as `client-error: <boundary> <path> <name>: <message>` with its stack (emails and numbers masked): search Vercel's logs for `client-error`. A page left open across a deploy reloads itself once instead.
 - **Monitoring.** `/api/health` for uptime (worker heartbeat, last ingest and discovery); `npx tsx scripts/feed-report.ts` for daily freshness (new India jobs, failing companies, each profile's new matches). Add Sentry later.
 - **Discovery yield.** Daily discovery re-checks Greenhouse companies that had too few India jobs (every 14 days) and asks the model for new names; by 11 Oct the model knew few names not already checked (0-2 a day). Most new companies will come with the Lever and Ashby boards.
 - **Real applications.** Production submits real applications. Keep `config/rules.json` limits (`max_applications_per_day`, `min_match_score`) on.

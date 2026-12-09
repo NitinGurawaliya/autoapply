@@ -17,6 +17,30 @@ function readSeen(): string[] {
   }
 }
 
+/**
+ * Shows a notification from the page. Android Chrome refuses `new Notification` ("Illegal constructor"), which threw
+ * in the app shell and took the whole app down to the error screen (seen 10 Dec on a phone with notifications on):
+ * the service worker shows it where there is one, and its click opens `data.url` (public/sw.js). Never throws; the
+ * push from the worker (lib/notify.ts) still reaches the phone if this fails.
+ */
+async function showNote(title: string, options: NotificationOptions & { tag: string; data: { url: string } }, open: () => void) {
+  try {
+    const registration = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration() : undefined;
+    if (registration) {
+      await registration.showNotification(title, { ...options, icon: "/icon-192.png" });
+      return;
+    }
+    const note = new Notification(title, options);
+    note.onclick = () => {
+      window.focus();
+      open();
+      note.close();
+    };
+  } catch {
+    // Nothing to show here; the push covers it.
+  }
+}
+
 // Opt-in and permission, shared by the always-mounted notifier and the toggle in the profile menu.
 type State = { permission: NotificationPermission | "unsupported"; enabled: boolean };
 const SERVER_STATE: State = { permission: "default", enabled: false };
@@ -130,12 +154,9 @@ export function NeedsInputNotifier() {
           ? { title: `${row.company}: enter the security code`, body: `${row.title}. Greenhouse emailed you a code to finish this application.` }
           : { title: `${row.company} needs an answer`, body: `${row.title}. Your application is paused until you answer.` };
       // The same tag as the push for this application (lib/notify.ts), so the browser shows one, not two.
-      const note = new Notification(text.title, { body: text.body, tag: `app-${row.id}` });
-      note.onclick = () => {
-        window.focus();
-        routerRef.current.push(`/applications/${row.id}`);
-        note.close();
-      };
+      void showNote(text.title, { body: text.body, tag: `app-${row.id}`, data: { url: `/applications/${row.id}` } }, () =>
+        routerRef.current.push(`/applications/${row.id}`),
+      );
     }
     localStorage.setItem(SEEN, JSON.stringify(seen.slice(-200)));
   }, [waiting]);

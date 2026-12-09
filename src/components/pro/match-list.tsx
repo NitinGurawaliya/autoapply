@@ -51,15 +51,15 @@ export function MatchList({ jobs, onLock }: { jobs: MatchRow[]; onLock: (job: Ma
           <Link href={`/jobs/${job.id}`} className="flex min-w-0 flex-1 items-center gap-3 py-2.5 text-foreground no-underline">
             <CompanyMark name={job.company} logoUrl={job.logoUrl} size={40} />
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-[15px] leading-snug font-semibold">{job.title}</span>
+              <span className="truncate type-body font-semibold">{job.title}</span>
               <span className="truncate type-meta text-muted-foreground">
                 {job.company} · {job.city}
               </span>
-              {job.reason ? <span className="truncate text-[13px] leading-normal">{job.reason}</span> : null}
+              {job.reason ? <span className="truncate type-meta">{job.reason}</span> : null}
             </span>
           </Link>
           <span className="flex flex-none items-center">
-            <span className="text-[17px] font-semibold tabular-nums text-brand-text" aria-label={`${job.score} match`}>
+            <span className="type-section tabular-nums text-brand-text" aria-label={`${job.score} match`}>
               {job.score}
             </span>
             <button

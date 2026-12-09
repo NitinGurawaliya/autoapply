@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/eyebrow";
 import { EmptyState } from "@/components/patterns/content";
 import { DeckEmptyArt } from "@/components/patterns/drawings";
+import { useClientError } from "@/lib/client-error";
 
 /** Loading for a page with a title bar and rows. */
 export function PageLoading({ label, rows = 3 }: { label: string; rows?: number }) {
@@ -21,8 +22,9 @@ export function PageLoading({ label, rows = 3 }: { label: string; rows?: number 
   );
 }
 
-/** A page that failed to load, with a way to try again. */
-export function PageError({ title, reset }: { title: string; reset: () => void }) {
+/** A page that failed to load, with a way to try again. With `error`, the crash is reported (lib/client-error.ts). */
+export function PageError({ title, reset, error, boundary = "page" }: { title: string; reset: () => void; error?: Error & { digest?: string }; boundary?: string }) {
+  useClientError(error, boundary);
   return (
     <EmptyState
       art={<DeckEmptyArt />}

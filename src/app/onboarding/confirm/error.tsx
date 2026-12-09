@@ -3,10 +3,10 @@
 import { Screen } from "@/components/patterns/layout";
 import { PageError } from "@/components/patterns/states";
 
-export default function OnboardingError({ reset }: { reset: () => void }) {
+export default function OnboardingError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
     <Screen>
-      <PageError title="Could not load your profile" reset={reset} />
+      <PageError title="Could not load your profile" reset={reset} error={error} />
     </Screen>
   );
 }

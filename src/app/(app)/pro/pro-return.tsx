@@ -24,7 +24,7 @@ function Mark({ done }: { done: boolean }) {
       aria-hidden="true"
       className={cn(
         "flex size-14 items-center justify-center rounded-full",
-        done ? "bg-foreground text-background" : "border-[1.5px] border-dashed border-line-strong text-muted-foreground",
+        done ? "bg-foreground text-background" : "border border-dashed border-line-strong text-muted-foreground",
       )}
     >
       <Icon name={done ? "check" : "info"} size={26} />
