@@ -258,6 +258,12 @@ export async function swipeRight(
   if (!profile) return { ok: false, reason: "profile_required" };
   if (job.closedAt) return { ok: false, reason: "blocked", rule: "job_closed" };
   if (!boardSupported(job.source)) return { ok: false, reason: "blocked", rule: "board_not_supported" };
+  // Free past its allowance is said before any board's own limit (owner, 10 Dec: a Naukri swipe showed "That's all on
+  // Naukri for today" instead of the paywall). Read again under the lock below, where a burst of swipes is decided.
+  if (plan === "free") {
+    const today = await historyFor(userId, { title: job.title, companyId: job.companyId });
+    if (today.applicationsToday >= loadRules().free_applies_per_day) return { ok: false, reason: "blocked", rule: "free_plan_daily_limit" };
+  }
   // A job on a site the user signs in to (Naukri): their account usable and today's applies there under the cap. Refused
   // before anything is recorded, so the job stays in the feed (sites/gate.ts).
   const siteRefused = await swipeRefusal(userId, job);

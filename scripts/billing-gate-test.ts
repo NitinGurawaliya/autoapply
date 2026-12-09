@@ -4,7 +4,7 @@
 // is held, so no application runs. npx tsx scripts/billing-gate-test.ts
 import { db } from "../src/lib/db";
 import { deleteAccount } from "../src/modules/account";
-import { applyToAll, swipeRight } from "../src/modules/apply/lifecycle";
+import { applyToAll, boardSupported, swipeRight } from "../src/modules/apply/lifecycle";
 import { loadRules } from "../src/modules/governance";
 import { planOf, setDodoTransport, syncSubscription } from "../src/modules/billing";
 
@@ -49,6 +49,14 @@ async function main() {
     ok(`Free sends ${free}`, sent === free, `${sent}`);
     const over = await swipeRight(a.id, jobs[free].id, hold);
     ok("the next is refused: free_plan_daily_limit", !over.ok && over.reason === "blocked" && over.rule === "free_plan_daily_limit", JSON.stringify(over));
+    // A Naukri job past the allowance: the paywall's rule, not Naukri's own refusal (owner, 10 Dec: the swipe said
+    // "That's all on Naukri for today" and no paywall opened). This user has no Naukri account, which Naukri refuses too.
+    const naukriJob = await db.job.create({
+      data: { source: "naukri", externalId: `gate-naukri-${stamp}`, companyId: companies[companies.length - 1].id, title: "Python Developer Naukri", location: "Bengaluru, India", country: "IN", remoteType: "unknown", description: "Python Developer. 0-2 years.", applyUrl: "https://www.naukri.com/job-listings-gate", postedAt: new Date(), fetchedAt: new Date(), raw: {} },
+    });
+    const overNaukri = await swipeRight(a.id, naukriJob.id, hold);
+    if (!boardSupported("naukri")) console.log("skip a Naukri job past the allowance (run with ENABLE_NAUKRI=1 ENABLE_NAUKRI_APPLY=1)");
+    else ok("a Naukri job past the allowance gets free_plan_daily_limit (the paywall), not a Naukri refusal", !overNaukri.ok && overNaukri.reason === "blocked" && overNaukri.rule === "free_plan_daily_limit", JSON.stringify(overNaukri));
     const swipes = await db.swipe.count({ where: { userId: a.id } });
     const apps = await db.application.count({ where: { userId: a.id } });
     ok("nothing recorded for the refused one (the job stays in the feed)", swipes === free && apps === free, `${swipes} swipes, ${apps} applications`);
