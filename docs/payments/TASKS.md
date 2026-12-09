@@ -71,6 +71,7 @@ the sheet; back Pro, "Send it to Faveo now" sent (200). `components/pro/*`, `fee
 
 <a id="b8"></a>
 ### [ ] B8 — Live mode, switch-on
-**Do:** live product and webhook endpoint, live env on Vercel and the worker, `PRO_PLAN=1`; docs/DEPLOY.md.
+**Do:** the runbook in [DEPLOY.md 5b](../DEPLOY.md#5b-payments-wingman-pro-through-dodo-payments-phase-b-b8): test data cleared, merge, live
+product and webhook endpoint, live env on Vercel and the worker, one real payment, `PRO_PLAN=1`.
 **Design:** [8](TDD.md#8-rollout).
 **Done when:** the owner's real payment makes them Pro in production and is refunded.

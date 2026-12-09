@@ -143,6 +143,41 @@ Minutes: the repository is public, so Actions minutes are free. Each ingest run 
 4. Then one real Greenhouse job you actually want, with a real profile. If a security-code screen appears, the popup should show on the production site; enter the code from the email.
 5. Check the worker logs and the `ApplicationEvent` rows if anything stalls.
 
+## 5b. Payments: Wingman Pro through Dodo Payments (Phase B, B8)
+
+The code is safe to merge before any of this. With `PRO_PLAN` unset nobody is capped and no paywall shows. The
+billing tables are already in Neon (migration `20261209000000_billing`, applied 9 Dec), so no schema step is needed.
+
+1. **Clear the test data.** These test users hold test-mode subscriptions in the shared database:
+   `npx tsx scripts/billing-e2e.ts cleanup --email wingman-pro-e2e-2@example.com`, the same for
+   `wingman-demo@example.com`, then `npx tsx scripts/billing-report.ts` (expect 0 active, 0 open checkouts).
+2. **Merge.** Merge `claude/pro-payments-9d647a` into `main`; Vercel deploys `autoapply-u74v`.
+3. **Dodo, live mode** (dashboard, switched to Live):
+   - The business must be verified for live payments.
+   - Create the product: "Wingman Pro", subscription, ₹399 INR monthly, tax inclusive. Copy its `pdt_…` id.
+   - Add a webhook endpoint `https://<prod domain>/api/billing/webhook` for every event (at least `subscription.*`,
+     `payment.*`, `refund.*` and `dispute.*`). Copy its signing key (`whsec_…`).
+   - Create a live API key.
+4. **Vercel → Production env**: `DODO_PAYMENTS_API_KEY` (live key), `DODO_PAYMENTS_WEBHOOK_KEY` (the `whsec_…`; two
+   keys comma-separated while rotating), `DODO_PAYMENTS_ENVIRONMENT=live_mode`, `DODO_PRO_PRODUCT_ID` (the live
+   `pdt_…`). Check `APP_URL` is the production origin: checkout returns there. Leave `PRO_PLAN` unset. Redeploy.
+5. **The worker that applies** (the owner's laptop, `npm run worker:prod`): add `DODO_PAYMENTS_API_KEY` and
+   `DODO_PAYMENTS_ENVIRONMENT=live_mode` to its `.env`. It then runs the hourly `billing-sync`. Restart it only when no
+   application is inspecting or filling. The Docker workers need nothing.
+6. **One real payment.** Set `PRO_PLAN=1` on a Preview deploy only, or briefly in Production. Pay ₹399 with the owner's
+   own account, then check:
+   - `/pro` says "You're on Pro" and Account shows "Renews on …";
+   - `billing-e2e.ts status --email <owner>` shows the subscription `active`, its webhook events processed, and no
+     webhook for an unknown user.
+   Then cancel in Account and refund the payment in Dodo's dashboard.
+7. **Switch on.** Set `PRO_PLAN=1` in Production and redeploy. Free users are capped at `free_applies_per_day` (12) and
+   see the paywall.
+8. **Watch the first days.** Run `npx tsx scripts/billing-report.ts` daily. It counts paying twice, open checkouts,
+   failed checkouts by reason, webhooks for nobody, and unprocessed webhooks.
+
+Turning it off: unset `PRO_PLAN` and redeploy. The cap and the paywall go, and existing subscriptions keep renewing at
+Dodo. Cancel them in Dodo if Pro is being withdrawn.
+
 ## 6. Known risks in production
 
 - **Greenhouse verification.** A cloud IP and a headless browser are more likely to trigger the emailed security code than your laptop. This is likely, not confirmed. The manual code popup is the fallback.
