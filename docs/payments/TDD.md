@@ -277,6 +277,10 @@ upgrade sheet.
 
 - UPI mandates settle late (up to 48 h): the pending state and the webhook carry it; the user is not charged twice
   because a second checkout is refused while an attempt is open or a subscription is pending.
+- A renewal on an Indian mandate is `processing` for up to 48 h, and Dodo moves `next_billing_date` a month on when
+  it starts the charge (seen 9 Dec: renewal at 11:15, next date 9 Jan, payment still processing). The user keeps Pro
+  meanwhile; a failed charge then arrives as `payment.failed` / `subscription.on_hold` and they are Free. Accepted:
+  it matches Dodo's own state, and a user is never cut off for a charge that is still going through.
 - A user pays twice (two devices, both past the 30-minute reuse): the report finds it; refund by hand.
 - The free allowance read as "applies" vs "picks": the cap counts applications, the copy says "12 applications a day".
 - Dodo test renewals keep running after tests: the e2e script cancels what it made.
