@@ -587,7 +587,7 @@ What a signed-out visitor sees. `/` is the landing page (`app/page.tsx`); `/blog
 
 ### 6.28 Wingman Pro: a paid plan through Dodo Payments (Phase B, owner, 9 Dec)
 
-Design: `docs/payments/TDD.md`. Free sends `free_applies_per_day` applications a day (12; the owner's "10-20"); Pro, ₹399 a month (GST included), has no plan cap, and every other rule in §7 still applies. Behind `PRO_PLAN=1`; unset, nobody is capped.
+Design: `docs/payments/TDD.md`. Free sends `free_applies_per_day` applications a day (12; the owner's "10-20"); Pro, ₹399 a month (GST included), has no plan cap, and every other rule in §7 still applies. Behind `PRO_PLAN=1`; unset, nobody is capped. The price shown is `NEXT_PUBLIC_PRO_PRICE_INR` (owner, 9 Dec: ₹1 in test and production while users try it; unset, 399), and checkout refuses (`price_mismatch`) when Dodo's product price differs from it, so nobody is shown one price and charged another.
 
 - **One source of truth for the plan.** `modules/billing` (web and worker import it; it never imports `apply`). `Subscription` rows are written only by `syncSubscription`, which reads Dodo's own `GET /subscriptions/{id}` and stores that, under an advisory lock on the subscription id: a webhook delivered twice, late or out of order cannot move a user backwards. The plan is derived each time (`planOf`, `entitled`): `active` and `past_due` are Pro; `cancelled` is Pro until `paidThrough` if it was ever paid (`activatedAt`); an `active` row whose month ended more than 3 days ago is treated as Free until the reconcile reads it; `pending on_hold paused failed expired` are Free. No plan flag on `User`; `User.billingCustomerId` keeps Dodo's customer id for the next checkout and the portal.
 - **Checkout.** `POST /api/billing/checkout` opens Dodo's hosted checkout (UPI autopay, cards) with `billing_currency INR`, `billing_address.country IN` (the currency locks at the first charge), `metadata {userId, attemptId}` (it travels to the subscription) and the return `APP_URL/api/billing/return?attempt=<id>`, under a per-user lock: a second tap within 30 minutes gets the same session (`CheckoutAttempt`), Pro or a subscription still confirming is refused. A phone-made user's placeholder email is never sent; the name is cut to letters (Dodo refuses digits). The return never trusts its query string: it asks Dodo about the session, its payment and subscription, and syncs, then redirects to `/pro?state=active|pending|failed|closed`. No card data touches Wingman.
@@ -738,7 +738,8 @@ WHATSAPP_ONBOARDING=0             # Y14: 1 = the chat onboards an unknown number
 DODO_PAYMENTS_API_KEY=            # Phase B (6.28): Dodo Payments API key (test_ or live key); the worker's billing-sync runs where it is set
 DODO_PAYMENTS_WEBHOOK_KEY=        # whsec_... of the webhook endpoint; two comma-separated during a rotation
 DODO_PAYMENTS_ENVIRONMENT=test_mode # test_mode | live_mode (the API host)
-DODO_PRO_PRODUCT_ID=              # the ₹399 a month product (every 1 month, period 10 years, tax inclusive)
+DODO_PRO_PRODUCT_ID=              # the Pro product (every 1 month, period 10 years, tax inclusive); its price must equal the next
+NEXT_PUBLIC_PRO_PRICE_INR=        # the price shown, whole rupees (1 while users test; unset = 399)
 PRO_PLAN=0                        # 1 = the free allowance (free_applies_per_day) and the paywall are on
 WHATSAPP_CODE_TEMPLATE=swipeapply_code  # Y11: the authentication template
 WHATSAPP_CODE_TEMPLATE_LANG=en

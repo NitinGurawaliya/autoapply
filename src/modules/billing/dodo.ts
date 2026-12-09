@@ -38,6 +38,7 @@ export function proProductId() {
 type Transport = (method: string, path: string, body?: unknown) => Promise<{ status: number; json: unknown }>;
 let transport: Transport | null = null;
 export function setDodoTransport(next: Transport | null) {
+  priceCache = null;
   transport = next;
 }
 
@@ -125,6 +126,24 @@ const payment = z.object({
   metadata: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 const portal = z.object({ link: z.string().url() });
+const product = z.object({ price: z.object({ price: z.number().int(), currency: z.string() }).passthrough() }).passthrough();
+
+// Pro's product price, read at most every 10 minutes (a price change in Dodo's dashboard shows within that).
+const PRICE_TTL_MS = 10 * 60 * 1000;
+let priceCache: { at: number; amount: number; currency: string } | null = null;
+
+/** Forgets the price read, so the next checkout asks Dodo again (tests; a price change). */
+export function clearProductPrice() {
+  priceCache = null;
+}
+
+/** What Dodo will charge for Pro: the product's price in paise and its currency. */
+export async function proProductPrice(now = Date.now()): Promise<{ amount: number; currency: string }> {
+  if (priceCache && now - priceCache.at < PRICE_TTL_MS) return { amount: priceCache.amount, currency: priceCache.currency };
+  const found = await call("GET", `/products/${encodeURIComponent(proProductId())}`, product);
+  priceCache = { at: now, amount: found.price.price, currency: found.price.currency };
+  return { amount: priceCache.amount, currency: priceCache.currency };
+}
 
 export type CheckoutInput = {
   attemptId: string;

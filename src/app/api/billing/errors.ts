@@ -9,6 +9,7 @@ const STATUS: Record<BillingError["code"], number> = {
   provider_unavailable: 502,
   provider_refused: 502,
   not_found: 404,
+  price_mismatch: 503,
 };
 
 export function billingErrorResponse(error: unknown) {

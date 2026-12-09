@@ -62,7 +62,7 @@ export function AllMatches({ matches, freePerDay }: { matches: Matches; freePerD
       </div>
       {matches.total > 0 ? (
         <div className="sticky bottom-[calc(82px+max(0px,env(safe-area-inset-bottom)-24px))] z-10 bg-background lg:bottom-0 flex-none border-t border-line px-5 pt-3 pb-4">
-          <p className="m-0 text-center type-meta text-muted-foreground">About {PRO_PER_DAY} a day</p>
+          {PRO_PER_DAY ? <p className="m-0 text-center type-meta text-muted-foreground">About {PRO_PER_DAY} a day</p> : null}
           {error ? <FieldError className="mt-2">{error}</FieldError> : null}
           <Button variant="primary" size="xl" className="mt-2 w-full" disabled={busy} onClick={() => void upgrade()}>
             {busy ? "Opening checkout…" : `Get Pro — ${PRO_PRICE}/month`}

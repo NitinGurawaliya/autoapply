@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { realEmail } from "@/lib/placeholder-email";
-import { billingConfigured, createCheckout, DodoError, getCheckout, getPayment, getSubscription } from "./dodo";
+import { billingConfigured, createCheckout, DodoError, getCheckout, getPayment, getSubscription, proProductPrice } from "./dodo";
+import { PRO_PRICE_INR } from "./price";
 import { planOf } from "./entitlement";
 import { syncSubscription } from "./sync";
 
@@ -15,14 +16,30 @@ export const REUSE_MS = 30 * 60 * 1000;
 const PENDING_BLOCK_MS = 60 * 60 * 1000;
 
 export class BillingError extends Error {
-  constructor(readonly code: "not_configured" | "already_pro" | "payment_pending" | "provider_unavailable" | "provider_refused" | "not_found") {
+  constructor(readonly code: "not_configured" | "already_pro" | "payment_pending" | "provider_unavailable" | "provider_refused" | "not_found" | "price_mismatch") {
     super(code);
     this.name = "BillingError";
   }
 }
 
+/** The price on screen must be what Dodo charges: a product changed in the dashboard without the env refuses checkout. */
+async function checkPrice() {
+  let price;
+  try {
+    price = await proProductPrice();
+  } catch (error) {
+    if (error instanceof DodoError) throw new BillingError(error.transient ? "provider_unavailable" : "provider_refused");
+    throw error;
+  }
+  if (price.currency !== "INR" || price.amount !== PRO_PRICE_INR * 100) {
+    console.warn(`billing: Dodo's product is ${price.currency} ${price.amount}, the app shows INR ${PRO_PRICE_INR * 100}: checkout refused`);
+    throw new BillingError("price_mismatch");
+  }
+}
+
 export async function startCheckout(userId: string, origin: string): Promise<{ url: string; reused: boolean }> {
   if (!billingConfigured()) throw new BillingError("not_configured");
+  await checkPrice();
   // One checkout at a time per person: a double tap, or two tabs, open one session. The lock is held across Dodo's call
   // (10 s at most), on its own transaction.
   return db.$transaction(

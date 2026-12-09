@@ -154,13 +154,20 @@ billing tables are already in Neon (migration `20261209000000_billing`, applied 
 2. **Merge.** Merge `claude/pro-payments-9d647a` into `main`; Vercel deploys `autoapply-u74v`.
 3. **Dodo, live mode** (dashboard, switched to Live):
    - The business must be verified for live payments.
-   - Create the product: "Wingman Pro", subscription, ₹399 INR monthly, tax inclusive. Copy its `pdt_…` id.
+   - Create the product: "Wingman Pro", subscription, INR monthly, tax inclusive, at the price the app shows. Copy its
+     `pdt_…` id. Done 9 Dec through the API at ₹1 (owner: users test at ₹1): `pdt_0Ntj4UyLxWV4inpWTvHVy`, webhook
+     `ep_3NFLp871ILRV5XicnfS3kJO2Bpn` to `https://www.fuckjobboards.mom/api/billing/webhook`, every event.
    - Add a webhook endpoint `https://<prod domain>/api/billing/webhook` for every event (at least `subscription.*`,
      `payment.*`, `refund.*` and `dispute.*`). Copy its signing key (`whsec_…`).
    - Create a live API key.
 4. **Vercel → Production env**: `DODO_PAYMENTS_API_KEY` (live key), `DODO_PAYMENTS_WEBHOOK_KEY` (the `whsec_…`; two
    keys comma-separated while rotating), `DODO_PAYMENTS_ENVIRONMENT=live_mode`, `DODO_PRO_PRODUCT_ID` (the live
-   `pdt_…`). Check `APP_URL` is the production origin: checkout returns there. Leave `PRO_PLAN` unset. Redeploy.
+   `pdt_…`), `NEXT_PUBLIC_PRO_PRICE_INR` (the product's price in rupees: `1` now; unset means 399, and checkout refuses
+   when it differs from Dodo's price). Check `APP_URL` is the production origin: checkout returns there. Redeploy, since
+   `NEXT_PUBLIC_` values are built in.
+   - To go to ₹399 later: change the product's price in Dodo and `NEXT_PUBLIC_PRO_PRICE_INR` together, then redeploy.
+     Between the two, checkout refuses for at most 10 minutes. A Dodo subscription keeps its own amount, so the ₹1
+     testers renew at ₹1 until they cancel (confirm in Dodo before the change).
 5. **The worker that applies** (the owner's laptop, `npm run worker:prod`): add `DODO_PAYMENTS_API_KEY` and
    `DODO_PAYMENTS_ENVIRONMENT=live_mode` to its `.env`. It then runs the hourly `billing-sync`. Restart it only when no
    application is inspecting or filling. The Docker workers need nothing.

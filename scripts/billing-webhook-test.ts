@@ -7,6 +7,8 @@ import { db } from "../src/lib/db";
 import { deleteAccount } from "../src/modules/account";
 import { finishCheckout, planOf, receiveBillingWebhook, reconcileStale, setDodoTransport, sign, startCheckout } from "../src/modules/billing";
 import { BillingError } from "../src/modules/billing/checkout";
+import { clearProductPrice } from "../src/modules/billing/dodo";
+import { PRO_PRICE_INR } from "../src/modules/billing/price";
 
 let failed = 0;
 function ok(name: string, pass: boolean, detail = "") {
@@ -28,6 +30,7 @@ const subs = new Map<string, Sub>();
 const sessions = new Map<string, { payment_id: string | null; payment_status: string | null }>();
 const payments = new Map<string, { status: string; subscription_id: string | null; error_code?: string }>();
 let failNext = 0;
+let productPrice = PRO_PRICE_INR * 100;
 let created = 0;
 let lastCheckoutBody: Record<string, unknown> | null = null;
 
@@ -44,6 +47,7 @@ setDodoTransport(async (method, path, body) => {
     sessions.set(id, { payment_id: null, payment_status: null });
     return { status: 200, json: { session_id: id, checkout_url: `https://test.checkout.dodopayments.com/session/${id}` } };
   }
+  if (method === "GET" && route.startsWith("/products/")) return { status: 200, json: { price: { price: productPrice, currency: "INR" } } };
   let m = route.match(/^\/checkouts\/(.+)$/);
   if (m && method === "GET") {
     const s = sessions.get(m[1]);
@@ -97,6 +101,13 @@ async function main() {
   try {
     const u = await person("a");
     users.push(u.id);
+
+    // The price on screen must be Dodo's: a product changed in the dashboard alone refuses checkout, before any session.
+    productPrice = PRO_PRICE_INR * 100 + 100;
+    const mismatch = await startCheckout(u.id, "http://localhost:3000").then(() => "opened", (error) => (error instanceof BillingError ? error.code : "error"));
+    ok("a Dodo price that differs from the one shown refuses checkout", mismatch === "price_mismatch" && created === 0, mismatch);
+    productPrice = PRO_PRICE_INR * 100;
+    clearProductPrice();
 
     // Checkout: one session for a double tap, Pro refused a second, Dodo down said plainly.
     const first = await startCheckout(u.id, "http://localhost:3000");

@@ -108,7 +108,7 @@ export function UpgradeSheet({ open, onOpenChange, reason }: { open: boolean; on
               <span className="type-section">{PRO_PRICE}</span>
               <span className="type-body"> a month</span>
             </span>
-            <span className="type-meta text-muted-foreground">About {PRO_PER_DAY} a day</span>
+            {PRO_PER_DAY ? <span className="type-meta text-muted-foreground">About {PRO_PER_DAY} a day</span> : null}
           </div>
           {error ? <FieldError className="mt-2">{error}</FieldError> : null}
           <Button variant="primary" size="xl" className="mt-3 w-full" disabled={busy} onClick={() => void upgrade()}>
