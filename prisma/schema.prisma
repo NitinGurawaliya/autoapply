@@ -25,6 +25,8 @@ model User {
   // Y10 (docs/whatsapp-onboarding/TDD.md 4.3): google | whatsapp (Get started in the chat) | phone_web (a code on
   // /sign-in for a new number). A phone-made user's email is a placeholder in users.wingman.invalid (lib/placeholder-email.ts).
   createdVia          String    @default("google")
+  // Phase B (docs/payments/TDD.md 4.2): the user's Dodo Payments customer_id, set at the first subscription sync.
+  billingCustomerId   String?   @unique
 
   profile      Profile?
   answers      Answer[]
@@ -40,6 +42,9 @@ model User {
   funnelEvents FunnelEvent[]
   // Phase Y, Y2 (docs/whatsapp/TDD.md 4.3): the WhatsApp number linked to this user, if any.
   whatsapp     WhatsAppLink?
+  // Phase B: Wingman Pro (modules/billing). Plan is derived from these rows, never stored as a flag.
+  subscriptions    Subscription[]
+  checkoutAttempts CheckoutAttempt[]
 }
 
 // Phase P, P5 (modules/profile/brief.ts): what the agent knows about the candidate for judging fit: tracks, nearby,
@@ -850,4 +855,67 @@ model PhoneCode {
   createdAt DateTime  @default(now())
 
   @@index([phoneKey, createdAt])
+}
+
+// Phase B (docs/payments/TDD.md 4.2, modules/billing): one row per Dodo Payments subscription, written only by
+// syncSubscription from Dodo's own answer to GET /subscriptions/{id}, so a late or repeated webhook cannot move it back.
+model Subscription {
+  id                String   @id // Dodo subscription_id (sub_...)
+  userId            String
+  customerId        String
+  productId         String
+  // pending | active | on_hold | paused | cancelled | failed | expired | past_due (Dodo's statuses)
+  status            String
+  // next_billing_date while it renews; once cancelled, the end of the month already paid for
+  paidThrough       DateTime?
+  cancelAtPeriodEnd Boolean  @default(false)
+  // When it was first seen paid (active or past_due): a cancelled row keeps Pro to paidThrough only if it was ever paid
+  activatedAt       DateTime?
+  amount            Int // recurring_pre_tax_amount, smallest unit (paise)
+  currency          String
+  syncedAt          DateTime
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status, paidThrough])
+}
+
+// Every Dodo checkout session Wingman opens. Its id travels as metadata.attemptId and in the return URL.
+model CheckoutAttempt {
+  id             String   @id @default(cuid())
+  userId         String
+  sessionId      String   @unique // Dodo cks_...
+  url            String
+  // open | paid | failed | abandoned
+  status         String   @default("open")
+  subscriptionId String?
+  error          String? // Dodo's error code; never card data
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+// The webhook inbox: one row per webhook-id, so a retried delivery is seen as a repeat. No personal data: the payload's
+// customer, billing and card fields are dropped before it is stored.
+model BillingEvent {
+  id          String    @id // webhook-id
+  type        String
+  objectId    String? // subscription_id or payment_id
+  userId      String?
+  occurredAt  DateTime // the payload's timestamp
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+  attempts    Int       @default(1)
+  error       String?
+  data        Json
+
+  @@index([objectId])
+  @@index([processedAt, receivedAt])
 }

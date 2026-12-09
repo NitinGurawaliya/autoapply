@@ -55,6 +55,8 @@ export async function POST(req: Request) {
   if (result.reason === "blocked") {
     // A full queue is a "try again later", not a refusal: nothing was saved and the card goes back to the deck.
     if (result.rule === "max_in_flight") return NextResponse.json({ ok: false, blocked: "max_in_flight" }, { status: 429 });
+    // Free past its daily allowance (Phase B): nothing saved either; the card stays and the upgrade sheet opens.
+    if (result.rule === "free_plan_daily_limit") return NextResponse.json({ ok: false, blocked: "free_plan_daily_limit" }, { status: 402 });
     return NextResponse.json({ ok: false, applicationId: result.applicationId, blocked: result.rule }, { status: 403 });
   }
   if (result.reason === "not_found") return NextResponse.json({ error: "not_found" }, { status: 404 });

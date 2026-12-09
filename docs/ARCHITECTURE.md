@@ -585,6 +585,17 @@ What a signed-out visitor sees. `/` is the landing page (`app/page.tsx`); `/blog
 - **Found by search.** `robots.ts` allows `/`, `/blog`, `/privacy` and `/terms`; sitemap 0 lists them and every post, also while the company pages are off.
 - **Web only.** Nothing here imports `modules/apply`, launches a browser or enqueues a job.
 
+### 6.28 Wingman Pro: a paid plan through Dodo Payments (Phase B, owner, 9 Dec)
+
+Design: `docs/payments/TDD.md`. Free sends `free_applies_per_day` applications a day (12; the owner's "10-20"); Pro, ₹399 a month (GST included), has no plan cap, and every other rule in §7 still applies. Behind `PRO_PLAN=1`; unset, nobody is capped.
+
+- **One source of truth for the plan.** `modules/billing` (web and worker import it; it never imports `apply`). `Subscription` rows are written only by `syncSubscription`, which reads Dodo's own `GET /subscriptions/{id}` and stores that, under an advisory lock on the subscription id: a webhook delivered twice, late or out of order cannot move a user backwards. The plan is derived each time (`planOf`, `entitled`): `active` and `past_due` are Pro; `cancelled` is Pro until `paidThrough` if it was ever paid (`activatedAt`); an `active` row whose month ended more than 3 days ago is treated as Free until the reconcile reads it; `pending on_hold paused failed expired` are Free. No plan flag on `User`; `User.billingCustomerId` keeps Dodo's customer id for the next checkout and the portal.
+- **Checkout.** `POST /api/billing/checkout` opens Dodo's hosted checkout (UPI autopay, cards) with `billing_currency INR`, `billing_address.country IN` (the currency locks at the first charge), `metadata {userId, attemptId}` (it travels to the subscription) and the return `APP_URL/api/billing/return?attempt=<id>`, under a per-user lock: a second tap within 30 minutes gets the same session (`CheckoutAttempt`), Pro or a subscription still confirming is refused. A phone-made user's placeholder email is never sent; the name is cut to letters (Dodo refuses digits). The return never trusts its query string: it asks Dodo about the session, its payment and subscription, and syncs, then redirects to `/pro?state=active|pending|failed|closed`. No card data touches Wingman.
+- **Webhooks.** `POST /api/billing/webhook` checks the Standard Webhooks signature over the raw body (HMAC-SHA256, `whsec_` key, 5-minute window, constant time, two keys during a rotation; `signature.ts`), keeps the event by `webhook-id` in `BillingEvent` (ids, states and dates only; no customer, address or card field), then syncs the subscription for every `subscription.*`, `payment.*`, `refund.*` and `dispute.*` event that names one. 401 when not Dodo's; 200 when handled, a repeat, for nobody we know (`unknown_user`) or refused by Dodo (404, a dashboard example); 500 only when a retry can help (Dodo or our database down), so Dodo's 8 retries over ~28 h carry it. `payment.failed` marks the checkout attempt with Dodo's `error_code`.
+- **The free allowance in the swipe.** `swipeRight` reads the plan with the job and profile; inside the swipe lock, Free with `applicationsToday >= free_applies_per_day` is refused as `free_plan_daily_limit` before anything is recorded (like a full queue), so the job stays in the feed and goes after an upgrade. `/api/swipes` answers it 402. `applyToAll` counts the allowance as one of its caps. The passing `check('swipe_right')` writes the plan in its event ("swipe_right passed (pro)"), and `check` refuses Free past the allowance too.
+- **Manage, heal, leave.** Cancel at period end and resume (`PATCH cancel_at_next_billing_date`, idempotent), Dodo's customer portal for the payment method (an on-hold renewal is paid there) and invoices. The worker's hourly `billing-sync` (`reconcileStale`, any worker with Dodo's key) reads subscriptions whose month passed or that were not read for a day, and settles checkouts open for 2 hours. Account deletion cancels every renewing subscription at Dodo first and stops if Dodo is down.
+- **Local testing.** Dodo cannot reach localhost: a `cloudflared` quick tunnel, a webhook endpoint made with `POST /webhooks`, its key from `GET /webhooks/{id}/secret`. Indian cards and UPI pass through Dodo's processor's test simulator (a Cashfree page, "Simulate Success / Failure"); Wingman has no account with it. Checks: `scripts/billing-signature-test.ts`, `billing-entitlement-test.ts`, `billing-webhook-test.ts` (a stand-in Dodo), `billing-gate-test.ts`, `billing-e2e.ts` (Dodo test mode), `billing-report.ts`.
+
 ## 7. Governance (`config/rules.json` + `modules/governance/rules.ts`)
 
 ```json
@@ -599,6 +610,7 @@ What a signed-out visitor sees. `/` is the landing page (`app/page.tsx`); `/blog
   "max_applications_per_day": 120,
   "max_per_company_per_week": 3,
   "max_in_flight_per_user": 25,
+  "free_applies_per_day": 12,
   "no_duplicate_role": true,
   "max_ai_drafts_per_application": 3,
   "max_attempts": 2,
@@ -722,6 +734,11 @@ PHONE_SIGNIN=0                    # Y11: 1 = the code routes and the chat's sign
 PHONE_CODE_SECRET=                # Y11: HMAC key for codes and chat links (32+ random bytes); web and worker
 GOOGLE_SIGNIN_UNTIL=               # Y12: YYYY-MM-DD, the last day (India) "Signed up with Google before?" shows; empty = no Google with PHONE_SIGNIN=1
 WHATSAPP_ONBOARDING=0             # Y14: 1 = the chat onboards an unknown number (in place of the stranger line) and a user with no resume; the resume step's WhatsApp link
+DODO_PAYMENTS_API_KEY=            # Phase B (6.28): Dodo Payments API key (test_ or live key); the worker's billing-sync runs where it is set
+DODO_PAYMENTS_WEBHOOK_KEY=        # whsec_... of the webhook endpoint; two comma-separated during a rotation
+DODO_PAYMENTS_ENVIRONMENT=test_mode # test_mode | live_mode (the API host)
+DODO_PRO_PRODUCT_ID=              # the ₹399 a month product (every 1 month, period 10 years, tax inclusive)
+PRO_PLAN=0                        # 1 = the free allowance (free_applies_per_day) and the paywall are on
 WHATSAPP_CODE_TEMPLATE=swipeapply_code  # Y11: the authentication template
 WHATSAPP_CODE_TEMPLATE_LANG=en
 ```

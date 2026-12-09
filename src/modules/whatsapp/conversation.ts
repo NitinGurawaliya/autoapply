@@ -393,7 +393,7 @@ async function flow(input: ConverseInput, deps: ConversationDeps): Promise<Turn>
         const words = explainOutcome("blocked", result.rule);
         const lead = [{ text: copy.blocked(words.headline, words.next) }];
         // A full queue saved nothing: the card stays to try again; every other rule moves on.
-        return result.rule === "max_in_flight" ? sameCard(jobId, lead) : advance(jobId, lead, []);
+        return result.rule === "max_in_flight" || result.rule === "free_plan_daily_limit" ? sameCard(jobId, lead) : advance(jobId, lead, []);
       }
       if (result.reason === "profile_required") {
         const words = explainOutcome("blocked", "profile_required");

@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { APPLY_QUEUES, SOURCE_CONNECT_QUEUE } from "@/lib/queue";
 import { storage } from "@/lib/storage";
 import { CANCELLABLE, cancelApplication } from "@/modules/apply/lifecycle";
+import { cancelAllForDeletion } from "@/modules/billing";
 import { forgetWhatsApp } from "@/modules/whatsapp";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -44,6 +45,9 @@ export async function exportAccount(userId: string) {
  * Browser profile folders live on the worker's disk, so the worker removes those (see worker/reaper.ts).
  */
 export async function deleteAccount(userId: string) {
+  // Phase B (docs/payments/TDD.md 4.2): nothing keeps renewing for someone who has left. Dodo down throws here, before
+  // anything is deleted, so the deletion is tried again rather than leaving a live mandate.
+  await cancelAllForDeletion(userId);
   const applications = await db.application.findMany({ where: { userId }, select: { id: true, status: true } });
   // Stop anything still running first, so no browser keeps filling a form for someone who has left.
   let stopped = 0;

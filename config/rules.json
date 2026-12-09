@@ -9,6 +9,7 @@
   "max_applications_per_day": 120,
   "max_per_company_per_week": 3,
   "max_in_flight_per_user": 25,
+  "free_applies_per_day": 12,
   "no_duplicate_role": true,
   "max_ai_drafts_per_application": 3,
   "max_attempts": 2,

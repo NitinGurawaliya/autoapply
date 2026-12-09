@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wingman Pro — paywall design for review</title>
+<meta name="claude:search" content="A static design mock of a mobile job-application app's paid plan: phone screens side by side in light and dark showing a daily free limit, an end-of-picks card, a refused swipe, a locked match list, an upgrade sheet comparing Free and Pro, payment states, the plan in account settings and a weekly summary. A paywall and subscription flow review canvas.">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Wingman Pro: the free daily limit, the ask, the upgrade, payment states, the plan in Account, the week in
+     Applications. Direction B tokens, exactly as design/craft-b2.html and design/daily-reveal.html set them
+     (src/app/globals.css [data-look="b"]). One accent, a fill behind light text on the main action, and the match
+     number as text. Each phone is written once and drawn in light and dark by the script at the bottom. */
+  .t-light {
+    --bg:#f6f4ef; --surface:#fffefc; --sunk:#eeebe4; --text:#1a1814; --muted:#77726a; --faint:#a8a39a;
+    --line:rgb(26 24 20 / 10%); --line-strong:rgb(26 24 20 / 18%);
+    --accent:#c2410c; --accent-press:#a8380a; --on-accent:#fffaf5; --accent-text:#b23c0b;
+    --bar:#1a1814; --track:rgb(26 24 20 / 8%); --scrim:rgb(26 24 20 / 48%);
+    --lift: 0 0 0 0.5px rgb(26 24 20 / 8%), 0 1px 1px rgb(26 24 20 / 3%), 0 28px 56px -18px rgb(26 24 20 / 16%);
+    --float: 0 0 0 0.5px rgb(26 24 20 / 8%), 0 24px 48px -12px rgb(26 24 20 / 22%);
+    --edge: 0 0 0 0 transparent;
+  }
+  .t-dark {
+    --bg:#11100e; --surface:#1b1916; --sunk:#26231f; --text:#efebe5; --muted:#9d978e; --faint:#6a655e;
+    --line:rgb(239 235 229 / 9%); --line-strong:rgb(239 235 229 / 16%);
+    --accent:#e2733f; --accent-press:#cc6534; --on-accent:#1a1814; --accent-text:#ec8a5a;
+    --bar:#efebe5; --track:rgb(239 235 229 / 9%); --scrim:rgb(0 0 0 / 62%);
+    --lift: 0 0 0 0.5px rgb(255 255 255 / 6%), 0 28px 56px -18px rgb(0 0 0 / 60%);
+    --float: 0 0 0 0.5px rgb(255 255 255 / 8%), 0 24px 48px -12px rgb(0 0 0 / 70%);
+    --edge: inset 0 1px 0 rgb(255 255 255 / 6%);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: #e6e2da; color: #1a1814; font-family: 'Schibsted Grotesk', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  button { font-family: inherit; }
+  .num { font-variant-numeric: tabular-nums lining-nums; }
+  svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  svg.i.s { width: 14px; height: 14px; }
+  svg.i.l { width: 24px; height: 24px; }
+
+  /* ---------- The canvas ---------- */
+  .page { padding: 56px 48px 120px; }
+  .intro { max-width: 860px; margin-bottom: 56px; }
+  .intro h1 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.015em; }
+  .intro p { margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: #57524b; }
+  .intro ol { margin: 16px 0 0; padding-left: 20px; font-size: 15px; line-height: 1.6; color: #1a1814; }
+  .intro ol li span { color: #57524b; }
+  .boards { display: flex; flex-wrap: wrap; gap: 80px 72px; align-items: flex-start; }
+  .board { display: flex; flex-direction: column; gap: 16px; }
+  .cap { max-width: 804px; }
+  .cap h2 { margin: 0; font-size: 17px; font-weight: 600; }
+  .cap p { margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: #57524b; }
+  .pair { display: flex; gap: 24px; align-items: flex-start; }
+  .frame { display: flex; flex-direction: column; gap: 10px; }
+  .frame > .lbl { font-size: 13px; color: #57524b; padding-left: 4px; }
+
+  /* ---------- The device ---------- */
+  .phone { width: 390px; height: 844px; border-radius: 44px; overflow: clip; background: var(--bg); color: var(--text); position: relative; flex: none;
+           box-shadow: 0 0 0 8px #1a1a1a, 0 0 0 9px #2a2a2a, 0 30px 60px -24px rgb(0 0 0 / 35%); display: flex; flex-direction: column; margin: 9px; }
+  .status { height: 50px; flex: none; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 30px 8px 36px; font-size: 15px; font-weight: 600; position: relative; }
+  .status .bat { width: 25px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--muted); position: relative; }
+  .status .bat::after { content: ""; position: absolute; left: 2px; top: 2px; bottom: 2px; width: 16px; border-radius: 1.5px; background: var(--text); }
+  .island { position: absolute; top: 11px; left: 50%; width: 124px; height: 35px; margin-left: -62px; border-radius: 20px; background: #000; }
+  .home { position: absolute; bottom: 8px; left: 50%; width: 136px; height: 5px; margin-left: -68px; border-radius: 3px; background: var(--text); opacity: .9; z-index: 40; }
+  .body-area { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 16px; gap: 12px; position: relative; }
+
+  /* A sheet on its own, for the payment states. */
+  .sheet-frame { width: 390px; border-radius: 28px; background: var(--bg); color: var(--text); overflow: clip; position: relative;
+                 box-shadow: 0 0 0 0.5px rgb(0 0 0 / 12%), 0 30px 60px -24px rgb(0 0 0 / 35%); }
+  .sheet-frame .ghost { height: 72px; background: var(--scrim); }
+
+  /* ---------- Pieces ---------- */
+  .meta { font-size: 13px; line-height: 1.45; color: var(--muted); }
+  .body { font-size: 15px; line-height: 1.5; }
+  .muted { color: var(--muted); }
+  .heading { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.015em; }
+  .section { margin: 0; font-size: 17px; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; }
+  .score { font-size: 40px; line-height: 1; font-weight: 500; letter-spacing: -0.035em; color: var(--accent-text); }
+  .trunc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  a.link { color: var(--text); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; font-size: 13px; }
+
+  .bar-top { height: 56px; display: flex; align-items: center; gap: 8px; flex: none; padding: 0 16px; }
+  .word { font-size: 17px; font-weight: 600; letter-spacing: -0.015em; }
+  .chip { margin-left: auto; height: 32px; padding: 0 12px; border-radius: 10px; box-shadow: inset 0 0 0 0.5px var(--line-strong); background: var(--surface); display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); }
+  .chip b { color: var(--text); font-weight: 600; }
+  .avatar { width: 44px; height: 44px; border-radius: 10px; background: var(--sunk); display: grid; place-items: center; font-size: 15px; font-weight: 600; border: none; color: var(--text); }
+  .square { width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; background: transparent; border: none; color: var(--text); margin-left: -10px; }
+
+  .tabs { height: 84px; box-shadow: inset 0 0.5px 0 var(--line-strong); display: flex; padding-top: 10px; flex: none; background: var(--bg); position: relative; z-index: 2; }
+  .tabs span { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+  .tabs span.on { color: var(--text); font-weight: 500; }
+
+  .btn { height: 52px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; font-weight: 600; border: none; cursor: pointer; padding: 0 16px;
+         transition: transform 120ms cubic-bezier(.2,.8,.2,1), background-color 120ms; }
+  .btn:active { transform: scale(0.98); }
+  .btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text); }
+  .btn.primary { background: var(--accent); color: var(--on-accent); }
+  .btn.primary:active { background: var(--accent-press); }
+  .btn.quiet { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .btn.text { background: transparent; color: var(--text); height: 44px; }
+  .btn.wide { width: 100%; }
+  .btn[disabled] { cursor: default; }
+  .btn.loading { background: var(--accent); color: var(--on-accent); opacity: .72; }
+
+  .card { background: var(--surface); border-radius: 16px; box-shadow: var(--lift), var(--edge); }
+  .tag { height: 28px; padding: 0 10px; display: inline-flex; align-items: center; border-radius: 6px; background: var(--sunk); font-size: 13px; }
+  .tile { width: 40px; height: 40px; border-radius: 10px; background: var(--text); color: var(--bg); display: grid; place-items: center; font-size: 15px; font-weight: 600; flex: none; }
+  .tile.big { width: 44px; height: 44px; font-size: 17px; }
+
+  /* Today, for you */
+  .strip { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; flex: none; }
+  .strip .head { display: flex; justify-content: space-between; align-items: baseline; }
+  .stats { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 8px; }
+  .stats b { display: block; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+  .stats span { display: block; font-size: 13px; line-height: 1.3; color: var(--muted); }
+  .segs { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; }
+  .segs i { height: 4px; border-radius: 2px; background: var(--track); }
+  .segs i.done { background: var(--bar); }
+  .segs i.now { background: var(--accent); }
+  .segline { display: flex; justify-content: space-between; margin-top: 6px; }
+
+  /* The swipe card */
+  .deck { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .deck .behind { position: absolute; left: 12px; right: 12px; top: 10px; bottom: -8px; border-radius: 16px; background: var(--surface); opacity: .55; box-shadow: 0 0 0 0.5px var(--line); }
+  .job { position: relative; flex: 1; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  .job .top { display: flex; align-items: center; justify-content: space-between; }
+  .job .who { display: flex; align-items: center; gap: 10px; }
+  .job .who b { display: block; font-size: 15px; font-weight: 600; }
+  .job .mt { text-align: right; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .actions { display: flex; gap: 12px; flex: none; padding-bottom: 12px; }
+  .actions .quiet { flex: 1; }
+  .actions .primary { flex: 2; }
+
+  /* Lists */
+  .row { display: flex; align-items: center; gap: 12px; padding: 12px 0; min-height: 64px; }
+  .row + .row { box-shadow: inset 0 0.5px 0 var(--line); }
+  .row .txt { flex: 1; min-width: 0; }
+  .row .txt b { display: block; font-size: 15px; font-weight: 600; line-height: 1.35; }
+  .row .pts { font-size: 17px; font-weight: 600; color: var(--accent-text); flex: none; min-width: 24px; text-align: right; }
+  .sent { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 500; color: var(--text); flex: none; }
+  .topick { font-size: 13px; color: var(--muted); flex: none; }
+  .locked { height: 36px; padding: 0 10px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line-strong); background: transparent; color: var(--muted);
+            display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 500; flex: none; border: none; }
+  .why { font-size: 13px; line-height: 1.45; color: var(--text); margin-top: 1px; }
+  .more { font-size: 13px; color: var(--muted); padding: 10px 0 2px; }
+  .sechead { display: flex; justify-content: space-between; align-items: baseline; padding-top: 4px; }
+
+  /* Sheets */
+  .scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 5; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--surface); border-radius: 16px 16px 0 0; padding: 8px 20px 30px; box-shadow: var(--float), var(--edge);
+           display: flex; flex-direction: column; }
+  .sheet-frame .sheet { position: relative; }
+  .handle { width: 36px; height: 5px; border-radius: 3px; background: var(--line-strong); margin: 0 auto 16px; flex: none; }
+  .stack { display: flex; flex-direction: column; }
+  .center { text-align: center; }
+
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .plan { border-radius: 10px; padding: 14px; box-shadow: inset 0 0 0 0.5px var(--line-strong); display: flex; flex-direction: column; gap: 10px; }
+  .plan.pro { box-shadow: inset 0 0 0 1px var(--text); }
+  .plan .ph { display: flex; justify-content: space-between; align-items: baseline; }
+  .plan .ph b { font-size: 15px; font-weight: 600; }
+  .plan ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .plan li { display: flex; gap: 6px; font-size: 13px; line-height: 1.4; }
+  .plan li svg { margin-top: 2px; }
+  .plan.free li { color: var(--muted); }
+  .anchor { background: var(--sunk); border-radius: 10px; padding: 12px 14px; }
+
+  .mark { width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center; background: var(--text); color: var(--bg); }
+  .mark.out { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .track { height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; position: relative; }
+  .track i { position: absolute; top: 0; bottom: 0; width: 36%; border-radius: 2px; background: var(--bar); animation: slide 1.6s cubic-bezier(.45,0,.55,1) infinite; }
+  .track.slow i { width: 0; left: 0; animation: fill 14s cubic-bezier(.2,.8,.2,1) infinite; }
+  @keyframes slide { from { left: -36%; } to { left: 100%; } }
+  @keyframes fill { 0% { width: 4%; } 100% { width: 86%; } }
+  .spin { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 2px currentColor; border-right-color: transparent; position: relative; animation: rot 900ms linear infinite; opacity: .9; }
+  .spin::after { content: ""; position: absolute; inset: -1px; border-radius: 50%; border: 3px solid var(--accent); border-left-color: transparent; border-bottom-color: transparent; }
+  @keyframes rot { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .track i, .spin { animation: none; } .track i { left: 0; } }
+
+  /* Account */
+  .group { padding: 4px 16px; }
+  .line-row { display: flex; align-items: center; gap: 12px; min-height: 52px; font-size: 15px; background: transparent; border: none; color: var(--text); width: 100%; padding: 0; text-align: left; }
+  .line-row + .line-row { box-shadow: inset 0 0.5px 0 var(--line); }
+  .line-row span { flex: 1; }
+  .line-row svg { color: var(--muted); }
+  .label { font-size: 13px; color: var(--muted); padding: 0 4px 8px; }
+
+  /* Week */
+  .week { padding: 16px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .week b { display: block; font-size: 24px; font-weight: 600; letter-spacing: -0.015em; }
+  .week span { display: block; font-size: 13px; color: var(--muted); }
+  .seg-toggle { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--sunk); }
+  .seg-toggle span { height: 32px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center; font-size: 13px; color: var(--muted); }
+  .seg-toggle span.on { background: var(--surface); color: var(--text); font-weight: 500; box-shadow: 0 0 0 0.5px var(--line-strong); }
+  .prog { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; width: 72px; }
+  .prog i { height: 4px; border-radius: 2px; background: var(--track); }
+  .prog i.done { background: var(--bar); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 5h5v5M19 5l-8 8M18 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4"/></symbol>
+  <symbol id="i-card" viewBox="0 0 24 24"><rect x="6" y="3.5" width="12" height="17" rx="2.5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+  <symbol id="i-dash" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+</svg>
+
+<main class="page">
+  <section class="intro">
+    <h1>Wingman Pro: the free limit, the ask, and paying</h1>
+    <p>For the owner's review, from the five-screen canvas approved earlier. Direction B, the app's live look, in light and dark at 390 px. Prices and counts are the example day: 75,723 jobs read, 65 strong matches, 12 free picks, 53 behind Pro.</p>
+    <ol>
+      <li>The agent's work shows first. <span>The strip says what was read and matched before anything is asked.</span></li>
+      <li>The ask comes only at the moment of intent. <span>After the 12th pick, or on a 13th right swipe. Never on open.</span></li>
+      <li>Real jobs sit behind the lock. <span>Company, role and match stay readable; only Apply is locked.</span></li>
+      <li>The price is anchored on time. <span>About ₹13 a day, and 53 forms is about 18 hours at 20 minutes a form.</span></li>
+      <li>Low risk, said plainly. <span>Cancel anytime, Pro stays until the paid date, renewal amount shown, nothing pre-ticked, no countdown.</span></li>
+      <li>Paying pays off at once, and free stays useful. <span>"Apply to all 53 now" right after paying; 12 a day keeps working.</span></li>
+    </ol>
+  </section>
+
+  <div class="boards">
+
+  <!-- 1 Feed with the strip -->
+  <section class="board">
+    <header class="cap"><h2>1 · Discover, with Today, for you</h2><p>The strip stays on Discover all day. It shows the agent's work before any ask: what it read, what fits, how many are strong. No upsell here.</p></header>
+    <div class="pair" data-name="1 Discover">
+      <div class="phone">
+        <div class="status"><span>9:41</span><span class="island"></span><span class="bat"></span></div>
+        <div class="bar-top"><span class="word">Wingman</span><span class="chip"><b class="num">8</b>sent today</span><button class="avatar" aria-label="Account">N</button></div>
+        <div class="body-area">
+          <section class="card strip" aria-label="Today, for you">
+            <div class="head"><h2 class="section">Today, for you</h2><a class="link" href="#">See all 65</a></div>
+            <div class="stats">
+              <div><b class="num">75,723</b><span>jobs read</span></div>
+              <div><b class="num">584</b><span>in your field</span></div>
+              <div><b class="num">65</b><span>strong matches</span></div>
+            </div>
+            <div>
+              <div class="segs" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="now"></i><i></i><i></i><i></i></div>
+              <div class="segline"><span class="meta">Pick 9 of 12</span><span class="meta">Free, 12 a day</span></div>
+            </div>
+          </section>
+          <article class="deck">
+            <div class="behind" aria-hidden="true"></div>
+            <div class="card job">
+              <div class="top">
+                <div class="who"><div class="tile big" aria-hidden="true">N</div><div><b>NielsenIQ</b><span class="meta">Posted today</span></div></div>
+                <div class="mt"><div class="score num">82</div><div class="meta">match</div></div>
+              </div>
+              <h3 class="heading">Software Engineer (Frontend, React)</h3>
+              <div><div class="meta">Why it fits</div><p class="body" style="margin:4px 0 0">Frontend work, like yours. Uses your JavaScript, REST APIs and Git.</p></div>
+              <div class="tags"><span class="tag">Chennai</span><span class="tag">Up to 2 years</span><span class="tag">JavaScript</span><span class="tag">REST APIs</span></div>
+              <div class="meta" style="margin-top:auto">Picked from 584 jobs in your field today</div>
+            </div>
+          </article>
+          <div class="actions"><button class="btn quiet">Skip</button><button class="btn primary">Apply</button></div>
+        </div>
+        <nav class="tabs"><span class="on"><svg class="i"><use href="#i-card"/></svg>Discover</span><span><svg class="i"><use href="#i-list"/></svg>Applications</span></nav>
+        <div class="home"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 End card -->
+  <section class="board">
+    <header class="cap"><h2>2 · After the 12th pick</h2><p>The first ask, right when the free picks run out. Three real matches, readable, with why each fits. Coming back tomorrow is a real choice, not a guilt line.</p></header>
+    <div class="pair" data-name="2 Picks done">
+      <div class="phone">
+        <div class="status"><span>9:41</span><span class="island"></span><span class="bat"></span></div>
+        <div class="bar-top"><span class="word">Wingman</span><span class="chip"><b class="num">12</b>sent today</span><button class="avatar" aria-label="Account">N</button></div>
+        <div class="body-area">
+          <section class="card strip" aria-label="Today, for you">
+            <div class="head"><h2 class="section">Today, for you</h2><a class="link" href="#">See all 65</a></div>
+            <div class="stats">
+              <div><b class="num">75,723</b><span>jobs read</span></div>
+              <div><b class="num">584</b><span>in your field</span></div>
+              <div><b class="num">65</b><span>strong matches</span></div>
+            </div>
+            <div>
+              <div class="segs" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i></div>
+              <div class="segline"><span class="meta">12 of 12 sent</span><span class="meta">New picks tomorrow</span></div>
+            </div>
+          </section>
+          <article class="card" style="flex:1; min-height:0; padding:18px 20px 16px; display:flex; flex-direction:column">
+            <h3 class="heading">53 more strong matches today</h3>
+            <p class="meta" style="margin:4px 0 6px">Each fits your field, your years and your stack.</p>
+            <div class="row"><div class="tile" aria-hidden="true">Z</div><div class="txt"><b class="trunc">WLAN Testing Engineer</b><div class="meta trunc">Zilogic Systems, Chennai</div><div class="why trunc">Python and Linux, like your last role.</div></div><span class="pts num">63</span></div>
+            <div class="row"><div class="tile" aria-hidden="true">U</div><div class="txt"><b class="trunc">AI Product Engineer, Fullstack</b><div class="meta trunc">Upadpro Software, Noida</div><div class="why trunc">React and Node, your stack.</div></div><span class="pts num">63</span></div>
+            <div class="row"><div class="tile" aria-hidden="true">A</div><div class="txt"><b class="trunc">Python Developer</b><div class="meta trunc">Agiliad, Pune</div><div class="why trunc">Asks 1 to 3 years; you have 2.</div></div><span class="pts num">62</span></div>
+            <div class="more" style="margin-top:auto">And 50 more, at Hasna Technology, Cargill India and others.</div>
+          </article>
+          <div class="stack" style="gap:4px; flex:none; padding-bottom:4px">
+            <button class="btn primary wide">Apply to all 53 — Get Pro</button>
+            <button class="btn text wide">Come back tomorrow for 12 more</button>
+          </div>
+        </div>
+        <nav class="tabs"><span class="on"><svg class="i"><use href="#i-card"/></svg>Discover</span><span><svg class="i"><use href="#i-list"/></svg>Applications</span></nav>
+        <div class="home"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 Refused 13th swipe -->
+  <section class="board">
+    <header class="cap"><h2>3 · A 13th right swipe</h2><p>The card the user swiped comes back and stays in view, so the ask is about this one job. The sheet says the rule in one line and what Pro changes. Not now closes it; the card stays.</p></header>
+    <div class="pair" data-name="3 13th swipe">
+      <div class="phone">
+        <div class="status"><span>9:41</span><span class="island"></span><span class="bat"></span></div>
+        <div class="bar-top"><span class="word">Wingman</span><span class="chip"><b class="num">12</b>sent today</span><button class="avatar" aria-label="Account">N</button></div>
+        <div class="body-area">
+          <article class="deck" style="margin-top:4px">
+            <div class="behind" aria-hidden="true"></div>
+            <div class="card job" style="transform: translateX(10px) rotate(1.2deg)">
+              <div class="top">
+                <div class="who"><div class="tile big" aria-hidden="true">U</div><div><b>Upadpro Software</b><span class="meta">Posted today</span></div></div>
+                <div class="mt"><div class="score num">63</div><div class="meta">match</div></div>
+              </div>
+              <h3 class="heading">AI Product Engineer, Fullstack</h3>
+              <div><div class="meta">Why it fits</div><p class="body" style="margin:4px 0 0">Fullstack work in React and Node, like yours.</p></div>
+              <div class="tags"><span class="tag">Noida</span><span class="tag">1 to 3 years</span><span class="tag">React</span><span class="tag">Node.js</span></div>
+            </div>
+          </article>
+          <div class="actions"><button class="btn quiet">Skip</button><button class="btn primary">Apply</button></div>
+        </div>
+        <nav class="tabs"><span class="on"><svg class="i"><use href="#i-card"/></svg>Discover</span><span><svg class="i"><use href="#i-list"/></svg>Applications</span></nav>
+        <div class="scrim"></div>
+        <div class="sheet" role="dialog" aria-label="Today's free applications are used">
+          <div class="handle"></div>
+          <h2 class="heading">This one can go now with Pro</h2>
+          <p class="body muted" style="margin:8px 0 0">Free sends 12 applications a day, and today's 12 are sent. With Pro, this one goes now, and so can the other 52.</p>
+          <button class="btn primary wide" style="margin-top:20px">Get Pro and send it</button>
+          <p class="meta center" style="margin:8px 0 0">₹399 a month. Cancel anytime.</p>
+          <button class="btn text wide" style="margin-top:4px">Not now</button>
+        </div>
+        <div class="home"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 All matches -->
+  <section class="board">
+    <header class="cap"><h2>4 · All 65 strong matches</h2><p>Today's picks first, then the rest, fully readable. Only the Apply is locked; tapping it opens the upgrade sheet. Nothing is blurred.</p></header>
+    <div class="pair" data-name="4 All matches">
+      <div class="phone">
+        <div class="status"><span>9:41</span><span class="island"></span><span class="bat"></span></div>
+        <div class="bar-top"><button class="square" aria-label="Back"><svg class="i l"><use href="#i-back"/></svg></button></div>
+        <div class="body-area" style="gap:0; overflow:hidden">
+          <h1 class="heading">65 strong matches today</h1>
+          <p class="meta" style="margin:4px 0 12px">From 584 open jobs in your field, best first.</p>
+          <div class="sechead"><h2 class="section">Your 12 picks</h2><span class="meta">9 sent</span></div>
+          <div class="row"><div class="tile" aria-hidden="true">N</div><div class="txt"><b class="trunc">Software Engineer (Frontend, React)</b><div class="meta trunc">NielsenIQ, Chennai</div></div><span class="sent"><svg class="i s"><use href="#i-check"/></svg>Sent</span></div>
+          <div class="row"><div class="tile" aria-hidden="true">M</div><div class="txt"><b class="trunc">Founder's Office Engineer</b><div class="meta trunc">MATTERS.AI, Bengaluru</div></div><span class="sent"><svg class="i s"><use href="#i-check"/></svg>Sent</span></div>
+          <div class="row"><div class="tile" aria-hidden="true">G</div><div class="txt"><b class="trunc">Frontend Developer</b><div class="meta trunc">Greeksoft, Mumbai</div></div><span class="topick">To pick</span><span class="pts num">66</span></div>
+          <div class="more">And 9 more picks</div>
+          <div class="sechead" style="padding-top:16px"><h2 class="section">53 more</h2><span class="meta">Apply with Pro</span></div>
+          <div class="row"><div class="tile" aria-hidden="true">Z</div><div class="txt"><b class="trunc">WLAN Testing Engineer</b><div class="meta trunc">Zilogic Systems, Chennai</div></div><span class="pts num">63</span><button class="locked" aria-label="Apply, with Pro"><svg class="i s"><use href="#i-lock"/></svg>Apply</button></div>
+          <div class="row"><div class="tile" aria-hidden="true">U</div><div class="txt"><b class="trunc">AI Product Engineer, Fullstack</b><div class="meta trunc">Upadpro Software, Noida</div></div><span class="pts num">63</span><button class="locked" aria-label="Apply, with Pro"><svg class="i s"><use href="#i-lock"/></svg>Apply</button></div>
+          <div class="row"><div class="tile" aria-hidden="true">A</div><div class="txt"><b class="trunc">Python Developer</b><div class="meta trunc">Agiliad, Pune</div></div><span class="pts num">62</span><button class="locked" aria-label="Apply, with Pro"><svg class="i s"><use href="#i-lock"/></svg>Apply</button></div>
+          <div class="row"><div class="tile" aria-hidden="true">H</div><div class="txt"><b class="trunc">Fullstack Developer</b><div class="meta trunc">Hasna Technology, Chennai</div></div><span class="pts num">62</span><button class="locked" aria-label="Apply, with Pro"><svg class="i s"><use href="#i-lock"/></svg>Apply</button></div>
+          <div class="row"><div class="tile" aria-hidden="true">C</div><div class="txt"><b class="trunc">Software Engineer, Digital</b><div class="meta trunc">Cargill India, Bengaluru</div></div><span class="pts num">60</span><button class="locked" aria-label="Apply, with Pro"><svg class="i s"><use href="#i-lock"/></svg>Apply</button></div>
+        </div>
+        <div style="padding:12px 16px 30px; background:var(--bg); box-shadow: inset 0 0.5px 0 var(--line-strong); flex:none">
+          <button class="btn primary wide">Apply to all 53 — Get Pro</button>
+        </div>
+        <div class="home"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 Upgrade sheet -->
+  <section class="board">
+    <header class="cap"><h2>5 · The upgrade sheet</h2><p>What changes, side by side. The price per month and per day, set against the hours it saves. The risk said plainly: cancel anytime, kept until the paid date, the renewal amount. No countdown, no ticked boxes.</p></header>
+    <div class="pair" data-name="5 Upgrade">
+      <div class="phone">
+        <div class="status"><span>9:41</span><span class="island"></span><span class="bat"></span></div>
+        <div class="bar-top"><button class="square" aria-label="Back"><svg class="i l"><use href="#i-back"/></svg></button></div>
+        <div class="body-area" style="gap:0"><h1 class="heading">65 strong matches today</h1></div>
+        <div class="scrim"></div>
+        <div class="sheet" role="dialog" aria-label="Get Pro">
+          <div class="handle"></div>
+          <h2 class="heading">Apply to every strong match</h2>
+          <p class="body muted" style="margin:4px 0 16px">Today that is 65 jobs, not 12.</p>
+          <div class="compare">
+            <div class="plan free">
+              <div class="ph"><b>Free</b><span class="meta">Your plan</span></div>
+              <ul>
+                <li><svg class="i s"><use href="#i-dash"/></svg>12 applications a day</li>
+                <li><svg class="i s"><use href="#i-dash"/></svg>You swipe each one</li>
+                <li><svg class="i s"><use href="#i-dash"/></svg>Job boards</li>
+              </ul>
+            </div>
+            <div class="plan pro">
+              <div class="ph"><b>Pro</b><span class="meta">₹399/month</span></div>
+              <ul>
+                <li><svg class="i s"><use href="#i-check"/></svg>Unlimited applications</li>
+                <li><svg class="i s"><use href="#i-check"/></svg>Apply to all in one tap, every day</li>
+                <li><svg class="i s"><use href="#i-check"/></svg>Job boards and Naukri</li>
+              </ul>
+            </div>
+          </div>
+          <div style="display:flex; align-items:baseline; justify-content:space-between; margin-top:20px">
+            <div><span class="score" style="color:var(--text)">₹399</span><span class="body"> a month</span></div>
+            <span class="meta">About ₹13 a day</span>
+          </div>
+          <div class="anchor" style="margin-top:12px">
+            <div class="body" style="font-weight:600">53 forms is about 18 hours of your time</div>
+            <div class="meta">At 20 minutes a form, by hand.</div>
+          </div>
+          <p class="meta" style="margin:12px 0 0">Cancel anytime. Pro stays until the date you paid for.</p>
+          <button class="btn primary wide" style="margin-top:16px">Get Pro — ₹399/month</button>
+          <p class="meta center" style="margin:10px 0 0">Renews monthly at ₹399.<br>UPI or card · Paid through Dodo Payments</p>
+          <button class="btn text wide" style="margin-top:2px">Not now</button>
+        </div>
+        <div class="home"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 Payment states -->
+  <section class="board">
+    <header class="cap"><h2>6a · Opening checkout</h2><p>The upgrade sheet's button turns to a loading state while Dodo's page opens.</p></header>
+    <div class="pair" data-name="6a Opening checkout">
+      <div class="sheet-frame">
+        <div class="ghost"></div>
+        <div class="sheet">
+          <div class="handle"></div>
+          <h2 class="section">Opening checkout</h2>
+          <p class="meta" style="margin:4px 0 16px">A secure Dodo Payments page, for UPI or card.</p>
+          <div class="track"><i></i></div>
+          <button class="btn loading wide" disabled style="margin-top:20px"><span class="spin" aria-hidden="true"></span>Opening checkout</button>
+          <button class="btn text wide" style="margin-top:4px">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="board">
+    <header class="cap"><h2>6b · UPI mandate pending</h2><p>A calm wait, with a slow bar that never claims a time.</p></header>
+    <div class="pair" data-name="6b Waiting for the bank">
+      <div class="sheet-frame">
+        <div class="ghost"></div>
+        <div class="sheet">
+          <div class="handle"></div>
+          <h2 class="section">Waiting for your bank to confirm</h2>
+          <p class="body muted" style="margin:4px 0 16px">This can take a minute. Approve the ₹399 monthly mandate in your UPI app.</p>
+          <div class="track slow"><i></i></div>
+          <p class="meta" style="margin:12px 0 0">You can close this. Pro starts when your bank confirms.</p>
+          <button class="btn quiet wide" style="margin-top:20px">Use another method</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="board">
+    <header class="cap"><h2>6c · Paid</h2><p>The reward comes at once: the 53 waiting are one tap away.</p></header>
+    <div class="pair" data-name="6c You're on Pro">
+      <div class="sheet-frame">
+        <div class="ghost"></div>
+        <div class="sheet">
+          <div class="handle"></div>
+          <div class="mark" aria-hidden="true"><svg class="i l"><use href="#i-check"/></svg></div>
+          <h2 class="heading" style="margin-top:16px">You're on Pro</h2>
+          <p class="body muted" style="margin:4px 0 0">Renews on 9 Jan at ₹399. Cancel anytime in Account.</p>
+          <button class="btn primary wide" style="margin-top:20px">Apply to all 53 now</button>
+          <button class="btn text wide" style="margin-top:4px">Later</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="board">
+    <header class="cap"><h2>6d · Payment failed</h2><p>Says first that no money moved, then the two ways forward.</p></header>
+    <div class="pair" data-name="6d Didn't go through">
+      <div class="sheet-frame">
+        <div class="ghost"></div>
+        <div class="sheet">
+          <div class="handle"></div>
+          <div class="mark out" aria-hidden="true"><svg class="i l"><use href="#i-info"/></svg></div>
+          <h2 class="heading" style="margin-top:16px">Payment didn't go through</h2>
+          <p class="body muted" style="margin:4px 0 0">Nothing was charged.</p>
+          <button class="btn primary wide" style="margin-top:20px">Try again</button>
+          <button class="btn quiet wide" style="margin-top:8px">Use another method</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="board">
+    <header class="cap"><h2>6e · Renewal on hold</h2><p>Shown once on opening Discover after a failed renewal, then as a line in Account.</p></header>
+    <div class="pair" data-name="6e Renewal on hold">
+      <div class="sheet-frame">
+        <div class="ghost"></div>
+        <div class="sheet">
+          <div class="handle"></div>
+          <div class="mark out" aria-hidden="true"><svg class="i l"><use href="#i-info"/></svg></div>
+          <h2 class="heading" style="margin-top:16px">Your renewal didn't go through</h2>
+          <p class="body muted" style="margin:4px 0 0">Update payment to keep Pro.</p>
+          <button class="btn primary wide" style="margin-top:20px">Update payment</button>
+          <button class="btn text wide" style="margin-top:4px">Not now</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7 Account plan -->
+  <section class="board">
+    <header class="cap"><h2>7a · Account, plan: Pro</h2><p>Price, renewal date and both exits on one card. Cancel is a plain row, not hidden and not red.</p></header>
+    <div class="pair" data-name="7a Plan Pro">
+      <div class="phone">
+        <div class="status"><span>9:41</span><span class="island"></span><span class="bat"></span></div>
+        <div class="bar-top"><button class="square" aria-label="Back"><svg class="i l"><use href="#i-back"/></svg></button></div>
+        <div class="body-area" style="gap:20px">
+          <h1 class="heading">Account</h1>
+          <div>
+            <div class="label">Plan</div>
+            <div class="card group">
+              <div style="display:flex; justify-content:space-between; align-items:baseline; padding:12px 0 2px"><span class="section">Pro</span><span class="body">₹399 a month</span></div>
+              <div class="meta" style="padding-bottom:12px">Renews on 9 Jan</div>
+              <button class="line-row" style="box-shadow: inset 0 0.5px 0 var(--line)"><span>Manage payment &amp; invoices</span><svg class="i"><use href="#i-out"/></svg></button>
+              <button class="line-row"><span>Cancel Pro</span><svg class="i"><use href="#i-next"/></svg></button>
+            </div>
+          </div>
+          <div>
+            <div class="label">You</div>
+            <div class="card group">
+              <button class="line-row"><span>Profile and resume</span><svg class="i"><use href="#i-next"/></svg></button>
+              <button class="line-row"><span>Your answers</span><svg class="i"><use href="#i-next"/></svg></button>
+              <button class="line-row"><span>Naukri</span><span class="meta" style="flex:none">Connected</span><svg class="i"><use href="#i-next"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="home"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="board">
+    <header class="cap"><h2>7b · Account, plan: cancelled</h2><p>What was paid for stays. The date it ends and what Free keeps are said in one line; Resume undoes it.</p></header>
+    <div class="pair" data-name="7b Plan cancelled">
+      <div class="phone">
+        <div class="status"><span>9:41</span><span class="island"></span><span class="bat"></span></div>
+        <div class="bar-top"><button class="square" aria-label="Back"><svg class="i l"><use href="#i-back"/></svg></button></div>
+        <div class="body-area" style="gap:20px">
+          <h1 class="heading">Account</h1>
+          <div>
+            <div class="label">Plan</div>
+            <div class="card group" style="padding-bottom:4px">
+              <div style="padding:12px 0 2px"><span class="section">Pro until 9 Jan</span></div>
+              <div class="meta">Won't renew. After 9 Jan you're on Free, 12 applications a day.</div>
+              <button class="btn primary wide" style="margin:14px 0 12px">Resume</button>
+              <button class="line-row" style="box-shadow: inset 0 0.5px 0 var(--line)"><span>Manage payment &amp; invoices</span><svg class="i"><use href="#i-out"/></svg></button>
+            </div>
+          </div>
+          <div>
+            <div class="label">You</div>
+            <div class="card group">
+              <button class="line-row"><span>Profile and resume</span><svg class="i"><use href="#i-next"/></svg></button>
+              <button class="line-row"><span>Your answers</span><svg class="i"><use href="#i-next"/></svg></button>
+              <button class="line-row"><span>Naukri</span><span class="meta" style="flex:none">Connected</span><svg class="i"><use href="#i-next"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="home"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8 Applications this week -->
+  <section class="board">
+    <header class="cap"><h2>8 · Applications, this week</h2><p>Small and calm: no accent, no ask. The hours saved make the value visible for free and Pro alike.</p></header>
+    <div class="pair" data-name="8 This week">
+      <div class="phone">
+        <div class="status"><span>9:41</span><span class="island"></span><span class="bat"></span></div>
+        <div class="bar-top"><span class="word">Applications</span></div>
+        <div class="body-area" style="gap:16px; overflow:hidden">
+          <section class="card" aria-label="This week">
+            <div style="display:flex; justify-content:space-between; align-items:baseline; padding:14px 16px 0"><h2 class="section">This week</h2><span class="meta">3 to 9 Dec</span></div>
+            <div class="week">
+              <div><b class="num">165</b><span>sent</span></div>
+              <div><b class="num">228</b><span>started</span></div>
+              <div><b class="num">55h</b><span>saved</span></div>
+            </div>
+            <div class="meta" style="padding:0 16px 14px">20 minutes for each form you didn't fill in.</div>
+          </section>
+          <div>
+            <div class="sechead"><h2 class="section">Latest</h2></div>
+            <div class="row"><div class="tile" aria-hidden="true">S</div><div class="txt"><b class="trunc">Engineer (AI)</b><div class="meta trunc">Syneos Health, filling the form</div></div><span class="prog" aria-label="Step 3 of 4"><i class="done"></i><i class="done"></i><i class="done"></i><i></i></span></div>
+            <div class="row"><div class="tile" aria-hidden="true">C</div><div class="txt"><b class="trunc">Application Developer Programmer Analyst</b><div class="meta trunc">Citibank, 9 Dec</div></div><span class="sent"><svg class="i s"><use href="#i-check"/></svg>Sent</span></div>
+            <div class="row"><div class="tile" aria-hidden="true">F</div><div class="txt"><b class="trunc">Python Developer</b><div class="meta trunc">Forward Eye Technologies, 9 Dec</div></div><span class="sent"><svg class="i s"><use href="#i-check"/></svg>Sent</span></div>
+            <div class="row"><div class="tile" aria-hidden="true">C</div><div class="txt"><b class="trunc">FBS AI Engineer, Associate</b><div class="meta trunc">Capgemini, 9 Dec</div></div><span class="sent"><svg class="i s"><use href="#i-check"/></svg>Sent</span></div>
+            <div class="row"><div class="tile" aria-hidden="true">N</div><div class="txt"><b class="trunc">Software Engineer (Frontend, React)</b><div class="meta trunc">NielsenIQ, 9 Dec</div></div><span class="sent"><svg class="i s"><use href="#i-check"/></svg>Sent</span></div>
+          </div>
+        </div>
+        <nav class="tabs"><span><svg class="i"><use href="#i-card"/></svg>Discover</span><span class="on"><svg class="i"><use href="#i-list"/></svg>Applications</span></nav>
+        <div class="home"></div>
+      </div>
+    </div>
+  </section>
+
+  </div>
+</main>
+
+<script>
+  // Each screen is written once; draw it in light and dark, side by side, each with a small label.
+  document.querySelectorAll('.pair').forEach(function (pair) {
+    var src = pair.firstElementChild;
+    var name = pair.getAttribute('data-name');
+    pair.innerHTML = '';
+    ['light', 'dark'].forEach(function (mode) {
+      var frame = document.createElement('div');
+      frame.className = 'frame';
+      var lbl = document.createElement('div');
+      lbl.className = 'lbl';
+      lbl.textContent = name + ', ' + mode;
+      var copy = src.cloneNode(true);
+      copy.classList.add('t-' + mode);
+      frame.appendChild(lbl);
+      frame.appendChild(copy);
+      pair.appendChild(frame);
+    });
+  });
+</script>
+</body>
+</html>

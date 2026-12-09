@@ -17,6 +17,7 @@ function heldLine(held: number, rule: string | null) {
   if (rule === "max_per_company_per_week") return `${jobs}: your agent applies to at most ${loadRules().max_per_company_per_week} jobs a week at one company, so it can send ${held === 1 ? "it" : "them"} next week.`;
   if (rule === "max_applications_per_day") return `${jobs}: that's today's limit, so ${held === 1 ? "it waits" : "they wait"} for tomorrow.`;
   if (rule === "max_in_flight") return `${jobs}: your agent is busy with the ones already on the way. Try again in a while.`;
+  if (rule === "free_plan_daily_limit") return `${jobs}: the Free plan sends ${loadRules().free_applies_per_day} applications a day. Pro sends ${held === 1 ? "it" : "them"} now.`;
   return `${jobs}.`;
 }
 

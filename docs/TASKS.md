@@ -403,3 +403,16 @@ Onboarding on WhatsApp and the phone number as the account (owner, 5 Dec): desig
 - [x] [Z1 — Large screens: Discover and Applications in two columns](tasks/10-large-screens.md#z1)
 - [x] [Z2 — Large screens: the profile pages and the company pages](tasks/10-large-screens.md#z2)
 - [x] [L1 — The public site: landing page, blog, Privacy and Terms](tasks/11-landing.md#l1)
+
+## Phase B — Wingman Pro, paid through Dodo Payments (owner, 9 Dec)
+
+Design: [docs/payments/TDD.md](payments/TDD.md). Tasks: [docs/payments/TASKS.md](payments/TASKS.md), behind `PRO_PLAN`. B6 and B7 wait for the owner's OK on B5.
+
+- [x] [B1 — Billing data model and the Dodo client](payments/TASKS.md#b1)
+- [x] [B2 — Checkout, return, webhook, manage](payments/TASKS.md#b2)
+- [x] [B3 — The free allowance in the swipe](payments/TASKS.md#b3)
+- [~] [B4 — End to end in Dodo test mode](payments/TASKS.md#b4)
+- [~] [B5 — The paywall, drawn for the owner's OK](payments/TASKS.md#b5)
+- [ ] [B6 — The paywall in the app](payments/TASKS.md#b6)
+- [ ] [B7 — Pro applies to every strong match](payments/TASKS.md#b7)
+- [ ] [B8 — Live mode, switch-on](payments/TASKS.md#b8)

@@ -5,6 +5,7 @@ import { APPLY_QUEUES, enqueueApply } from "@/lib/queue";
 import { check, historyFor, loadRules, writeEvent } from "@/modules/governance";
 import { APPLY_BOARDS, candidateShows, fitJobs, fitOn, jobSimilarity, judgeJobs, profileVector, readingGateOn, scoreJob, tracksOf } from "@/modules/jobs";
 import { briefOf } from "@/modules/profile/brief";
+import { planOf, proPlanOn } from "@/modules/billing";
 import { lastRunMaySendTwice } from "./outcome";
 import { swipeRefusal } from "./sites/gate";
 import { trackSubmitted } from "@/lib/funnel";
@@ -134,6 +135,8 @@ export async function retryApplication(applicationId: string, userId: string): P
 }
 
 class QueueFull extends Error {}
+/** Phase B (docs/payments/TDD.md 4.5): Free past its daily allowance. Refused before anything is recorded, like a full queue. */
+class PlanLimit extends Error {}
 
 /**
  * The user settles an application whose Submit may have gone out (status pending_verification, apply/outcome.ts): they
@@ -162,7 +165,7 @@ export async function resolveVerification(applicationId: string, userId: string,
 }
 
 /** The caps "Apply to all" reads before it sends anything (the same numbers the swipe check refuses on). */
-const CAP_RULES = new Set(["max_per_company_per_week", "max_applications_per_day", "max_in_flight"]);
+const CAP_RULES = new Set(["max_per_company_per_week", "max_applications_per_day", "max_in_flight", "free_plan_daily_limit"]);
 
 export type ApplyAllResult = {
   /** The applications started, in the order sent (best first). */
@@ -196,6 +199,8 @@ export async function applyToAll(
     { rule: "max_applications_per_day", room: rules.max_applications_per_day - history.applicationsToday },
     { rule: "max_in_flight", room: rules.max_in_flight_per_user - history.inFlight },
   ];
+  // Phase B (TDD 4.5): Free sends what its daily allowance leaves; Pro has no plan cap.
+  if (proPlanOn() && (await planOf(userId)).plan === "free") caps.push({ rule: "free_plan_daily_limit", room: rules.free_applies_per_day - history.applicationsToday });
   const tightest = caps.reduce((a, b) => (b.room < a.room ? b : a));
   const room = Math.max(0, tightest.room);
   const sent: string[] = [];
@@ -212,7 +217,7 @@ export async function applyToAll(
     if (result.reason === "blocked" && CAP_RULES.has(result.rule)) {
       // Another tab or the deck took the room meanwhile. A full queue records nothing, so that job waits too.
       heldBy = result.rule;
-      if (result.rule !== "max_in_flight") {
+      if (result.rule !== "max_in_flight" && result.rule !== "free_plan_daily_limit") {
         skipped += 1;
         index += 1;
       }
@@ -243,7 +248,12 @@ export async function swipeRight(
   const seen = cachedFeedScore(userId, jobId);
   // Each read is a round trip of 0.3-0.45 s to the database (1 Nov), so the two independent ones go together. A job
   // already swiped is not looked up first: the swipe's unique key refuses it in the transaction (P2002 below).
-  const [job, profile] = await Promise.all([db.job.findUnique({ where: { id: jobId } }), db.profile.findUnique({ where: { userId } })]);
+  // The plan (Phase B, TDD 4.5) is read with them; a payment landing during this swipe is seen on the next one.
+  const [job, profile, plan] = await Promise.all([
+    db.job.findUnique({ where: { id: jobId } }),
+    db.profile.findUnique({ where: { userId } }),
+    proPlanOn() ? planOf(userId).then((p) => p.plan) : Promise.resolve(undefined),
+  ]);
   if (!job) return { ok: false, reason: "not_found" };
   if (!profile) return { ok: false, reason: "profile_required" };
   if (job.closedAt) return { ok: false, reason: "blocked", rule: "job_closed" };
@@ -268,7 +278,10 @@ export async function swipeRight(
       // swipes cannot pass the daily or company cap together.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
       const counts = await historyFor(userId, { title: job.title, companyId: job.companyId }, new Date(), tx);
-      if (counts.inFlight >= loadRules().max_in_flight_per_user) throw new QueueFull();
+      const rules = loadRules();
+      if (counts.inFlight >= rules.max_in_flight_per_user) throw new QueueFull();
+      // Free past its allowance: nothing recorded, so the job stays in the feed to send after an upgrade.
+      if (plan === "free" && counts.applicationsToday >= rules.free_applies_per_day) throw new PlanLimit();
       // A job the user skipped and now applies to (the "jobs you skipped" view): the left swipe becomes this right
       // swipe. Anything else is a new swipe; a second right swipe on the same job hits the unique key (P2002).
       const turned = await tx.swipe.updateMany({ where: { userId, jobId, direction: "left" }, data: { direction: "right", createdAt: new Date() } });
@@ -280,6 +293,7 @@ export async function swipeRight(
     dropFromFeed(userId, jobId);
   } catch (error) {
     if (error instanceof QueueFull) return { ok: false, reason: "blocked", rule: "max_in_flight" };
+    if (error instanceof PlanLimit) return { ok: false, reason: "blocked", rule: "free_plan_daily_limit" };
     // Two swipes on the same job at once: the unique key lets exactly one through. Anything else is a real error.
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return { ok: false, reason: "already_swiped" };
     throw error;
@@ -293,6 +307,7 @@ export async function swipeRight(
     duplicateRole: history.duplicateRole,
     companyWeekCount: history.companyWeekCount,
     inFlight: history.inFlight,
+    plan,
   });
   if (!decision.ok) {
     await db.application.update({ where: { id: application.id }, data: { status: "blocked", error: decision.rule } });

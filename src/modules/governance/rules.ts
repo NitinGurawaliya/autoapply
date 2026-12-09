@@ -58,6 +58,8 @@ const rulesSchema = z.object({
   max_applications_per_day: z.number(),
   max_per_company_per_week: z.number().default(3),
   max_in_flight_per_user: z.number().default(25),
+  // Phase B (docs/payments/TDD.md 4.5): applications a day on the Free plan, when PRO_PLAN=1; Pro has no plan cap.
+  free_applies_per_day: z.number().int().min(1).default(12),
   no_duplicate_role: z.boolean().default(true),
   max_ai_drafts_per_application: z.number(),
   max_attempts: z.number(),
@@ -96,6 +98,8 @@ export type GovernanceContext = {
   duplicateRole?: boolean;
   companyWeekCount?: number;
   inFlight?: number;
+  /** Phase B: the user's plan at the swipe (PRO_PLAN on); Free past free_applies_per_day is refused. Left out, not checked. */
+  plan?: "free" | "pro";
   isTest?: boolean;
   adapterSource?: string;
   /** Y10: the profile's email as the form will get it; empty or a placeholder blocks the start and the submit. Left out, not checked. */
@@ -189,6 +193,13 @@ export async function check(stage: GovernanceStage, ctx: GovernanceContext) {
       ok = false;
       rule = "max_applications_per_day";
       message = `Daily cap of ${rules.max_applications_per_day} reached`;
+    } else if (ctx.plan === "free" && (ctx.applicationsToday ?? 0) >= rules.free_applies_per_day) {
+      // swipeRight refuses this before anything is recorded (TDD 4.5); this is the second line, for any other caller.
+      ok = false;
+      rule = "free_plan_daily_limit";
+      message = `The Free plan sends ${rules.free_applies_per_day} applications a day`;
+    } else if (ctx.plan) {
+      message = `${stage} passed (${ctx.plan})`;
     }
   }
 

@@ -17,6 +17,7 @@ const BLOCKS: Record<string, Omit<Outcome, "tone">> = {
   job_closed: { headline: "This job is closed", next: "The company has taken the posting down. Skip it." },
   max_in_flight: { headline: "Your agent is busy", next: "Several applications are still on the way. Try again when some have finished." },
   unsafe_form_url: { headline: "Apply on the company site", next: "This form isn't on a job board your agent applies through. Open the posting and apply yourself." },
+  free_plan_daily_limit: { headline: "That's today's free applications", next: "The Free plan has sent today's applications. Get Pro in the app to send this one now, or it can go tomorrow." },
   max_applications_per_day: { headline: "That's all for today", next: "Your agent has sent today's applications. It starts again at midnight UTC." },
   test_profile_mock_only: { headline: "Test profile", next: "A test profile can only apply on the practice form." },
   board_not_supported: { headline: "Apply on the posting", next: "Your agent can't apply on this job board yet. Open the posting and apply yourself." },

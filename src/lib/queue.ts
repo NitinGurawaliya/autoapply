@@ -57,6 +57,8 @@ export const WHATSAPP_INBOUND_QUEUE = "whatsapp-inbound";
 export const WHATSAPP_INBOUND_POLL_SECONDS = 0.5;
 /** Phase Y, Y3: the cron that plans the day and sends the morning digest (worker/handlers/whatsapp-nudge.ts). */
 export const WHATSAPP_NUDGE_QUEUE = "whatsapp-nudge";
+/** Phase B (docs/payments/TDD.md 4.7): the hourly reconcile that asks Dodo about subscriptions a webhook may have missed. */
+export const BILLING_SYNC_QUEUE = "billing-sync";
 /** Phase Y, Y4: a question or a result for a linked user (modules/whatsapp outbox.ts, worker/handlers/whatsapp-send.ts). */
 export const WHATSAPP_SEND_QUEUE = "whatsapp-send";
 /** Y13: a resume sent as a WhatsApp document, downloaded and read (modules/whatsapp/resume.ts, worker/handlers/whatsapp-resume.ts). */
@@ -89,7 +91,7 @@ export function getBoss(role: "web" | "worker" = "web") {
     boss.on("error", (error: Error) => console.error(`queue: ${error.message.slice(0, 160)}`));
     const starting = boss.start().then(async (started) => {
       await Promise.all([
-        ...[...APPLY_QUEUES, INGEST_QUEUE, PRESCAN_QUEUE, DISCOVER_QUEUE, BOARD_DAY_QUEUE, INGEST_TICK_QUEUE, SOURCE_CONNECT_QUEUE, INGEST_SOURCE_QUEUE, SOURCE_INGEST_TICK, READER_PLAN_QUEUE, READER_RUN_QUEUE, WHATSAPP_INBOUND_QUEUE, WHATSAPP_NUDGE_QUEUE, WHATSAPP_SEND_QUEUE, WHATSAPP_RESUME_QUEUE, WHATSAPP_WARM_QUEUE].map((name) => ensureQueue(started, name)),
+        ...[...APPLY_QUEUES, INGEST_QUEUE, PRESCAN_QUEUE, DISCOVER_QUEUE, BOARD_DAY_QUEUE, INGEST_TICK_QUEUE, SOURCE_CONNECT_QUEUE, INGEST_SOURCE_QUEUE, SOURCE_INGEST_TICK, READER_PLAN_QUEUE, READER_RUN_QUEUE, WHATSAPP_INBOUND_QUEUE, WHATSAPP_NUDGE_QUEUE, WHATSAPP_SEND_QUEUE, WHATSAPP_RESUME_QUEUE, WHATSAPP_WARM_QUEUE, BILLING_SYNC_QUEUE].map((name) => ensureQueue(started, name)),
         // One job per company at most, queued or running: a company still waiting is not sent again by the next tick.
         ensureQueue(started, INGEST_COMPANY_QUEUE, { policy: "exclusive" }),
       ]);
