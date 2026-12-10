@@ -1076,8 +1076,9 @@ async function scoreFeed(userId: string, filters: FeedFilters, view: FeedView, e
     .filter((job) => Boolean(evaluation) || !history.companiesAtCap.has(job.employer))
     .filter((job) => filters.expMax == null || job.requiredYears == null || job.requiredYears <= filters.expMax);
 
-  // The closest SHORTLIST are judged; when that leaves fewer than a deck of cards (the user swiped most of them), the
-  // next closest are judged too, up to MAX_SHORTLIST. Verdicts are cached, so each job is judged once per resume.
+  // Every job in the pool is scored, closest first, up to MAX_SHORTLIST (owner, 11 Dec: "score all"; until then the feed
+  // stopped at the closest SHORTLIST once a deck's worth passed, and 159 of one fresher's 309 pool jobs were never
+  // scored). Verdicts are cached, so each job is judged once per resume. The evaluation keeps the old stop.
   let scored: ReturnType<typeof scoreAll> = [];
   let shortlist: FeedRow[] = [];
   for (let limit = SHORTLIST; ; limit += SHORTLIST) {
@@ -1095,11 +1096,12 @@ async function scoreFeed(userId: string, filters: FeedFilters, view: FeedView, e
       const texts = jobs.filter((job) => missingSet.has(job.id)).map((job) => ({ id: job.id, title: job.title, contentHash: job.contentHash }));
       for (const [id, judgement] of await judgeJobs(profile, texts, evaluation?.store)) judgements.set(id, judgement);
     }
-    scored = scoreAll(new Set(shortlist.map((job) => job.id)));
-    // With the floor, a card that will not show does not count: a thin profile reads on through the shortlist.
-    const floor = evaluation || view === "skipped" ? 0 : feedFloor();
-    const showing = floor > 0 ? scored.filter((job) => job.mock || job.score >= floor).length : scored.length;
-    if (showing >= FEED_SIZE || limit >= closest.length || limit >= MAX_SHORTLIST) break;
+    // Past the closest SHORTLIST the request path judges nothing new (a cold feed stays fast): a job there shows once it
+    // has a verdict, which the hourly warm (background lane, up to MAX_SHORTLIST) gives it. No verdict, no card.
+    const judgedOnly = Boolean(fitWho) && !evaluation && !build.warm;
+    scored = scoreAll(new Set(shortlist.filter((job, at) => !judgedOnly || at < SHORTLIST || judgements.has(job.id)).map((job) => job.id)));
+    if (evaluation && scored.length >= FEED_SIZE) break;
+    if (limit >= closest.length || limit >= MAX_SHORTLIST) break;
   }
   // Degraded = a verdict that should be there is missing (a failed call). On the fit path a job without a current reading
   // gets no verdict by design (fit.ts), so it does not count: otherwise nearly every shortlist (5 % of the pool unread)
