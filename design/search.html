@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Job search</title>
-<meta name="claude:search" content="A design board for a simple job search: a front page with the number of open jobs, a search box and a grid of fields with their counts, then a list page per search with a title, one row of city chips, one row of experience choices and plain job cards with an Apply button. Phone and desktop, light and dark, with loading, empty, error and limit states. Like a city jobs board.">
-<!-- Phase Q1 mockup, second version (owner, 11 Dec: "make it simple ... take inspiration from jobsinblr"). Wingman's
-     public look (design/companies.html tokens, Schibsted Grotesk) with the structure of a city jobs board: a front page
-     of fields, then one list per search with two rows of choices and plain cards. -->
+<meta name="claude:search" content="A design board for a simple job search in the pattern of a city jobs board: a front page with the number of open jobs, a search box, a grid of fields showing a name and a count, plain lists of cities, companies and roles with their counts; then a list page per search with a title, one row of cities, one row of experience and job cards with View details and Apply. Phone and desktop, light and dark, with empty, loading, error and limit states.">
+<!-- Phase Q1 mockup, third version (owner, 11 Dec: "check the jobsinblr page, make it simple like this"). The pattern
+     of jobsinblr.in's home and list pages (title and one line, field tiles of name and count, plain lists with counts;
+     list = title, two rows of choices, cards) in Wingman's own public look (design/companies.html tokens). -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap">
 <style>
   .light {
@@ -36,76 +36,86 @@
   figcaption b { color: #1a1814; font-weight: 600; }
   figure.w figcaption { max-width: 760px; }
 
-  .phone { width: 390px; min-height: 760px; background: var(--bg); color: var(--text); border-radius: 24px; overflow: hidden; }
-  .scroll { padding: 0 20px 24px; }
-  .wide { width: 1144px; background: var(--bg); color: var(--text); border-radius: 12px; overflow: hidden; padding: 0 32px 40px; }
+  .phone { width: 390px; background: var(--bg); color: var(--text); border-radius: 24px; overflow: hidden; }
+  .scroll { padding: 0 20px 28px; }
+  .wide { width: 1144px; background: var(--bg); color: var(--text); border-radius: 12px; overflow: hidden; padding: 0 32px 48px; }
   .col { width: 1080px; margin: 0 auto; }
-  .topbar { height: 52px; display: flex; align-items: center; justify-content: space-between; }
+  .topbar { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .wide .topbar { height: 64px; }
   .wordmark { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
   .mark { width: 22px; height: 22px; border-radius: 6px; background: var(--primary); }
-  .link { font-size: 15px; color: var(--text); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .right { display: flex; align-items: center; gap: 16px; }
+  .icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--input); }
+  .icon svg { width: 18px; height: 18px; stroke: var(--text); fill: none; stroke-width: 2; }
+  .link { font-size: 15px; color: var(--text); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; text-decoration-color: var(--line-strong); }
   .muted { color: var(--muted-text); }
 
-  h1.title { font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -0.03em; margin: 8px 0 0; }
-  .wide h1.title { font-size: 40px; }
+  h1.title { font-size: 32px; line-height: 1.12; font-weight: 600; letter-spacing: -0.03em; margin: 12px 0 0; }
+  .wide h1.title { font-size: 44px; }
   .lede { font-size: 15px; line-height: 1.5; color: var(--muted-text); margin: 8px 0 0; }
-  .crumbs { font-size: 13px; color: var(--muted-text); margin-top: 4px; min-height: 28px; display: flex; align-items: center; gap: 6px; }
-  .crumbs a { color: var(--muted-text); text-decoration: underline; text-underline-offset: 3px; }
+  .crumbs { font-size: 15px; color: var(--muted-text); margin-top: 4px; display: flex; gap: 6px; }
 
   .box { height: 48px; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--input); display: flex; align-items: center; gap: 10px; padding: 0 18px; font-size: 15px; color: var(--faint); margin-top: 20px; }
-  .box.filled { color: var(--text); }
   .box svg { width: 18px; height: 18px; stroke: var(--faint); fill: none; stroke-width: 2; flex: none; }
   .wide .box { max-width: 560px; }
 
-  h2.sec { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; margin: 32px 0 12px; }
-  /* What do you work in: a field per tile, its count, its most common roles. */
-  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .wide .fields { grid-template-columns: repeat(5, 1fr); gap: 12px; }
-  .field { background: var(--card); border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); padding: 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  h2.sec { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; margin: 36px 0 14px; }
+  /* Field tiles: a name and a count, nothing else. */
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .wide .fields { grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .field { background: var(--card); border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); padding: 16px; display: flex; flex-direction: column; gap: 2px; }
   .field b { font-size: 15px; font-weight: 600; }
-  .field span { font-size: 13px; }
-  .field i { font-style: normal; font-size: 13px; color: var(--muted-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
-  .cities { display: flex; flex-wrap: wrap; gap: 10px 20px; }
-  .cities a { font-size: 15px; color: var(--text); text-decoration: none; }
-  .cities a span { color: var(--muted-text); margin-left: 6px; font-size: 13px; }
+  .field span { font-size: 15px; color: var(--muted-text); }
+  .all { display: inline-block; margin-top: 16px; }
+  /* Plain lists: a name, its count, a hairline between. */
+  .list { display: flex; flex-direction: column; }
+  .list a { display: flex; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 0.5px solid var(--line-strong); font-size: 15px; color: var(--text); }
+  .list a span:first-child { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+  .list a span:last-child { color: var(--muted-text); white-space: nowrap; }
+  .links { display: flex; flex-direction: column; gap: 12px; }
+  .links a { font-size: 15px; color: var(--text); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+  .links a span { color: var(--muted-text); text-decoration: none; display: inline-block; margin-left: 6px; font-size: 13px; }
+  h3.grp { font-size: 15px; font-weight: 600; margin: 24px 0 12px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
+  .two h2.sec { margin-top: 40px; }
 
-  /* Two rows of choices: cities, then experience. */
+  /* A list: two rows of choices. */
   .chips { display: flex; gap: 8px; overflow-x: auto; margin: 20px -20px 0; padding: 0 20px; scrollbar-width: none; }
   .wide .chips { margin: 24px 0 0; padding: 0; flex-wrap: wrap; overflow: visible; }
-  .chip { flex: none; height: 40px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--input); font-size: 15px; font-weight: 500; white-space: nowrap; }
-  .chip.on { background: var(--inv); color: var(--on-inv); box-shadow: none; }
+  .chip { flex: none; height: 40px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--input); font-size: 15px; white-space: nowrap; }
+  .chip.on { background: var(--inv); color: var(--on-inv); box-shadow: none; font-weight: 500; }
   .seg { display: flex; margin: 10px -20px 0; padding: 0 20px; overflow-x: auto; scrollbar-width: none; }
   .wide .seg { margin: 12px 0 0; padding: 0; }
-  .seg div { display: inline-flex; padding: 4px; border-radius: 999px; background: var(--muted); flex: none; }
+  .seg div { display: inline-flex; padding: 4px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line-strong); flex: none; }
   .seg span { height: 36px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 999px; font-size: 15px; color: var(--muted-text); white-space: nowrap; }
   .seg span.on { background: var(--inv); color: var(--on-inv); font-weight: 500; }
   .rule { height: 0; border-top: 0.5px solid var(--line-strong); margin: 20px 0 16px; }
 
-  /* A job: the company, the role, three tags, what it asks for and when, Apply. */
+  /* A job card: logo, company, role, three tags, two lines of the posting, skills and when, two buttons. */
   .jobs { display: grid; grid-template-columns: 1fr; gap: 12px; }
   .wide .jobs { grid-template-columns: 1fr 1fr; gap: 16px; }
   .job { background: var(--card); border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
   .who { display: flex; gap: 12px; align-items: flex-start; }
-  .logo { width: 44px; height: 44px; border-radius: 10px; background: var(--inv); color: var(--on-inv); display: grid; place-items: center; font-weight: 600; font-size: 17px; flex: none; }
+  .logo { width: 44px; height: 44px; border-radius: 10px; background: var(--muted); color: var(--text); display: grid; place-items: center; font-weight: 600; font-size: 17px; flex: none; box-shadow: inset 0 0 0 1px var(--line); }
   .who .t { flex: 1; min-width: 0; }
   .who .co { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; font-weight: 500; }
-  .new { font-size: 13px; color: var(--brand-text); font-weight: 500; }
+  .new { font-size: 13px; font-weight: 500; height: 22px; padding: 0 8px; border-radius: 6px; background: var(--muted); display: inline-flex; align-items: center; }
   .who h3 { margin: 2px 0 0; font-size: 17px; line-height: 1.35; font-weight: 600; letter-spacing: -0.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .tags { display: flex; flex-wrap: wrap; gap: 6px; }
   .tag { height: 28px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 6px; background: var(--muted); font-size: 13px; }
+  .desc { font-size: 15px; line-height: 1.5; color: var(--muted-text); margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .foot { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted-text); }
   .foot .sk { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .foot .age { flex: none; }
-  .act { display: flex; align-items: center; gap: 12px; }
-  .score { display: flex; align-items: baseline; gap: 6px; flex: none; }
-  .score b { font-size: 24px; font-weight: 600; letter-spacing: -0.025em; color: var(--brand-text); }
+  .act { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: center; }
+  .score { display: flex; align-items: baseline; gap: 4px; flex: none; line-height: 1; }
+  .score b { font-size: 20px; font-weight: 600; letter-spacing: -0.025em; color: var(--brand-text); }
   .score span { font-size: 13px; color: var(--muted-text); }
-  .apply, .state { flex: 1; height: 44px; border: 0; border-radius: 999px; font: 600 15px 'Schibsted Grotesk', sans-serif; display: flex; align-items: center; justify-content: center; gap: 8px; }
-  .apply { background: var(--inv); color: var(--on-inv); }
-  .state { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
-  .state.needs { background: var(--primary); color: var(--on-primary); box-shadow: none; }
-  .apply svg, .state svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; }
+  .b { height: 44px; border-radius: 999px; font: 600 15px 'Schibsted Grotesk', sans-serif; display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+  .b.ink { background: var(--inv); color: var(--on-inv); }
+  .b.out { color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .b.needs { background: var(--primary); color: var(--on-primary); }
+  .b svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; }
 
   .gate { margin-top: 16px; background: var(--card); border-radius: 16px; box-shadow: var(--lift); padding: 20px; }
   .wide .gate { display: flex; align-items: center; gap: 24px; }
@@ -118,19 +128,17 @@
   .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; min-height: 44px; font-size: 15px; }
   .pager .off { color: var(--faint); }
 
-  .empty { margin-top: 56px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .empty { margin-top: 48px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
   .empty h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; margin: 0; }
   .empty p { font-size: 15px; color: var(--muted-text); margin: 0; }
-  .glyph { width: 44px; height: 44px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--dash); display: grid; place-items: center; margin-bottom: 6px; }
-  .glyph svg { width: 20px; height: 20px; stroke: var(--muted-text); fill: none; stroke-width: 2; }
   .skel { background: var(--muted); border-radius: 6px; animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.45; } }
 </style>
 </head>
 <body>
 <div class="page-head">
-  <h1>Job search, simpler</h1>
-  <p>Second version (owner, 11 Dec: "make it simple", after jobsinblr). A front page that shows how many jobs we hold and what fields they are in; then one list per search: a title with the count, one row of cities, one row of experience, plain cards. No filter sheet, no sort switch, no counts on the chips. Signed out sees the first 20 and a sign-in card (no Naukri listings; the counts include them). Signed in sees every page, Naukri jobs too, and their match. Totals, fields and cities are today's numbers; the jobs are examples.</p>
+  <h1>Job search, like jobsinblr</h1>
+  <p>Third version (owner, 11 Dec: "check the jobsinblr page, make it simple like this"). The front page is a title, one line of numbers, a box, fields as a name and a count, then plain lists of cities, companies and roles. A list page is a title, a row of cities, a row of experience and cards. Signed out: the first 20, then a sign-in card (Naukri jobs counted, not listed). Signed in: every page, Naukri jobs too, and your match. Every number on the front page is today's; the jobs are examples.</p>
   <div class="switch" role="group" aria-label="Theme">
     <button type="button" aria-pressed="true" data-theme="light">Light</button>
     <button type="button" aria-pressed="false" data-theme="dark">Dark</button>
@@ -143,81 +151,84 @@
   const svg = (p) => `<svg viewBox="0 0 24 24">${p}</svg>`;
   const SEARCH = '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>';
   const ARROW = '<path d="M5 12h14M13 6l6 6-6 6"/>', TICK = '<path d="M5 12.5l4.5 4.5L19 7.5"/>';
-  const bar = (link = 'Sign in') => `<div class="topbar"><span class="wordmark"><span class="mark"></span>Wingman</span><a class="link">${link}</a></div>`;
-  const box = (q) => `<div class="box ${q ? 'filled' : ''}">${svg(SEARCH)}<span>${q || 'Search a role, skill or company'}</span></div>`;
+  const bar = (link = 'Sign in', icon = false) => `<div class="topbar"><span class="wordmark"><span class="mark"></span>Wingman</span><span class="right">${icon ? `<span class="icon">${svg(SEARCH)}</span>` : ''}<a class="link">${link}</a></span></div>`;
+  const box = () => `<div class="box">${svg(SEARCH)}<span>Search a role, skill or company</span></div>`;
 
-  // Open India jobs by field, 11 Dec, with each field's most common titles.
-  const FIELDS = [
-    ['Engineering', '19,227', 'Software engineer, Java developer, DevOps'],
-    ['Operations', '9,179', 'Project manager, Customer support'],
-    ['Sales &amp; Business', '7,862', 'Sales executive, Business development'],
-    ['Data &amp; AI', '5,011', 'Data engineer, Business analyst, Data scientist'],
-    ['Finance', '4,679', 'Accountant, Chartered accountant'],
-    ['Marketing', '2,639', 'Marketing executive, Digital marketing'],
-    ['People', '2,135', 'Talent acquisition, HR recruiter'],
-    ['Design', '970', 'Graphic designer, Interior designer'],
-    ['Product', '794', 'Product manager'],
-    ['Other roles', '25,612', 'Front office, Accounts executive, Team lead'],
-  ];
-  const CITIES = [['Bengaluru', '21,632'], ['Mumbai', '12,991'], ['Delhi NCR', '11,287'], ['Hyderabad', '10,554'], ['Pune', '9,023'], ['Chennai', '6,074'], ['Remote', '3,560'], ['Ahmedabad', '1,813'], ['Kolkata', '1,381'], ['Kochi', '185']];
-  const fields = () => `<div class="fields">${FIELDS.map(([n, c, roles]) => `<div class="field"><b>${n}</b><span class="muted">${c} jobs</span><i title="${roles}">${roles}</i></div>`).join('')}</div>`;
-  const cities = () => `<div class="cities">${CITIES.map(([n, c]) => `<a>${n}<span>${c}</span></a>`).join('')}</div>`;
-  const front = () => `<h1 class="title">Jobs in India</h1><p class="lede">78,108 open jobs at 12,994 companies, checked every day. 5,257 were posted in the last three days.</p>${box()}
-     <h2 class="sec">What do you work in?</h2>${fields()}<h2 class="sec">Jobs by city</h2>${cities()}`;
+  // Open India jobs, 11 Dec.
+  const FIELDS = [['Engineering', '19,227'], ['Data &amp; AI', '5,011'], ['Sales &amp; Business', '7,862'], ['Operations', '9,179'], ['Finance', '4,679'], ['Marketing', '2,639'], ['People &amp; HR', '2,135'], ['Product &amp; Design', '1,764']];
+  const CITIES = [['Bengaluru', '21,632'], ['Mumbai', '12,991'], ['Delhi NCR', '11,287'], ['Hyderabad', '10,554'], ['Pune', '9,023'], ['Chennai', '6,074']];
+  const COMPANIES = [['Infosys', '1,209'], ['Capgemini', '897'], ['Accenture', '585'], ['Bosch', '526'], ['Jones Lang LaSalle', '509'], ['Bajaj Finance', '490']];
+  const ROLES = [['Software Engineer', '4,054'], ['DevOps', '2,621'], ['Data Engineer', '2,065'], ['AI / ML', '2,042'], ['Backend Developer', '1,919'], ['Full Stack Developer', '1,675'], ['Software Testing', '1,644'], ['Embedded Engineer', '1,414'], ['Cyber Security', '1,411'], ['Data Scientist', '1,364'], ['Frontend Developer', '279'], ['Mobile App Developer', '184']];
+  const MORE = [['Fresher jobs', '14,169'], ['Remote jobs', '3,543'], ['Hybrid jobs', '954']];
+
+  const fields = () => `<div class="fields">${FIELDS.map(([n, c]) => `<div class="field"><b>${n}</b><span>${c} jobs</span></div>`).join('')}</div><a class="link all">Browse all 78,108 jobs in India</a>`;
+  const list = (rows, what) => `<div class="list">${rows.map(([n, c]) => `<a><span>${n} jobs</span><span>${c} open roles</span></a>`).join('')}</div>`;
+  const links = (rows) => `<div class="links">${rows.map(([n, c]) => `<a>${n.endsWith('jobs') ? n : n + ' jobs'}<span>${c}</span></a>`).join('')}</div>`;
+  const intro = () => `<h1 class="title">Jobs in India</h1><p class="lede">78,108 job openings at 12,994 companies. 5,257 new in the last 3 days.</p>${box()}`;
+  const front = () => `${intro()}<h2 class="sec">What do you work in?</h2>${fields()}
+    <h2 class="sec">Jobs by city</h2>${list(CITIES)}
+    <h2 class="sec">Companies hiring this week</h2>${list(COMPANIES)}
+    <h2 class="sec">Browse jobs</h2><h3 class="grp" style="margin-top:0">Tech jobs</h3>${links(ROLES)}<h3 class="grp">By experience and work mode</h3>${links(MORE)}`;
+  const frontWide = () => `${intro()}<h2 class="sec">What do you work in?</h2>${fields()}
+    <div class="two"><div><h2 class="sec">Jobs by city</h2>${list(CITIES)}</div><div><h2 class="sec">Companies hiring this week</h2>${list(COMPANIES)}</div></div>
+    <div class="two"><div><h2 class="sec">Tech jobs</h2>${links(ROLES.slice(0, 6))}</div><div><h2 class="sec">By experience and work mode</h2>${links(MORE)}</div></div>`;
 
   const cityRow = (on) => `<div class="chips">${['All of India', 'Bengaluru', 'Hyderabad', 'Pune', 'Delhi NCR', 'Mumbai', 'Chennai', 'Remote'].map((n) => `<span class="chip ${n === on ? 'on' : ''}">${n}</span>`).join('')}</div>`;
-  const expRow = (on) => `<div class="seg"><div>${['Any experience', 'Fresher', '1–3 yrs', '3–5 yrs', '5–10 yrs', '10+ yrs'].map((n) => `<span class="${n === on ? 'on' : ''}">${n}</span>`).join('')}</div></div>`;
+  const expRow = (on = 'Any experience') => `<div class="seg"><div>${['Any experience', 'Fresher', '1–3 yrs', '3–5 yrs', '5–10 yrs', '10+ yrs'].map((n) => `<span class="${n === on ? 'on' : ''}">${n}</span>`).join('')}</div></div>`;
+  const head = (crumb, title, line) => `<div class="crumbs">${crumb}</div><h1 class="title" style="margin-top:4px">${title}</h1><p class="lede" style="margin-top:4px">${line}</p>`;
 
-  // [letter, company, title, tags, skills, age, isNew]
+  // [letter, company, title, tags, desc, skills, age, isNew]
   const J = {
-    zscaler: ['Z', 'Zscaler', 'Machine Learning Engineer, GenAI', ['5+ yrs', 'Bengaluru', 'Hybrid'], 'Python, PyTorch, RAG', 'Posted today', 1],
-    cisco: ['C', 'Cisco', 'Software Engineer - Python, React/Angular, Docker, Kubernetes, AWS/GCP/Azure | 8 - 11 Years', ['7+ yrs', 'Bengaluru', 'In office'], 'Python, React, Docker', '2 days ago', 1],
-    saarthee: ['S', 'Saarthee', 'Senior Platform Engineer (Python)', ['6+ yrs', 'Bengaluru', 'In office'], 'Python, Kubernetes, AWS', '3 days ago'],
-    visa: ['V', 'Visa', 'Data Engineer, Payments Platform', ['3+ yrs', 'Bengaluru', 'Hybrid'], 'Python, Spark, Airflow', 'Posted today', 1],
-    bosch: ['B', 'Bosch', 'BGSW_2026_React &amp; Python Stack', ['4+ yrs', 'Bengaluru', 'In office'], 'React, Python, SQL', '3 days ago'],
-    capgemini: ['C', 'Capgemini', 'Python Fullstack Developer', ['4+ yrs', 'Bengaluru', 'Hybrid'], 'Python, Django, React', '1 day ago', 1],
-    infosys: ['I', 'Infosys', 'Snowflake DBT / Snowflake Python Professional', ['5+ yrs', 'Bengaluru', 'In office'], 'Snowflake, dbt, Python', 'Posted today', 1],
+    zscaler: ['Z', 'Zscaler', 'Machine Learning Engineer, GenAI', ['5–8 yrs', 'Hybrid', 'Bengaluru'], 'Build and ship the models behind our threat detection, from data pipelines to serving at scale.', 'Python, PyTorch, RAG', 'Posted today', 1],
+    cisco: ['C', 'Cisco', 'Software Engineer - Python, React/Angular, Docker, Kubernetes, AWS/GCP/Azure | 8 - 11 Years', ['8–11 yrs', 'In office', 'Bengaluru'], 'Join the team building cloud tools for network operators, across the stack.', 'Python, React, Docker', '2 days ago', 1],
+    visa: ['V', 'Visa', 'Data Engineer, Payments Platform', ['3–6 yrs', 'Hybrid', 'Bengaluru'], 'Own the pipelines that move payments data to the teams who report on it.', 'Python, Spark, Airflow', 'Posted today', 1],
+    saarthee: ['S', 'Saarthee', 'Senior Platform Engineer (Python)', ['6+ yrs', 'In office', 'Bengaluru'], 'Run the platform our analytics products are built on, with a small team.', 'Python, Kubernetes, AWS', '3 days ago'],
+    capgemini: ['C', 'Capgemini', 'Python Fullstack Developer', ['4–6 yrs', 'Hybrid', 'Bengaluru'], 'Work on web apps for a banking client, with Django on the back end and React on the front.', 'Python, Django, React', '1 day ago', 1],
+    infosys: ['I', 'Infosys', 'Snowflake DBT / Snowflake Python Professional', ['5–9 yrs', 'In office', 'Bengaluru'], 'Model and load data into Snowflake for a retail client, using dbt and Python.', 'Snowflake, dbt, Python', 'Posted today', 1],
+    bosch: ['B', 'Bosch', 'BGSW_2026_React &amp; Python Stack', ['4–7 yrs', 'In office', 'Bengaluru'], 'Build tools for vehicle software teams, with React and Python.', 'React, Python, SQL', '3 days ago'],
   };
-  const job = ([l, co, t, tags, sk, age, isNew], o = {}) => {
-    const act = o.state === 'sent' ? `<span class="state">${svg(TICK)} Sent</span>` : o.state === 'needs' ? `<span class="state needs">Needs you ${svg(ARROW)}</span>` : `<span class="apply">Apply with agent ${svg(ARROW)}</span>`;
-    return `<article class="job"><div class="who"><span class="logo">${l}</span><div class="t"><div class="co"><span>${co}</span>${isNew ? '<span class="new">New</span>' : ''}</div><h3 title="${t}">${t}</h3></div></div><div class="tags">${tags.map((x) => `<span class="tag">${x}</span>`).join('')}</div><div class="foot"><span class="sk">${sk}</span><span class="age">${age}</span></div><div class="act">${o.score ? `<span class="score"><b>${o.score}</b><span>match</span></span>` : ''}${act}</div></article>`;
+  const job = ([l, co, t, tags, desc, sk, age, isNew], o = {}) => {
+    const main = o.state === 'sent' ? `<span class="b out">${svg(TICK)} Sent</span>` : o.state === 'needs' ? `<span class="b needs">Needs you</span>` : `<span class="b ink">Apply with agent</span>`;
+    return `<article class="job"><div class="who"><span class="logo">${l}</span><div class="t"><div class="co"><span>${co}</span>${o.score ? `<span class="score"><b>${o.score}</b><span>match</span></span>` : isNew ? '<span class="new">New</span>' : ''}</div><h3 title="${t}">${t}</h3></div></div>
+      <div class="tags">${tags.map((x) => `<span class="tag">${x}</span>`).join('')}</div><p class="desc">${desc}</p>
+      <div class="foot"><span class="sk">${sk}</span><span class="age">${age}</span></div>
+      <div class="act"><span class="b out">View details</span>${main}</div></article>`;
   };
   const gate = (n) => `<div class="gate"><div><h2>See all ${n} jobs</h2><p>Sign in to see every one, on every page.</p></div><a class="btn primary">Continue with Google</a></div>`;
-  const head = (crumb, title, line) => `${crumb ? `<div class="crumbs"><a>Jobs in India</a> / <a>${crumb}</a> /</div>` : ''}<h1 class="title">${title}</h1><p class="lede">${line}</p>`;
-  const python = (n) => head('Engineering', 'Python developer jobs in Bengaluru', `${n} open roles`) + box('python developer');
+  const python = (n) => head('Jobs in India / Bengaluru', 'Python developer jobs in Bengaluru', `${n} open roles`);
 
   const phones = [];
   const P = (cap, body) => phones.push(`<figure><figcaption>${cap}</figcaption><div class="phone"><div class="scroll">${body}</div></div></figure>`);
 
-  P('<b>1. /search, signed out.</b> How many jobs we hold, from how many companies, how many are new. One box. Then what people work in, each field with its count and its most common roles, and the cities. Each one opens its list.',
+  P('<b>1. /search.</b> A title and one line of numbers, the box, then the fields as a name and a count, a link to all jobs, and plain lists: cities, the companies with the most jobs this week, roles, fresher and remote. Every row opens its list.',
     bar() + front());
 
-  P('<b>2. A list, signed out.</b> A search and a landing page (/search/python-developer-jobs-in-bengaluru) look the same: where you are, the title and the count, the box, one row of cities and one of experience. After 20 jobs, the sign-in card.',
-    `${bar()}${python('862')}${cityRow('Bengaluru')}${expRow('Any experience')}<div class="rule"></div>
+  P('<b>2. A list, signed out.</b> A search, a field, a role, a city or a company all open this. The title is the search; the search icon changes it. One row of cities, one of experience, then cards. After 20, the sign-in card.',
+    `${bar('Sign in', true)}${python('862')}${cityRow('Bengaluru')}${expRow()}<div class="rule"></div>
      <div class="jobs">${job(J.zscaler)}${job(J.cisco)}${job(J.visa)}</div>${gate('862')}`);
 
-  P('<b>3. The same list, signed in.</b> &ldquo;Your feed&rdquo; replaces &ldquo;Sign in&rdquo;. Every job is listed, Naukri ones too (Capgemini, Infosys), with the match where the app has worked it out, and what happened to the ones already applied to. Pages to the end.',
-    `${bar('Your feed')}${python('1,941')}${cityRow('Bengaluru')}${expRow('3–5 yrs')}<div class="rule"></div>
+  P('<b>3. The same list, signed in.</b> Every job, Naukri ones too, with your match where the app has worked it out, and what happened to the ones you applied to. Pages to the end.',
+    `${bar('Your feed', true)}${python('1,941')}${cityRow('Bengaluru')}${expRow('3–5 yrs')}<div class="rule"></div>
      <div class="jobs">${job(J.capgemini, { score: 84 })}${job(J.infosys, { score: 71 })}${job(J.saarthee, { state: 'sent' })}${job(J.bosch, { state: 'needs' })}</div>
      <div class="pager"><span class="off">Previous</span><span class="muted">1 of 31</span><a class="link">Next</a></div>`);
 
-  P('<b>4. Nothing found.</b> Says what was searched, and offers the same search across India with its count.',
-    `${bar()}${head('', 'Golang jobs in Coimbatore', 'No open roles')}${box('golang')}${cityRow('')}${expRow('Any experience')}<div class="empty"><div class="glyph">${svg(SEARCH)}</div><h2>No golang jobs in Coimbatore</h2><p>There are 214 in the rest of India.</p><a class="btn outline">See all 214</a></div>`);
+  P('<b>4. Nothing found, and only signed-in jobs.</b> No match says so and offers the rest of India. Signed out, when every match is a signed-in job, the count and the sign-in card.',
+    `${bar('Sign in', true)}${head('Jobs in India / Coimbatore', 'Golang jobs in Coimbatore', 'No open roles')}
+     <div class="empty"><h2>No golang jobs in Coimbatore</h2><p>There are 214 in the rest of India.</p><a class="btn outline">See all 214</a></div>
+     <div class="rule" style="margin-top:40px"></div>
+     ${head('Jobs in India / Kolkata', 'SAP ABAP jobs in Kolkata', '38 open roles')}<div class="gate"><h2>38 jobs match</h2><p>They are shown to people who sign in.</p><a class="btn primary">Continue with Google</a></div>`);
 
-  P('<b>5. Signed out, and only signed-in jobs match.</b> The count, and the sign-in card instead of the list. It does not name the board.',
-    `${bar()}${head('', 'SAP ABAP jobs in Kolkata', '38 open roles')}${box('sap abap')}${cityRow('')}${expRow('Any experience')}<div class="rule"></div><div class="gate" style="margin-top:0"><h2>38 jobs match</h2><p>They are shown to people who sign in. It takes one tap.</p><a class="btn primary">Continue with Google</a></div>`);
-
-  P('<b>6. Loading, could not load, too many searches.</b> Loading keeps the layout with grey cards. An error has one way out. Signed out, 30 searches an hour; signed in, 300 pages a day (&ldquo;More tomorrow&rdquo;, no button).',
-    `${bar()}<div class="skel" style="height:28px;width:80%;margin-top:12px"></div><div class="skel" style="height:16px;width:30%;margin-top:10px"></div><div class="skel" style="height:48px;border-radius:999px;margin-top:20px"></div>
-     <div class="job" style="margin-top:20px"><div class="who"><span class="skel" style="width:44px;height:44px;border-radius:10px"></span><div class="t"><div class="skel" style="height:14px;width:40%"></div><div class="skel" style="height:18px;width:85%;margin-top:8px"></div></div></div><div class="skel" style="height:28px;width:60%"></div></div>
+  P('<b>5. Loading, could not load, too many searches.</b> Loading keeps the layout with grey cards. An error has one way out. Signed out, 30 searches an hour; signed in, 300 pages a day (&ldquo;More tomorrow&rdquo;, no button).',
+    `${bar('Sign in', true)}<div class="skel" style="height:14px;width:45%;margin-top:8px"></div><div class="skel" style="height:32px;width:85%;margin-top:10px"></div><div class="skel" style="height:16px;width:30%;margin-top:10px"></div>
+     <div class="job" style="margin-top:20px"><div class="who"><span class="skel" style="width:44px;height:44px;border-radius:10px"></span><div class="t"><div class="skel" style="height:14px;width:40%"></div><div class="skel" style="height:18px;width:85%;margin-top:8px"></div></div></div><div class="skel" style="height:28px;width:60%"></div><div class="skel" style="height:40px"></div></div>
      <div class="empty" style="margin-top:36px"><h2>That didn&rsquo;t load</h2><p>Check your connection and try again.</p><a class="btn outline">Try again</a></div>
      <div class="empty" style="margin-top:36px"><h2>That&rsquo;s 30 searches this hour</h2><p>Searching opens again at 4:20 pm, or sign in to keep going.</p><a class="btn primary">Continue with Google</a></div>`);
   document.getElementById('phones').innerHTML = phones.join('');
 
   document.getElementById('wides').innerHTML =
-    `<figure class="w"><figcaption><b>7. Desktop, the front page.</b> 1080 wide like the company pages. Fields five to a row.</figcaption><div class="wide"><div class="col">${bar()}<div style="height:16px"></div>${front()}</div></div></figure>
-     <figure class="w"><figcaption><b>8. Desktop, a list.</b> The two rows wrap; cards two to a row; the sign-in card ends the list (signed in: the pager, as on the phone).</figcaption><div class="wide"><div class="col">${bar()}
-      ${python('862')}${cityRow('Bengaluru')}${expRow('Any experience')}<div class="rule"></div>
+    `<figure class="w"><figcaption><b>6. Desktop, /search.</b> 1080 wide like the company pages. Fields four to a row; the lists side by side.</figcaption><div class="wide"><div class="col">${bar()}${frontWide()}</div></div></figure>
+     <figure class="w"><figcaption><b>7. Desktop, a list.</b> The rows wrap; cards two to a row; the sign-in card ends the list (signed in, the pager).</figcaption><div class="wide"><div class="col">${bar('Sign in', true)}
+      ${python('862')}${cityRow('Bengaluru')}${expRow()}<div class="rule"></div>
       <div class="jobs">${job(J.zscaler)}${job(J.cisco)}${job(J.visa)}${job(J.saarthee)}</div>${gate('862')}</div></div></figure>`;
 
   document.querySelectorAll('.switch button').forEach((button) => button.addEventListener('click', () => {
