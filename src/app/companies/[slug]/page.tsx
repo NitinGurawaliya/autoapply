@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
+import { after } from "next/server";
 import { Screen } from "@/components/patterns/layout";
 import { applyFromShare } from "@/app/j/[slug]/actions";
 import { ShareNotice, ShareTopBar } from "@/app/j/[slug]/share-sections";
@@ -14,7 +15,7 @@ import { departmentLabel, isDepartment } from "@/lib/department";
 import { daysSince, postedLabel } from "@/lib/job-facts";
 import { absoluteUrl, jobPath } from "@/lib/job-slug";
 import { shareLinksEnabled } from "@/lib/share-gate";
-import { employerPage, myApplicationsAt, parseEmployerFilters, type EmployerJobRow, type MyApplication } from "@/modules/jobs/employer-pages";
+import { employerPage, myApplicationsAt, publicEmployerPage, parseEmployerFilters, type EmployerJobRow, type MyApplication } from "@/modules/jobs/employer-pages";
 import { employerFits } from "@/modules/jobs/browse";
 import { heldHistory, heldReason } from "@/modules/jobs/held";
 import { loadRules } from "@/modules/governance";
@@ -30,7 +31,18 @@ type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Query> }
 const pageOf = (query: Query) => Number(Array.isArray(query.page) ? query.page[0] : query.page) || 1;
 // One read for the metadata and the page (the arguments are plain values so the two calls share it). The metadata is the
 // signed-out page's, what a search engine reads; signed in, Naukri's jobs are listed too (Q7).
-const load = cache((slug: string, page: number, q: string, f: string, signedIn: boolean) => employerPage(slug, page, { q, department: isDepartment(f) ? f : null }, null, signedIn));
+const load = cache((slug: string, page: number, q: string, f: string, signedIn: boolean) => {
+  const filters = { q, department: isDepartment(f) ? f : null };
+  return signedIn ? employerPage(slug, page, filters, null, true) : publicEmployerPage(slug, page, filters);
+});
+
+// Development reads a database across the world; production sits beside it.
+const FITS_BUDGET_MS = process.env.NODE_ENV === "production" ? 2000 : 8000;
+
+/** A promise's value, or null when it fails or takes longer than the budget. */
+function withinBudget<T>(promise: Promise<T>): Promise<T | null> {
+  return Promise.race([promise.catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), FITS_BUDGET_MS))]);
+}
 const filtersOf = (query: Query) => parseEmployerFilters({ q: query.q, f: query.f });
 
 /** "Greenhouse", "Greenhouse and Workday", "Greenhouse, Workday and Keka". */
@@ -73,12 +85,20 @@ export default async function CompanyPage({ params, searchParams }: Props) {
   const [{ slug }, query] = await Promise.all([params, searchParams]);
   const filters = filtersOf(query);
   const user = await getCurrentUser();
-  const first = await load(slug, pageOf(query), filters.q, filters.department ?? "", Boolean(user));
-  if (!first) notFound();
-  if (first.kind === "redirect") permanentRedirect(`/companies/${first.slug}`);
   // Signed in with a profile (Phase X, X4): each job judged against it; the matching ones come first, the rest say why.
-  const fits = user?.hasProfile ? await employerFits(user.id, first.employer.id) : null;
-  const found = fits ? ((await employerPage(slug, pageOf(query), filters, fits, true)) ?? first) : first;
+  // C2 (docs/companies/TDD.md 3.3): only verdicts already made, read alongside the jobs, so the page never waits on the
+  // model; the model judges the rest after the response is sent, ready for the next visit.
+  const fitsOf = user?.hasProfile
+    ? (employerId: string) => {
+        const userId = user.id;
+        after(() => employerFits(userId, employerId).catch(() => undefined));
+        return withinBudget(employerFits(userId, employerId, { cachedOnly: true }));
+      }
+    : null;
+  const found = fitsOf ? await employerPage(slug, pageOf(query), filters, fitsOf, true) : await load(slug, pageOf(query), filters.q, filters.department ?? "", Boolean(user));
+  if (!found) notFound();
+  if (found.kind === "redirect") permanentRedirect(`/companies/${found.slug}`);
+  const fits = fitsOf ? found.matched.length > 0 || [...found.india, ...found.abroad].some((job) => job.fit) : false;
   if (found.kind !== "page") notFound();
   const { employer, matched, india, abroad, page, pages, total, indiaTotal, all, newThisWeek, departments, hidden } = found;
   // Signed in: what they have already done at this employer.

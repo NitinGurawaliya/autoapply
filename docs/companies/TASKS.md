@@ -3,11 +3,13 @@
 Design: [TDD.md](TDD.md). Index: [docs/TASKS.md](../TASKS.md).
 
 <a id="c1"></a>
-## [~] C1 — The directory and the company page, drawn for the owner's OK
+## [x] C1 — The directory and the company page, drawn for the owner's OK
 Do: `design/companies-v2.html`: the directory, a letter page and a company page, phone 390 px and desktop 1080 px,
 light and dark, loading and empty states, in the public pages' look (`design/search.html`).
 Design: [TDD 5](TDD.md#5-ui), [TDD 4.3-4.5](TDD.md#43-how-it-hires-employer-pagests-companystats).
 Done when: the owner approves the board.
+Done 11 Dec: third drawing approved ("Yes, build it") after two redraws (owner: "too much info", "make it smooth"): a
+header with three numbers, Roles and About tabs, match rings, one sticky action, a hiring-now carousel, a command palette.
 
 <a id="c2"></a>
 ## [ ] C2 — Fast company pages

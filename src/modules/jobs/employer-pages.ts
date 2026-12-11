@@ -13,6 +13,8 @@ import { formatSalary } from "./salary";
 export const LETTERS = "abcdefghijklmnopqrstuvwxyz".split("");
 export const EMPLOYERS_PER_PAGE = 200;
 export const JOBS_PER_PAGE = 50;
+/** How long a signed-out company page's data and a company address's route are kept per instance (C2). */
+const PAGE_TTL_MS = 10 * 60 * 1000;
 
 export type EmployerRow = { slug: string; name: string; logoUrl: string | null; openJobs: number; openIndia: number; places: string };
 /**
@@ -156,7 +158,21 @@ export async function employersByLetter(letter: string, page: number): Promise<{
  * Whether a company address leads anywhere, before the page streams (a layout asks, so a missing company is a real 404
  * and an old slug a real 308: a status cannot change once a loading screen has started the response). Two small reads.
  */
-export async function employerRoute(slug: string): Promise<{ kind: "ok" } | { kind: "redirect"; slug: string } | null> {
+type Route = { kind: "ok" } | { kind: "redirect"; slug: string } | null;
+const routeCache = new Map<string, { at: number; value: Promise<Route> }>();
+
+export function employerRoute(slug: string): Promise<Route> {
+  // Kept 10 minutes per instance, like the signed-out page (C2): the answer changes only when a company's jobs do.
+  const hit = routeCache.get(slug);
+  if (hit && Date.now() - hit.at < PAGE_TTL_MS) return hit.value;
+  const value = readRoute(slug);
+  routeCache.set(slug, { at: Date.now(), value });
+  value.catch(() => routeCache.delete(slug));
+  if (routeCache.size > 2000) routeCache.delete(routeCache.keys().next().value!);
+  return value;
+}
+
+async function readRoute(slug: string): Promise<Route> {
   if (!/^[a-z0-9-]{2,60}$/.test(slug)) return null;
   const employer = await db.employer.findUnique({ where: { slug }, select: { id: true, openJobs: true } });
   if (employer) return employer.openJobs > 0 || (await signedInCounts(employer.id)).open > 0 ? { kind: "ok" } : null;
@@ -188,8 +204,11 @@ export async function employerPage(
   slug: string,
   page: number,
   filters: EmployerFilters = { q: "", department: null },
-  /** Signed in (X4, browse.ts employerFits): each job's fit to the person's profile; matching jobs leave the pages. */
-  fits: Map<string, ProfileFit> | null = null,
+  /**
+   * Signed in (X4, browse.ts employerFits): each job's fit to the person's profile; matching jobs leave the pages. A
+   * function is called with the employer's id and read alongside the jobs (C2: one pass, no second read of the page).
+   */
+  fitsOf: Map<string, ProfileFit> | null | ((employerId: string) => Promise<Map<string, ProfileFit> | null>) = null,
   /** Signed in, Naukri's jobs are listed too (Q7); signed out they are only counted. */
   signedIn = false,
 ): Promise<EmployerPage | null> {
@@ -206,7 +225,8 @@ export async function employerPage(
   const listedHere = signedIn
     ? Prisma.sql`((j.source <> ALL(${PRIVATE}::text[]) AND c."lastFetchedAt" > now() - interval '3 days') OR j.source = ANY(${LISTED}::text[]))`
     : Prisma.sql`(j.source <> ALL(${PRIVATE}::text[]) AND c."lastFetchedAt" > now() - interval '3 days')`;
-  const rows = await db.$queryRaw<
+  const fitsRead = typeof fitsOf === "function" ? fitsOf(employer.id).catch(() => null) : Promise.resolve(fitsOf);
+  const rowsRead = db.$queryRaw<
     Array<{ id: string; title: string; location: string; remoteType: string; postedAt: Date; source: string; companyName: string; function: string | null; experienceMin: number | null; salaryMin: number | null; salaryMax: number | null; salaryCurrency: string | null; salaryPeriod: string | null; india: boolean }>
   >`
     SELECT j.id, j.title, j.location, j."remoteType", j."postedAt", j.source, c.name AS "companyName", j.function, j."experienceMin",
@@ -215,6 +235,7 @@ export async function employerPage(
     WHERE c."employerId" = ${employer.id} AND j."closedAt" IS NULL AND ${listedHere}
     ORDER BY (j.eligibility IN ('india', 'remote_india')) DESC, j."postedAt" DESC, j.id ASC
     LIMIT 5000`;
+  const [rows, fits] = await Promise.all([rowsRead, fitsRead]);
   const fresh = Date.now() - 3 * 24 * 60 * 60 * 1000;
   const needle = filters.q.toLowerCase();
   const matching = rows
@@ -284,6 +305,22 @@ export async function employerPage(
     filters,
     hidden: signedIn ? 0 : extra.open,
   };
+}
+
+// Signed out, a company page is the same for everyone: its data is kept 10 minutes per instance (C2,
+// docs/companies/TDD.md 3.3), at most 500 pages, the oldest dropped first. A failed read is not kept.
+const pageCache = new Map<string, { at: number; value: Promise<EmployerPage | null> }>();
+
+/** employerPage for a signed-out visitor, from the 10-minute cache. */
+export function publicEmployerPage(slug: string, page: number, filters: EmployerFilters = { q: "", department: null }): Promise<EmployerPage | null> {
+  const key = `${slug}|${page}|${filters.q}|${filters.department ?? ""}`;
+  const hit = pageCache.get(key);
+  if (hit && Date.now() - hit.at < PAGE_TTL_MS) return hit.value;
+  const value = employerPage(slug, page, filters, null, false);
+  pageCache.set(key, { at: Date.now(), value });
+  value.catch(() => pageCache.delete(key));
+  if (pageCache.size > 500) pageCache.delete(pageCache.keys().next().value!);
+  return value;
 }
 
 export type MyApplication = { applicationId: string; status: string };
