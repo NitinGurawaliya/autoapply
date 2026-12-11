@@ -13,6 +13,7 @@ import { DeckDoneArt } from "@/components/patterns/drawings";
 import { JobCardSkeleton, type JobCardData } from "@/components/patterns/job-card";
 import { StackCount, SwipeStage, type Direction, type SwipeStageHandle } from "@/components/patterns/swipe-stage";
 import { AgentToast } from "@/components/patterns/agent-toast";
+import { WingmanFace } from "@/components/brand/face";
 import { DailyReveal, type RevealPick } from "@/components/patterns/daily-reveal";
 import { useApplicationsSummary } from "@/components/applications-summary";
 import { boardLabel } from "@/lib/board-label";
@@ -37,6 +38,8 @@ const TOAST_POLL_MS = 1500;
 const TOAST_LIVE_MAX_MS = 60_000;
 const TOAST_AFTER_SENT_MS = 1600;
 const TOAST_AFTER_STOP_MS = 4000;
+// Wingman's reaction to a swipe (D6): its face and line hold this long, then the agent's own words take over.
+const REACTION_MS = 2200;
 
 /** The day (YYYY-MM-DD, local) this device last played the swipe hint. */
 const HINT_KEY = "wingman:swipe-hint";
@@ -60,6 +63,7 @@ function cardData(job: FeedJob, query: string): JobCardData {
     isNew: job.isNew,
     detailHref: jobHref(job.id, query),
     learned: job.learnedNote,
+    formFields: job.formFields ?? null,
   };
 }
 
@@ -99,6 +103,9 @@ type Toast = {
   started: number;
   hideAt: number;
   visible: boolean;
+  /** The job's match score, for Wingman's reaction (D6), and whether the reaction is still on. */
+  score: number;
+  reacting: boolean;
 };
 
 /** The toast at a new status; the hide time is set once per status change, so polling never moves it. */
@@ -181,6 +188,8 @@ export function SwipeDeck({
   const { refresh: refreshSummary, sentToday, inProgress, waiting } = useApplicationsSummary();
 
   const [agent, setAgent] = useState<Toast | null>(null);
+  // Wingman's side-eye after a Skip (D6): shown for a moment under the application's card, if one is on screen.
+  const [skipNote, setSkipNote] = useState<{ key: number; visible: boolean } | null>(null);
   // Phase B: applications counted against today's free allowance (this visit's right swipes added), and the open ask.
   const [used, setUsed] = useState(free?.used ?? 0);
   const [upgrade, setUpgrade] = useState<UpgradeReason | null>(null);
@@ -367,7 +376,10 @@ export function SwipeDeck({
       // The toast comes at once ("Getting ready to apply"); the application id joins it when the swipe is saved.
       toastKey = ++toastKeys;
       const started = Date.now();
-      setAgent({ key: toastKey, id: null, company: job.company, stage: 0, status: "queued", error: null, started, hideAt: started + TOAST_LIVE_MAX_MS, visible: true });
+      setAgent({ key: toastKey, id: null, company: job.company, stage: 0, status: "queued", error: null, started, hideAt: started + TOAST_LIVE_MAX_MS, visible: true, score: job.score, reacting: true });
+    } else if (view !== "skipped") {
+      // A Skip gets the side-eye for a moment (D6); in the skipped view a left swipe changes nothing, so it says nothing.
+      setSkipNote({ key: ++toastKeys, visible: true });
     }
     // In the skipped view a left swipe keeps the job skipped: there is nothing new to save.
     if (!(view === "skipped" && direction === "left")) void send(job, direction, toastKey);
@@ -433,6 +445,24 @@ export function SwipeDeck({
     return () => clearTimeout(timer);
   }, [agentKey, hideAt]);
 
+  // Wingman's reaction (D6) holds for a moment, then the application's own words take over; a Skip's note just leaves.
+  const reactingKey = agent?.reacting ? agent.key : null;
+  useEffect(() => {
+    if (reactingKey === null) return;
+    const timer = setTimeout(() => {
+      setAgent((current) => (current && current.key === reactingKey ? { ...current, reacting: false } : current));
+    }, REACTION_MS);
+    return () => clearTimeout(timer);
+  }, [reactingKey]);
+  const skipKey = skipNote?.visible ? skipNote.key : null;
+  useEffect(() => {
+    if (skipKey === null) return;
+    const timer = setTimeout(() => {
+      setSkipNote((current) => (current && current.key === skipKey ? { ...current, visible: false } : current));
+    }, REACTION_MS);
+    return () => clearTimeout(timer);
+  }, [skipKey]);
+
   // The swipe hint (design/daily-reveal.html `teach`): when the cards first show (after the reveal, if one plays), the
   // top card sways towards Apply and Skip so it is clear it can be swiped. Once a day per device; never with reduced
   // motion. Marked in the timer, so a development double run of this effect still plays it once.
@@ -480,20 +510,35 @@ export function SwipeDeck({
   const limited = Boolean(free && used >= free.perDay);
   const upgradeNode = upgrade ? <UpgradeSheet open={upgradeOpen} onOpenChange={setUpgradeOpen} reason={upgrade} /> : null;
 
-  const toastNode = agent ? (
-    <div className="fixed inset-x-0 top-[calc(max(12px,env(safe-area-inset-top))+52px)] z-40 mx-auto box-border flex w-full max-w-120 flex-col gap-2 px-4">
-      <AgentToast
-        company={agent.company}
-        stage={agent.stage}
-        status={agent.status}
-        error={agent.error}
-        detail={agent.detail}
-        href={agent.id ? `/applications/${agent.id}` : null}
-        visible={agent.visible}
-        className={agent.visible ? undefined : "absolute inset-x-4 top-0"}
-      />
-    </div>
-  ) : null;
+  const toastNode =
+    agent || skipNote ? (
+      <div className="fixed inset-x-0 top-[calc(max(12px,env(safe-area-inset-top))+52px)] z-40 mx-auto box-border flex w-full max-w-120 flex-col gap-2 px-4">
+        {agent ? (
+          <AgentToast
+            company={agent.company}
+            stage={agent.stage}
+            status={agent.status}
+            error={agent.error}
+            detail={agent.detail}
+            href={agent.id ? `/applications/${agent.id}` : null}
+            visible={agent.visible}
+            reaction={agent.reacting ? { kind: "apply", score: agent.score } : null}
+            className={agent.visible ? undefined : "absolute inset-x-4 top-0"}
+          />
+        ) : null}
+        {skipNote ? (
+          <AgentToast
+            key={skipNote.key}
+            company=""
+            stage={0}
+            href={null}
+            visible={skipNote.visible}
+            reaction={{ kind: "skip" }}
+            className={skipNote.visible ? undefined : "absolute inset-x-4 top-0"}
+          />
+        ) : null}
+      </div>
+    ) : null;
 
   if (!top && view === "skipped") {
     return (
@@ -552,6 +597,7 @@ export function SwipeDeck({
           filling={inProgress ?? stats.inProgress}
           waiting={waiting?.length ?? 0}
           freePerDay={limited && free ? free.perDay : null}
+          read={daily?.read ?? null}
         />
         {toastNode}
       </>
@@ -561,29 +607,26 @@ export function SwipeDeck({
   if (!top) {
     return (
       <div className="lg:grid lg:grid-cols-[25rem_minmax(0,1fr)] lg:items-start lg:gap-16 lg:pt-10">
-        <EmptyState
-          art={<DeckDoneArt />}
-          title="You're all caught up"
-          text="You've seen every match for now. New jobs land through the day, and we'll let you know."
+        <SleepyEnd
+          title="You're all caught up."
+          line="You've seen every match for now. New jobs land through the day, and I'll have them sorted."
+          read={daily?.read ?? null}
           extra={
             <>
               <SoftChip>{stats.sentToday} sent today</SoftChip>
               <SoftChip>{stats.inProgress} in progress</SoftChip>
             </>
           }
-          actions={
-            <>
-              <Link href="/applications" className={buttonVariants({ variant: "primary", size: "xl", className: "w-full" })}>
-                See my applications
-              </Link>
-              {/* The jobs skipped on the way are the next thing worth a look (owner, 1 Nov). */}
-              <Link href={skippedHref} className={buttonVariants({ variant: "line", size: "lg", className: "w-full" })}>
-                Look at the jobs you skipped
-              </Link>
-              {widenFilters}
-            </>
-          }
-        />
+        >
+          <Link href="/applications" className={buttonVariants({ variant: "primary", size: "xl", className: "w-full" })}>
+            See my applications
+          </Link>
+          {/* The jobs skipped on the way are the next thing worth a look (owner, 1 Nov). */}
+          <Link href={skippedHref} className={buttonVariants({ variant: "line", size: "lg", className: "w-full" })}>
+            Look at the jobs you skipped
+          </Link>
+          {widenFilters}
+        </SleepyEnd>
         {aside}
         {toastNode}
       </div>
@@ -664,12 +707,41 @@ function DayTally({ total, sent, filling, waiting, className }: { total: number;
  * shell's live counts, so an application sent while this is on screen moves from "being filled in" to "sent".
  * Phase B: once a Free user's applications for today are used, the end of the set is the ask instead (DayDoneFree).
  */
-function DayDone({ total, sent, filling, waiting, freePerDay }: { total: number; sent: number; filling: number; waiting: number; freePerDay: number | null }) {
+function DayDone({ total, sent, filling, waiting, freePerDay, read }: { total: number; sent: number; filling: number; waiting: number; freePerDay: number | null; read: number | null }) {
   if (freePerDay !== null) return <DayDoneFree total={total} sent={sent} filling={filling} waiting={waiting} freePerDay={freePerDay} />;
-  return <DayDoneOpen total={total} sent={sent} filling={filling} waiting={waiting} />;
+  return <DayDoneOpen total={total} sent={sent} filling={filling} waiting={waiting} read={read} />;
 }
 
-function DayDoneOpen({ total, sent, filling, waiting }: { total: number; sent: number; filling: number; waiting: number }) {
+/** What happened to the day's jobs, in one sentence: "3 sent today, 1 being filled in." */
+function dayWords({ total, sent, filling, waiting }: { total: number; sent: number; filling: number; waiting: number }) {
+  if (sent + filling + waiting === 0) return `You skipped all ${total}.`;
+  const parts = [sent > 0 ? `${sent} sent today` : null, filling > 0 ? `${filling} being filled in` : null, waiting > 0 ? `${waiting} ${waiting === 1 ? "needs" : "need"} you` : null];
+  const said = parts.filter(Boolean).join(", ");
+  return `${said.charAt(0).toUpperCase()}${said.slice(1)}.`;
+}
+
+/**
+ * The end of the list (D6, design/personality-app.html section 10): Wingman sleepy, the line, and the sticker's caption
+ * "Me after reading N jobs for you" (N from today's set's stats; without them, no number). Calm, never pushy.
+ */
+function SleepyEnd({ title, line, read, extra, children }: { title: string; line: ReactNode; read: number | null; extra?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col px-6 pb-6 lg:mx-auto lg:min-h-[calc(100dvh-12rem)] lg:w-full lg:max-w-100 lg:px-0">
+      <div className="my-auto flex flex-col items-center py-8 text-center">
+        <WingmanFace expression="sleepy" size={76} label="Wingman, sleepy" />
+        <h1 className="m-0 mt-5 type-heading">{title}</h1>
+        <p className="m-0 mt-1.5 max-w-72 type-body text-pretty text-muted-foreground" aria-live="polite">{line}</p>
+        <p className="m-0 mt-4 rounded-control bg-sunk px-3 py-2.5 type-body font-medium" data-sticker="sleepy">
+          Me after reading {read ? `${read.toLocaleString("en-IN")} jobs` : "every job"} for you.
+        </p>
+        {extra ? <div className="mt-5 flex flex-wrap justify-center gap-2">{extra}</div> : null}
+      </div>
+      <div className="flex flex-col gap-2">{children}</div>
+    </div>
+  );
+}
+
+function DayDoneOpen({ total, sent, filling, waiting, read }: { total: number; sent: number; filling: number; waiting: number; read: number | null }) {
   // Past today's set (X1): the rest of the ranked list that matches, counted once the day is done, so the end of the set
   // is never a dead end. Null while counting or when the count failed: the button stays hidden.
   const [more, setMore] = useState<number | null>(null);
@@ -686,23 +758,16 @@ function DayDoneOpen({ total, sent, filling, waiting }: { total: number; sent: n
     };
   }, []);
   return (
-    <div className="flex min-h-0 flex-1 flex-col px-6 pb-6">
-      <div className="my-auto">
-        <h1 className="m-0 type-heading">That&apos;s today&apos;s jobs</h1>
-        <p className="m-0 mt-2 type-body text-muted-foreground">New ones tomorrow morning.</p>
-        <DayTally total={total} sent={sent} filling={filling} waiting={waiting} />
-      </div>
-      <div className="flex flex-col gap-2">
+    <SleepyEnd title="That's today's list." line={`${dayWords({ total, sent, filling, waiting })} New ones land tomorrow morning, and I'll have them sorted.`} read={read}>
         {more ? (
           <Link href="/feed?rest=1" className={buttonVariants({ variant: "primary", size: "xl", className: "w-full" })}>
             Keep going: {more} more that {more === 1 ? "matches" : "match"} you
           </Link>
         ) : null}
         <Link href="/applications" className={buttonVariants({ variant: more ? "line" : "primary", size: "xl", className: "w-full" })}>
-          See applications
+          See my applications
         </Link>
-      </div>
-    </div>
+    </SleepyEnd>
   );
 }
 

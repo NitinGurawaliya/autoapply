@@ -55,6 +55,7 @@ Owner, 12 Dec: the journey prototype is the spec, "make the app fit like the des
 - **Do:** `src/components/patterns/job-card.tsx` (Wingman's line with the form's field count; side-eye at 30 or more), `agent-toast.tsx` (the reaction by score: wide eyes 85+, wink 80 to 84, happy; side-eye on Skip), `src/app/(app)/feed/swipe-deck.tsx` end states (the sleepy sticker, "Me after reading N jobs for you").
 - **Design:** `design/journey.html` Feed; `design/personality-app.html` sections 4 and 10.
 - **Done when:** swiping on a test profile shows the line and each reaction; the end of the list shows the sticker; 390 px and 1440 px, light and dark.
+- Done 12 Dec: card as journey Feed (via board · age, one place line, fit, Wingman's bubble; parts bar dropped), field count from Job.questions (feed SQL `formFields`, Rubrik 17), side-eye at 30+; toast reactions wow/wink/happy, side on Skip, 2.2 s; sleepy end with DailySet stats.read (78,816). Test profile at 390/1440, light/dark, no console errors.
 
 <a id="d7"></a>
 ## D7 — Applying and Sent: the scanning face, the counts, the line, the receipt
