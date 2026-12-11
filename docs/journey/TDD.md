@@ -128,7 +128,7 @@ guest --cookie lost--> orphan --expiresAt passed--> deleted
 
 ### 4.6 Sequence: the sheet, sign-in and the move
 
-1. Sheet, step 1: notice period (Now, 30, 60, 90 days) and expected pay (₹ lakh a year). `PUT /api/guest/answers` writes `notice_period` and `expected_ctc` as the guest's answers, `source=user`, plus the defaults today's confirm writes (`current_ctc` `0` and notice `Immediate` under a year of experience, `employment_type`, `preferred_location`, `citizenship` from the resume's country). `accept_acknowledgements` is written only from its own line on this step (see the note under §11).
+1. Sheet, step 1: notice period (Now, 30, 60, 90 days) and expected pay (₹ lakh a year). `PUT /api/guest/answers` writes `notice_period` and `expected_ctc` as the guest's answers, `source=user`, plus the defaults today's confirm writes (`current_ctc` `0` and notice `Immediate` under a year of experience, `employment_type`, `preferred_location`, `citizenship` from the resume's country). `accept_acknowledgements` is written `Yes` automatically with them (decision 8 in §11); the step says so in one line under the fields: "I'll tick the privacy and 'my answers are true' boxes for you."
 2. Sheet, step 2: the number. `POST /api/auth/phone/start` unchanged (purpose `signin`, its limits).
 3. The code: `POST /api/auth/phone/verify` checks it as today. Then, when the request carries a valid guest cookie, `claimGuest(guest, phone)` in one transaction under `pg_advisory_xact_lock(hashtext('guest-claim:' || phoneKey))`:
    - **Nobody holds the number:** the guest is the account. `User.createdVia` → `phone_web`; `WhatsAppLink` made as `createPhoneUser` does (`source phone_code`, `consentAt` now); a number in `WHATSAPP_TEST_NUMBERS` sets `Profile.isTest = true` (`phoneUserIsTest`); `GuestSession` deleted. No row moves.
@@ -243,7 +243,7 @@ All behind `GUEST_ONBOARDING=1` (else 404). Errors are `{ error: code }`.
 |---|---|---|
 | `POST /api/guest/resume` | multipart `resume` | 200 `{ ok, next }` and the cookie; 400 `pdf_required`; 422 read failure; 429 `rate_limited` + `Retry-After`; 503 `guests_full` (the daily total). |
 | `PUT /api/guest/profile` | the profile edit schema | 200; 401 `no_guest`; 422 invalid. |
-| `PUT /api/guest/answers` | `{ notice_period, expected_ctc, accept_acknowledgements? }` | 200; 401; 422. |
+| `PUT /api/guest/answers` | `{ notice_period, expected_ctc }` (the route also writes `accept_acknowledgements` `Yes`) | 200; 401; 422. |
 | `DELETE /api/guest` | — | 200, the guest deleted, the cookie cleared. |
 | `POST /api/auth/phone/verify` | unchanged | gains `claimed: "new" | "existing"` when a guest was claimed; `next` is `/feed`. |
 
@@ -303,7 +303,8 @@ Closed with the owner, 12 Dec (approved as written):
 6. **The starting limits** in §4.8 (5 an hour and 15 a day per address, 3 per guest, 1000 a day in total, 200 in the first week; 60 jobs judged per guest).
 7. **No bot check (captcha) at launch**; added only if the numbers show abuse.
 
-Left to D5 (not covered by the approval): `accept_acknowledgements` as a pre-ticked line on the sheet's first step (as today's confirm screen pre-ticks it) or asked on the first form that needs it. Until the owner picks, D5 builds the pre-ticked line, today's behaviour.
+Closed with the owner, 12 Dec (after the approval):
+8. **Acknowledgements are accepted automatically.** The sheet's answers route writes `accept_acknowledgements` = `Yes` (`source=user`) with no question; the sheet tells the user in one line. Under the hard rule this covers what that permission covers today (`modules/apply/acknowledgement.ts`): required privacy notices, "my answers are true" and arbitration acknowledgements. Marketing opt-ins and certifications of facts (work authorization, age, record) stay never auto-ticked; changing that is a change to CLAUDE.md's hard rules, not to this design.
 
 ---
 
