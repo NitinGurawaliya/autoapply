@@ -428,3 +428,14 @@ Design: [docs/search/TDD.md](search/TDD.md). Tasks: [docs/search/TASKS.md](searc
 - [x] [Q5 — /search, signed in](search/TASKS.md#q5)
 - [x] [Q6 — Landing pages and the sitemap](search/TASKS.md#q6)
 - [x] [Q7 — Naukri on company pages](search/TASKS.md#q7)
+
+## Phase C — Company profiles, an A–Z directory, and fast public pages (owner, 11 Dec)
+
+Design: [docs/companies/TDD.md](companies/TDD.md). Tasks: [docs/companies/TASKS.md](companies/TASKS.md). Owner, 11 Dec: facts from our postings, the company's own website and Wikidata (no ratings, perks or funding); every hiring company in the directory, one page per letter.
+
+- [~] [C1 — The directory and the company page, drawn for the owner's OK](companies/TASKS.md#c1)
+- [ ] [C2 — Fast company pages](companies/TASKS.md#c2)
+- [ ] [C3 — Company facts](companies/TASKS.md#c3)
+- [ ] [C4 — The A–Z directory](companies/TASKS.md#c4)
+- [ ] [C5 — The company page, rebuilt](companies/TASKS.md#c5)
+- [ ] [C6 — One flow across feed, search and companies](companies/TASKS.md#c6)

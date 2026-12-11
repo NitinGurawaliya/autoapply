@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Companies: directory and company page</title>
+<meta name="claude:search" content="A design board for a company directory and company profile pages: an A to Z directory with a company search box and letter jumps, a letter page of names and job counts, and a company page with facts, an About line, how the company hires from its job postings, where it hires, and its jobs with Apply. Phone and desktop, light and dark, with loading and empty states.">
+<!-- Phase C1 (owner, 11 Dec: "make it like myjobb", content and flow from myjobb.ai/company, look from design/search.html).
+     Real, read 11 Dec: Infosys (1,209 open, Naukri), its cities, skills, experience and teams from our postings; facts
+     from Wikidata (founded 1981, 200,364 employees, HQ Bengaluru, INFY). Other counts and the job cards show the layout. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap">
+<style>
+  .light {
+    --bg:#f6f4ef; --card:#fffefc; --muted:#eeebe4; --text:#1a1814; --muted-text:#77726a; --faint:#a8a39a;
+    --line:rgb(26 24 20 / 10%); --line-strong:rgb(26 24 20 / 18%); --input:rgb(26 24 20 / 22%);
+    --inv:#1a1814; --on-inv:#f6f4ef; --primary:#c2410c; --on-primary:#fffaf5; --brand-text:#b23c0b;
+    --lift:0 0 0 0.5px rgb(26 24 20 / 8%), 0 1px 1px rgb(26 24 20 / 3%), 0 28px 56px -18px rgb(26 24 20 / 16%);
+  }
+  .dark {
+    --bg:#11100e; --card:#1b1916; --muted:#26231f; --text:#efebe5; --muted-text:#9d978e; --faint:#6a655e;
+    --line:rgb(239 235 229 / 9%); --line-strong:rgb(239 235 229 / 16%); --input:rgb(239 235 229 / 20%);
+    --inv:#efebe5; --on-inv:#11100e; --primary:#e2733f; --on-primary:#1a1814; --brand-text:#ec8a5a;
+    --lift:0 0 0 0.5px rgb(255 255 255 / 6%), 0 28px 56px -18px rgb(0 0 0 / 60%), inset 0 1px 0 rgb(255 255 255 / 6%);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Schibsted Grotesk', system-ui, sans-serif; background: #d9d6cf; color: #1a1814; }
+  a { color: inherit; text-decoration: none; }
+  .page-head { padding: 24px 24px 0; }
+  .page-head h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.025em; margin: 0 0 6px; }
+  .page-head p { margin: 0 0 8px; font-size: 14px; color: #4a453e; max-width: 900px; line-height: 1.5; }
+  .switch { margin-top: 8px; display: inline-flex; padding: 4px; border-radius: 999px; background: #fffefc; gap: 4px; }
+  .switch button { border: 0; background: none; padding: 8px 16px; border-radius: 999px; font: 500 14px 'Schibsted Grotesk', sans-serif; cursor: pointer; color: #1a1814; }
+  .switch button[aria-pressed="true"] { background: #1a1814; color: #f6f4ef; }
+  .row { display: flex; flex-wrap: wrap; gap: 32px; padding: 24px; align-items: flex-start; }
+  figure { margin: 0; }
+  figcaption { font-size: 13px; color: #4a453e; margin: 0 0 10px; max-width: 390px; line-height: 1.45; }
+  figcaption b { color: #1a1814; font-weight: 600; }
+  figure.w figcaption { max-width: 800px; }
+
+  .phone { width: 390px; background: var(--bg); color: var(--text); border-radius: 24px; overflow: hidden; }
+  .scroll { padding: 0 20px 28px; }
+  .wide { width: 1144px; background: var(--bg); color: var(--text); border-radius: 12px; overflow: hidden; padding: 0 32px 48px; }
+  .topbar { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .wide .topbar { height: 64px; }
+  .wordmark { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
+  .mark { width: 22px; height: 22px; border-radius: 6px; background: var(--primary); }
+  .right { display: flex; align-items: center; gap: 16px; }
+  .icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--input); }
+  svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; flex: none; }
+  .link { font-size: 15px; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; text-decoration-color: var(--line-strong); }
+  .muted { color: var(--muted-text); }
+  .crumbs { font-size: 15px; color: var(--muted-text); margin-top: 4px; display: flex; gap: 6px; }
+  .crumbs a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+
+  h1.title { font-size: 32px; line-height: 1.12; font-weight: 600; letter-spacing: -0.03em; margin: 12px 0 0; }
+  .wide h1.title { font-size: 44px; }
+  .lede { font-size: 15px; line-height: 1.5; color: var(--muted-text); margin: 8px 0 0; }
+  .box { height: 48px; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--input); display: flex; align-items: center; gap: 10px; padding: 0 18px; font-size: 15px; color: var(--faint); margin-top: 20px; }
+  .wide .box { max-width: 560px; }
+  .suggest { margin-top: 6px; background: var(--card); border-radius: 16px; box-shadow: var(--lift); padding: 6px; }
+  .wide .suggest { max-width: 560px; }
+  .suggest a { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 10px; font-size: 15px; }
+  .suggest a.on { background: var(--muted); }
+  .suggest a span:last-child { margin-left: auto; color: var(--muted-text); }
+  .box.typed { color: var(--text); box-shadow: inset 0 0 0 1.5px var(--text); }
+
+  h2.sec { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; margin: 36px 0 14px; }
+  .letters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 20px; }
+  .letters a { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--input); background: var(--card); font-size: 15px; }
+  .letters a.on { background: var(--inv); color: var(--on-inv); box-shadow: none; font-weight: 500; }
+  .wide .letters a { width: 36px; height: 36px; }
+
+  /* Directory rows: a logo, a name and a count. */
+  .cos { display: grid; grid-template-columns: 1fr; }
+  .wide .cos { grid-template-columns: 1fr 1fr 1fr; column-gap: 32px; }
+  .co { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 0.5px solid var(--line-strong); font-size: 15px; }
+  .co b { font-weight: 500; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+  .co span.n { margin-left: auto; color: var(--muted-text); white-space: nowrap; }
+  .logo { width: 32px; height: 32px; border-radius: 8px; background: var(--muted); display: grid; place-items: center; font-weight: 600; font-size: 13px; flex: none; box-shadow: inset 0 0 0 1px var(--line); }
+  .logo.l { width: 56px; height: 56px; border-radius: 12px; font-size: 20px; }
+  .wide .logo.l { width: 72px; height: 72px; font-size: 24px; }
+  /* A letter page: names and counts only, small HTML. */
+  .names { columns: 1; column-gap: 32px; }
+  .wide .names { columns: 3; }
+  .names a { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 0.5px solid var(--line); font-size: 15px; break-inside: avoid; }
+  .names a span:first-child { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+  .names a span:last-child { color: var(--muted-text); }
+  .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; min-height: 44px; font-size: 15px; }
+  .pager .off { color: var(--faint); }
+
+  /* The company page. */
+  .head { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
+  .head h1 { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; }
+  .wide .head h1 { font-size: 44px; }
+  .head p { margin: 4px 0 0; font-size: 15px; color: var(--muted-text); }
+  .stats { display: flex; gap: 28px; margin-top: 20px; padding: 16px 0; border-top: 0.5px solid var(--line-strong); border-bottom: 0.5px solid var(--line-strong); }
+  .stats div { display: flex; flex-direction: column; gap: 2px; }
+  .stats b { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
+  .stats span { font-size: 13px; color: var(--muted-text); }
+  .about { font-size: 15px; line-height: 1.55; margin: 16px 0 0; }
+  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; margin-top: 12px; }
+  .facts div { padding: 10px 0; border-bottom: 0.5px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+  .facts dt { font-size: 13px; color: var(--muted-text); }
+  .facts dd { margin: 0; font-size: 15px; font-weight: 500; }
+  .src { font-size: 13px; color: var(--muted-text); margin: 10px 0 0; }
+  .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+  .b { height: 44px; border-radius: 999px; font: 600 15px 'Schibsted Grotesk', sans-serif; display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; padding: 0 16px; }
+  .b.ink { background: var(--inv); color: var(--on-inv); }
+  .b.out { box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .b.primary { background: var(--primary); color: var(--on-primary); }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag { height: 28px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 6px; background: var(--muted); font-size: 13px; }
+  .hire { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  .wide .hire { grid-template-columns: 1fr 1fr 1fr; gap: 24px; }
+  .panel { background: var(--card); border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .panel h3 { margin: 0; font-size: 15px; font-weight: 600; }
+  .panel .big { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
+  .bars { display: flex; flex-direction: column; gap: 8px; }
+  .bar { display: grid; grid-template-columns: 96px 1fr 48px; gap: 10px; align-items: center; font-size: 13px; }
+  .bar i { display: block; height: 8px; border-radius: 6px; background: var(--muted); position: relative; overflow: hidden; }
+  .bar i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--w); background: var(--inv); border-radius: 6px; }
+  .bar span:last-child { text-align: right; color: var(--muted-text); }
+  .where { display: flex; flex-direction: column; }
+  .where a { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 0.5px solid var(--line-strong); font-size: 15px; }
+  .where a span:first-child { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+  .where a span:last-child { color: var(--muted-text); }
+
+  .chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -20px; padding: 0 20px; scrollbar-width: none; }
+  .wide .chips { margin: 0; padding: 0; flex-wrap: wrap; }
+  .chip { flex: none; height: 40px; display: inline-flex; align-items: center; gap: 6px; padding: 0 16px; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--input); font-size: 15px; white-space: nowrap; }
+  .chip span { color: var(--muted-text); }
+  .chip.on { background: var(--inv); color: var(--on-inv); box-shadow: none; font-weight: 500; }
+  .chip.on span { color: var(--on-inv); opacity: 0.7; }
+  .jobs { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 16px; }
+  .wide .jobs { grid-template-columns: 1fr 1fr; gap: 16px; }
+  .job { background: var(--card); border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .job .top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+  .job h3 { margin: 0; font-size: 17px; line-height: 1.35; font-weight: 600; letter-spacing: -0.01em; }
+  .new { font-size: 13px; font-weight: 500; height: 22px; padding: 0 8px; border-radius: 6px; background: var(--muted); display: inline-flex; align-items: center; flex: none; }
+  .score { display: flex; align-items: baseline; gap: 4px; flex: none; line-height: 1; }
+  .score b { font-size: 20px; font-weight: 600; color: var(--brand-text); }
+  .score span { font-size: 13px; color: var(--muted-text); }
+  .foot { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted-text); }
+  .act2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: center; }
+  .why { font-size: 13px; color: var(--muted-text); }
+  .gate { margin-top: 16px; background: var(--card); border-radius: 16px; box-shadow: var(--lift); padding: 20px; }
+  .wide .gate { display: flex; align-items: center; gap: 24px; }
+  .gate h2 { font-size: 17px; font-weight: 600; margin: 0; }
+  .gate p { font-size: 15px; line-height: 1.5; color: var(--muted-text); margin: 4px 0 0; }
+  .btn { display: flex; align-items: center; justify-content: center; height: 52px; border-radius: 10px; font: 600 17px 'Schibsted Grotesk', sans-serif; margin-top: 16px; padding: 0 24px; }
+  .btn.primary { background: var(--primary); color: var(--on-primary); }
+  .wide .gate .btn { margin: 0 0 0 auto; flex: none; }
+  .split { display: grid; grid-template-columns: 1fr 340px; gap: 40px; align-items: start; }
+  .next { display: flex; flex-direction: column; gap: 10px; margin-top: 28px; padding-top: 16px; border-top: 0.5px solid var(--line-strong); }
+  .next a { font-size: 15px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+  .skel { background: var(--muted); border-radius: 6px; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.45; } }
+  .empty { margin-top: 40px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .empty h2 { font-size: 20px; font-weight: 600; margin: 0; }
+  .empty p { font-size: 15px; color: var(--muted-text); margin: 0; }
+</style>
+</head>
+<body>
+<div class="page-head">
+  <h1>Companies: an A to Z directory and a page that tells you about each one</h1>
+  <p>Phase C1. The flow of myjobb.ai/company in Wingman's public look (design/search.html). Real, read 11 Dec: Infosys's counts, cities, skills, experience, teams and facts (Wikidata), and the first rows of letter I. Made up to show the layout: the other companies' counts, the job cards and matches, and the Kreditbee example. Company facts come from Wikidata and the company's own website; how they hire comes from our own postings. No ratings, perks or funding.</p>
+  <div class="switch" role="group" aria-label="Theme"><button aria-pressed="true" data-t="light">Light</button><button aria-pressed="false" data-t="dark">Dark</button></div>
+</div>
+<div id="board"></div>
+<script>
+{
+  const svg = (p) => `<svg viewBox="0 0 24 24">${p}</svg>`;
+  const SEARCH = '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>';
+  const EXT = '<path d="M14 5h5v5M19 5l-8 8M18 14v5H5V6h5"/>';
+  const bar = (link = 'Sign in') => `<div class="topbar"><span class="wordmark"><span class="mark"></span>Wingman</span><span class="right"><span class="icon">${svg(SEARCH)}</span><a class="link">${link}</a></span></div>`;
+  const LETTERS = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+  const letters = (on = '') => `<nav class="letters">${LETTERS.map((l) => `<a class="${l === on ? 'on' : ''}">${l}</a>`).join('')}</nav>`;
+  const initials = (n) => n.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+
+  // Most open jobs in India, Naukri counted (Q7), 11 Dec.
+  const TOP = [['Infosys', '1,209'], ['Capgemini', '781'], ['AccorHotel', '805'], ['TMi Group', '750'], ['Accenture', '570'], ['Bosch', '529'], ['Jones Lang LaSalle', '509'], ['Bajaj Finance', '490'], ['HCLTech', '436'], ['Wipro', '402'], ['Tata Consultancy Services', '388'], ['Deloitte', '371']];
+  const cos = (rows) => `<div class="cos">${rows.map(([n, c]) => `<a class="co"><span class="logo">${initials(n)}</span><b>${n}</b><span class="n">${c} jobs</span></a>`).join('')}</div>`;
+  const directory = (wide) => `${bar()}
+    <div class="crumbs"><a>Jobs in India</a><span>/</span><span>Companies</span></div>
+    <h1 class="title">Companies hiring in India</h1>
+    <p class="lede">12,930 companies with open jobs, A to Z. Every one is hiring now.</p>
+    <div class="box">${svg(SEARCH)}<span>Search a company, like Infosys or Razorpay</span></div>
+    ${letters()}
+    <h2 class="sec">Hiring the most</h2>${cos(wide ? TOP : TOP.slice(0, 8))}
+    <a class="link" style="display:inline-block;margin-top:16px">Search all 78,108 jobs</a>`;
+  const typing = () => `${bar()}<div class="crumbs"><a>Jobs in India</a><span>/</span><span>Companies</span></div>
+    <h1 class="title">Companies hiring in India</h1>
+    <div class="box typed">${svg(SEARCH)}<span>ici</span></div>
+    <div class="suggest"><a class="on"><span class="logo">IB</span><span>ICICI Bank</span><span>15 jobs</span></a><a><span class="logo">IL</span><span>ICICI Lombard General Insurance</span><span>39 jobs</span></a><a><span class="logo">IL</span><span>ICICI Life Insurance</span><span>8 jobs</span></a><a><span class="logo">IH</span><span>ICICI Home Finance</span><span>11 jobs</span></a></div>`;
+
+  // Letter I, 11 Dec (duplicates merged and board-address names cleaned in C4).
+  const I = [['I2global School', 9], ['I2k2 Networks', 2], ['IAC Patrons Foundation', 6], ['Iadept Marketing', 2], ['iamneo', 10], ['IAPL Institute', 2], ['IAP Papers', 1], ['IAR Services', 1], ['iBall', 2], ['iBASE', 4], ['Ibexlabs', 2], ['IBM', 9], ['IBS Facilities', 1], ['iBus Networks', 2], ['ib vogt', 17], ['ICA Edu Skills', 1], ['iCapital', 155], ['ICAR-IIVR', 1], ['Ice Mortgage Technology', 1], ['ICF Incorporated', 25], ['ICG Medical', 15], ['ICICI Bank', 15], ['ICICI Home Finance', 11], ['ICICI Life Insurance', 8], ['ICICI Lombard General Insurance', 39], ['Icon Clinical Research', 44], ['iCube Consultancy', 3], ['Ideas2IT', 21], ['IDFC First Bank', 64], ['iGate Global Solutions', 6]];
+  const letterPage = (wide) => `${bar()}
+    <div class="crumbs"><a>Jobs in India</a><span>/</span><a>Companies</a><span>/</span><span>I</span></div>
+    <h1 class="title">Companies starting with I</h1>
+    <p class="lede">612 companies hiring. Page 1 of 2.</p>
+    ${letters('I')}
+    <div class="names" style="margin-top:20px">${(wide ? I : I.slice(0, 16)).map(([n, c]) => `<a><span>${n}</span><span>${c}</span></a>`).join('')}</div>
+    <div class="pager"><span class="off">Previous</span><span class="muted">1 of 2</span><a class="link">Next</a></div>`;
+
+  // Infosys, 11 Dec: facts from Wikidata, About from infosys.com's own description, how they hire from our postings.
+  const FACTS = [['Industry', 'IT services and consulting'], ['Headquarters', 'Bengaluru'], ['Founded', '1981'], ['Employees', '10,000+'], ['Listed', 'NSE and NYSE: INFY'], ['Website', 'infosys.com']];
+  const facts = () => `<dl class="facts">${FACTS.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><p class="src">Facts from Wikidata and infosys.com.</p>`;
+  const head = (wide) => `<div class="head"><span class="logo l">IN</span><div><h1>Infosys</h1><p>IT services and consulting · Bengaluru</p></div></div>
+    <div class="stats"><div><b>1,209</b><span>Open roles</span></div><div><b>640</b><span>New this week</span></div><div><b>6</b><span>Cities</span></div></div>
+    <p class="about">Infosys is an IT services and consulting company. It builds and runs software, cloud and AI systems for businesses in more than 50 countries.</p>`;
+  const CITIES = [['Hyderabad', 603], ['Bengaluru', 489], ['Pune', 200], ['Chennai', 125], ['Delhi NCR', 45], ['Kolkata', 32]];
+  const SKILLS = ['Java', 'Microservices', 'Spring Boot', 'AWS', 'CI/CD', 'REST', 'Azure', 'SQL', 'Python', 'Angular'];
+  const DEPTS = [['Engineering', 629], ['Data &amp; AI', 106], ['Operations', 42], ['Finance', 6], ['Design', 6]];
+  const hire = () => `<h2 class="sec">How Infosys hires</h2>
+    <div class="hire">
+      <div class="panel"><h3>Posted in the last 30 days</h3><span class="big">792 roles</span><span class="muted" style="font-size:13px">Usually asks 3 to 7 years</span></div>
+      <div class="panel"><h3>Skills they ask for most</h3><div class="tags">${SKILLS.map((s) => `<span class="tag">${s}</span>`).join('')}</div></div>
+      <div class="panel"><h3>Teams</h3><div class="bars">${DEPTS.map(([n, c]) => `<div class="bar"><span>${n}</span><i style="--w:${Math.round(c / 629 * 100)}%"></i><span>${c}</span></div>`).join('')}</div></div>
+    </div>
+    <h2 class="sec">Where Infosys hires</h2>
+    <div class="where">${CITIES.map(([n, c]) => `<a><span>Infosys jobs in ${n}</span><span>${c}</span></a>`).join('')}</div>`;
+  const JOBS = [
+    ['Java Microservices Developer', ['5+ yrs', 'Hyderabad'], 'Posted today', 71, true],
+    ['Azure Data Engineer', ['4+ yrs', 'Bengaluru'], 'Posted 2 days ago', 64, true],
+    ['Angular Frontend Lead', ['7+ yrs', 'Pune'], 'Posted 3 days ago', null, false, 'Asks 7+ years: you have 5'],
+    ['Python Automation Engineer', ['3+ yrs', 'Chennai'], 'Posted 4 days ago', 58, false],
+  ];
+  const chips = () => `<div class="chips"><span class="chip on">All <span>1,209</span></span><span class="chip">Engineering <span>629</span></span><span class="chip">Data &amp; AI <span>106</span></span><span class="chip">Operations <span>42</span></span></div>`;
+  const job = ([t, tags, age, score, isNew, why], signedIn) => `<article class="job">
+      <div class="top"><h3>${t}</h3>${signedIn && score ? `<span class="score"><b>${score}</b><span>match</span></span>` : isNew ? '<span class="new">New</span>' : ''}</div>
+      <div class="tags">${tags.map((x) => `<span class="tag">${x}</span>`).join('')}</div>
+      <div class="foot"><span>${tags[1]}</span><span>${age}</span></div>
+      <div class="act2"><a class="b out">View details</a>${signedIn ? (why ? `<span class="why">${why}</span>` : '<a class="b ink">Apply with agent</a>') : '<a class="b ink">Apply with agent</a>'}</div>
+    </article>`;
+  const jobsIn = (wide) => `<h2 class="sec" id="jobs">Open roles at Infosys</h2>${chips()}
+    <div class="jobs">${JOBS.slice(0, wide ? 4 : 3).map((j) => job(j, true)).join('')}</div>
+    <a class="link" style="display:inline-block;margin-top:16px">Show more roles</a>`;
+  const gateOut = () => `<h2 class="sec" id="jobs">Open roles at Infosys</h2>
+    <div class="gate"><div><h2>1,209 jobs at Infosys</h2><p>They are shown to people who sign in. Your agent can apply to the ones that fit.</p></div><a class="btn primary">Continue with Google</a></div>`;
+  const next = () => `<div class="next"><a>Backend developer jobs in Hyderabad</a><a>All companies starting with I</a><a>Search all 78,108 jobs</a></div>`;
+
+  const companyIn = () => `${bar('Your feed')}<div class="crumbs"><a>Companies</a><span>/</span><a>I</a></div>${head(false)}
+    <div class="acts"><a class="b primary">Apply to 2 that fit</a><a class="b out">See all roles</a></div>
+    ${jobsIn(false)}${hire()}<h2 class="sec">About Infosys</h2>${facts()}${next()}`;
+  const companyOut = () => `${bar()}<div class="crumbs"><a>Companies</a><span>/</span><a>I</a></div>${head(false)}
+    <h2 class="sec">About Infosys</h2>${facts()}${hire()}${gateOut()}${next()}`;
+  const companyWide = () => `${bar('Your feed')}<div class="crumbs"><a>Companies</a><span>/</span><a>I</a></div>
+    <div class="split"><div>${head(true)}<div class="acts" style="max-width:420px"><a class="b primary">Apply to 2 that fit</a><a class="b out">See all roles</a></div>${jobsIn(true)}</div>
+    <aside><h2 class="sec">About Infosys</h2>${facts()}</aside></div>${hire()}${next()}`;
+  const thin = () => `${bar()}<div class="crumbs"><a>Companies</a><span>/</span><a>K</a></div>
+    <div class="head"><span class="logo l">KT</span><div><h1>Kreditbee Tech</h1><p>Bengaluru</p></div></div>
+    <div class="stats"><div><b>14</b><span>Open roles</span></div><div><b>3</b><span>New this week</span></div><div><b>2</b><span>Cities</span></div></div>
+    <p class="src">We haven't found facts about this company yet. Its roles and how it hires are below.</p>
+    <h2 class="sec">Where Kreditbee Tech hires</h2><div class="where"><a><span>Kreditbee Tech jobs in Bengaluru</span><span>12</span></a><a><span>Kreditbee Tech jobs in Mumbai</span><span>2</span></a></div>`;
+  const loading = () => `${bar()}<div class="skel" style="height:14px;width:140px;margin-top:8px"></div>
+    <div class="head"><span class="skel" style="width:56px;height:56px;border-radius:12px"></span><div style="flex:1"><div class="skel" style="height:26px;width:60%"></div><div class="skel" style="height:14px;width:45%;margin-top:8px"></div></div></div>
+    <div class="skel" style="height:64px;margin-top:20px"></div><div class="skel" style="height:44px;margin-top:16px"></div>
+    <div class="skel" style="height:150px;margin-top:28px;border-radius:16px"></div><div class="skel" style="height:150px;margin-top:12px;border-radius:16px"></div>`;
+  const none = () => `${bar()}<div class="crumbs"><a>Jobs in India</a><span>/</span><span>Companies</span></div>
+    <h1 class="title">Companies hiring in India</h1><div class="box typed">${svg(SEARCH)}<span>zzqx</span></div>
+    <div class="empty"><h2>No company called “zzqx”</h2><p>Try part of the name, or search its jobs instead.</p><a class="b out" style="margin-top:10px">Search jobs for “zzqx”</a></div>`;
+
+  const phone = (cap, html) => `<figure><figcaption>${cap}</figcaption><div class="phone"><div class="scroll">${html}</div></div></figure>`;
+  const desk = (cap, html) => `<figure class="w"><figcaption>${cap}</figcaption><div class="wide">${html}</div></figure>`;
+  const render = (t) => {
+    document.getElementById('board').innerHTML = `<div class="${t}">
+      <div class="row">
+        ${phone('<b>1. Directory.</b> The company search (suggestions as you type), A to Z jumps, then the companies hiring the most in India. One primary path: type or pick a letter.', directory(false))}
+        ${phone('<b>2. Typing in the box.</b> Companies whose name starts with or contains the words, with their counts. Enter opens the first.', typing())}
+        ${phone('<b>3. A letter.</b> Every hiring company under I, name and count only, so the page stays small. 300 to a page.', letterPage(false))}
+      </div>
+      <div class="row">
+        ${phone('<b>4. Company, signed in.</b> Header, the numbers, one line About. Its roles come first with your match; "Apply to 2 that fit" sends the ones that match. Then how it hires, the facts, and where to go next.', companyIn())}
+        ${phone('<b>5. Company, signed out.</b> The same numbers, About and facts, how it hires and where. Naukri roles are counted, not listed: the sign-in card. A company with public roles lists them here as today.', companyOut())}
+      </div>
+      <div class="row">${desk('<b>6. Company on a desktop.</b> Header and roles on the left, About and facts beside them, then how it hires across three panels and where.', companyWide())}</div>
+      <div class="row">${desk('<b>7. Directory on a desktop.</b> Three columns of the companies hiring the most.', directory(true))}</div>
+      <div class="row">
+        ${phone('<b>8. A company we know little about.</b> No facts found yet: the page says so in one line and shows what our postings tell.', thin())}
+        ${phone('<b>9. Loading.</b> The page shape, no spinner.', loading())}
+        ${phone('<b>10. No company found.</b> Offers a job search for the same words.', none())}
+      </div>
+    </div>`;
+  };
+  render('light');
+  document.querySelectorAll('.switch button').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('.switch button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    render(b.dataset.t);
+  }));
+}
+</script>
+</body>
+</html>
