@@ -2,25 +2,51 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { cn } from "cn";
 import { Wings } from "@/components/brand/logo";
-import { FaceLogo } from "@/components/brand/face";
+import { WingmanFace, type Expression } from "@/components/brand/face";
 import { buttonVariants } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icons";
 import { whatsappStartUrl } from "@/lib/site";
 
-// The public site's frame and its two ways to start (design/landing.html, L1): the header, the footer, the resume box
-// and the WhatsApp button. Used by the landing page, the blog and the legal pages; none of it is in the signed-in app.
+// The public site's frame and its ways to start (design/journey.html Landing, D3): the column, a section's head with
+// Wingman beside it, the two buttons, the ticks, the footer. Used by the landing page, the blog and the legal pages;
+// none of it is in the signed-in app.
 
-/** The page's column: 1160 wide at most. */
+/** The page's column: 1180 wide at most, 20 at the sides. */
 export function Wrap({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("mx-auto box-border w-full max-w-290 px-5", className)}>{children}</div>;
+  return <div className={cn("mx-auto box-border w-full max-w-295 px-5", className)}>{children}</div>;
 }
 
-/** A section's headline and the line under it. */
-export function SectionHead({ title, sub, className }: { title: ReactNode; sub?: ReactNode; className?: string }) {
+/** Wingman's line over a section: his face and a few words, as he says them. */
+export function Kick({ children, expression = "idle", className }: { children: ReactNode; expression?: Expression; className?: string }) {
   return (
-    <div className={className}>
-      <h2 className="m-0 type-headline">{title}</h2>
-      {sub ? <p className="m-0 mt-3 max-w-140 type-section font-normal text-muted-foreground">{sub}</p> : null}
+    <p className={cn("m-0 mb-3 inline-flex items-center gap-2.5 type-body font-semibold", className)}>
+      <WingmanFace size={30} expression={expression} />
+      {children}
+    </p>
+  );
+}
+
+/** A section's head: Wingman's line, the headline, and the line under it. */
+export function SectionHead({
+  kick,
+  expression,
+  title,
+  sub,
+  center = false,
+  className,
+}: {
+  kick?: ReactNode;
+  expression?: Expression;
+  title: ReactNode;
+  sub?: ReactNode;
+  center?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={cn(center && "text-center", className)}>
+      {kick ? <Kick expression={expression}>{kick}</Kick> : null}
+      <h2 className="m-0 mb-4 type-headline">{title}</h2>
+      {sub ? <p className={cn("m-0 max-w-140 text-lg opacity-75", center && "mx-auto")}>{sub}</p> : null}
     </div>
   );
 }
@@ -34,6 +60,9 @@ export function ChatIcon({ size = 18 }: { size?: number }) {
   );
 }
 
+/** The journey's large button: 52 high, 16 px label. */
+const big = "h-13 px-6 text-base";
+
 /** Opens WhatsApp with "Hi" typed to our number. `lead` is the filled button (a phone's main action). */
 export function WhatsAppStart({ lead = false, className, children = "Start on WhatsApp" }: { lead?: boolean; className?: string; children?: ReactNode }) {
   return (
@@ -44,7 +73,16 @@ export function WhatsAppStart({ lead = false, className, children = "Start on Wh
   );
 }
 
-/** The other way in: the web's own sign-in, which goes on to the resume. */
+/** The one action: see the jobs that fit, which starts with the resume. */
+export function JobsStart({ className, children = "See jobs that fit me" }: { className?: string; children?: ReactNode }) {
+  return (
+    <Link href="/sign-in" className={cn(buttonVariants({ variant: "primary", size: "lg" }), big, "shadow-[0_12px_28px_-12px] shadow-primary/70", className)}>
+      {children}
+    </Link>
+  );
+}
+
+/** The other way in, used by a blog post: the web's own sign-in, which goes on to the resume. */
 export function ResumeStart({ className, quiet = false, children = "Start with your resume" }: { className?: string; quiet?: boolean; children?: ReactNode }) {
   return (
     <Link href="/sign-in" className={cn(buttonVariants({ variant: quiet ? "plain" : "primary", size: "lg" }), className)}>
@@ -53,40 +91,25 @@ export function ResumeStart({ className, quiet = false, children = "Start with y
   );
 }
 
-/**
- * The two ways to start, as the design orders them: on a wide screen the resume box leads and WhatsApp sits under it;
- * on a phone WhatsApp is the filled button, because the visitor is already holding it.
- */
-export function Starts({ className }: { className?: string }) {
+/** The two ways to start, side by side and centred: the jobs, then WhatsApp. `onPhoto` puts WhatsApp on a white fill. */
+export function Starts({ onPhoto = false, className }: { onPhoto?: boolean; className?: string }) {
   return (
-    <div className={cn("flex max-w-135 flex-col-reverse gap-3.5 lg:flex-col", className)}>
-      <Link href="/sign-in" className="flex flex-wrap items-center gap-3.5 rounded-card border border-dashed border-line-strong bg-surface p-3.5 text-foreground lg:flex-nowrap lg:py-2.5 lg:pr-2.5 lg:pl-4">
-        <span aria-hidden="true" className="flex h-10.5 w-8.5 flex-none items-center justify-center rounded-tag bg-sunk text-muted-foreground">
-          <Icon name="file" size={18} />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="type-body font-semibold">Start with your resume</span>
-          <span className="type-meta text-muted-foreground">A PDF. Two minutes to set up.</span>
-        </span>
-        <span className={cn(buttonVariants({ variant: "plain", size: "lg" }), "w-full lg:hidden")}>Upload on the web</span>
-        <span className={cn(buttonVariants({ variant: "primary", size: "lg" }), "hidden lg:inline-flex")}>Start with your resume</span>
-      </Link>
-      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-3.5">
-        <WhatsAppStart lead className="lg:hidden" />
-        <WhatsAppStart className="hidden lg:inline-flex" />
-        <span className="type-meta text-muted-foreground lg:max-w-72">No sign-up. Send your resume in a chat.</span>
-      </div>
+    <div className={cn("flex flex-wrap justify-center gap-3", className)}>
+      <JobsStart />
+      <WhatsAppStart className={cn(big, "bg-surface", onPhoto && "border-transparent")} />
     </div>
   );
 }
 
-/** The three worries, answered beside the button. */
-export function Reassurances({ className }: { className?: string }) {
+/** The three worries, answered under the buttons. */
+export function Ticks({ className }: { className?: string }) {
   return (
-    <ul className={cn("m-0 flex list-none flex-wrap gap-x-5 gap-y-2 p-0 type-meta", className)}>
-      {["Free for now", "Never a job-site password", "Nothing sent unless you pick it"].map((line) => (
-        <li key={line} className="flex items-center gap-1.5">
-          <Icon name="check" size={14} className="flex-none" />
+    <ul className={cn("m-0 mt-4 flex list-none flex-wrap justify-center gap-x-5 gap-y-2 p-0 type-body text-muted-foreground", className)}>
+      {["Free", "Only jobs you swipe right on", "Never a job-site password"].map((line) => (
+        <li key={line} className="inline-flex items-center gap-1.75">
+          <span aria-hidden="true" className="inline-flex size-4 flex-none items-center justify-center rounded-[50%] bg-inverse text-inverse-foreground">
+            <Icon name="check" size={10} />
+          </span>
           {line}
         </li>
       ))}
@@ -97,41 +120,35 @@ export function Reassurances({ className }: { className?: string }) {
 export { SiteHeader } from "./site-header";
 
 const FOOT = [
-  { title: "Product", links: [{ href: "/#how", label: "How it works" }, { href: "/companies", label: "Companies hiring" }, { href: "/sign-in", label: "Sign in" }] },
-  { title: "Read", links: [{ href: "/blog", label: "Blog" }] },
-  { title: "Legal", links: [{ href: "/privacy", label: "Privacy" }, { href: "/terms", label: "Terms" }] },
+  { href: "/#how", label: "How it works" },
+  { href: "/companies", label: "Companies hiring" },
+  { href: "/blog", label: "Blog" },
+  { href: "/privacy", label: "Privacy" },
+  { href: "/terms", label: "Terms" },
 ];
 
+/** One line: the name on the left, the links on the right. */
 export function SiteFooter() {
   return (
     <Wrap>
-      <footer className="grid grid-cols-2 gap-10 pt-14 pb-10 type-meta text-muted-foreground lg:grid-cols-[minmax(0,1fr)_repeat(3,9.5rem)]">
-        <div className="col-span-2 flex flex-col gap-2.5 lg:col-span-1">
-          <span className="text-foreground">
-            <FaceLogo size={26} />
-          </span>
-          <span className="max-w-70">Swipe right on a job. The application gets filled in and sent.</span>
-        </div>
-        {FOOT.map((group) => (
-          <div key={group.title} className="flex flex-col gap-2.5">
-            <span className="type-body font-medium text-foreground">{group.title}</span>
-            {group.links.map((link) => (
-              <Link key={link.href} href={link.href} className="hover:text-foreground">
+      <footer className="flex flex-col gap-3 border-t border-line-strong pt-6.5 pb-24 type-body text-muted-foreground lg:flex-row lg:justify-between lg:pb-10">
+        <span>© {new Date().getFullYear()} Wingman</span>
+        <nav aria-label="Footer" className="flex flex-wrap gap-x-2 gap-y-1">
+          {FOOT.map((link, index) => (
+            <span key={link.href} className="inline-flex gap-2">
+              {index > 0 ? <span aria-hidden="true">·</span> : null}
+              <Link href={link.href} className="hover:text-foreground">
                 {link.label}
               </Link>
-            ))}
-          </div>
-        ))}
+            </span>
+          ))}
+        </nav>
       </footer>
-      <div className="flex justify-between border-t border-line pt-5 pb-24 type-meta text-muted-foreground lg:pb-8">
-        <span>© {new Date().getFullYear()} Wingman</span>
-        <span>Made in India</span>
-      </div>
     </Wrap>
   );
 }
 
-/** A phone's bar that stays at the bottom: the one action, always in reach. */
+/** A phone's bar that stays at the bottom on the blog: the one action, always in reach. */
 export function StickyStart() {
   return (
     <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-3 border-t border-line-strong bg-surface px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] lg:hidden">

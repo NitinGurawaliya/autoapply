@@ -411,7 +411,7 @@ Onboarding on WhatsApp and the phone number as the account (owner, 5 Dec): desig
 - [ ] [D0 — TDD: resume first, sign in at the first Apply](tasks/12-journey.md#d0)
 - [x] [D1 — The journey's look in the app: tokens, type, the rules](tasks/12-journey.md#d1)
 - [x] [D2 — Wingman's face: the mark with eyes, eight expressions](tasks/12-journey.md#d2)
-- [ ] [D3 — The landing page as the journey draws it](tasks/12-journey.md#d3)
+- [x] [D3 — The landing page as the journey draws it](tasks/12-journey.md#d3)
 - [ ] [D4 — Onboarding screens as the journey draws them](tasks/12-journey.md#d4)
 - [ ] [D5 — Resume first, sign in at the first Apply](tasks/12-journey.md#d5)
 - [ ] [D6 — The feed talks: Wingman's line, the reactions, the end of the list](tasks/12-journey.md#d6)
