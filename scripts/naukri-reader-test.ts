@@ -26,11 +26,17 @@ const SITE = "naukri-smoke";
 async function pure() {
   const b = await import("../src/modules/jobs/fetchers/naukriBuckets");
   const { readerRules } = await import("../src/modules/governance");
-  check("years go to the nearest band", [0, 1, 2, 4, 5, 8, 15].map((n) => b.bandOf(n)).join(",") === "1,1,1,3,6,6,10", [0, 1, 2, 4, 5, 8, 15].map((n) => b.bandOf(n)).join(","));
+  check("years go to the nearest band, under a year to the fresher filter", [0, 0.4, 1, 2, 4, 5, 8, 15].map((n) => b.bandOf(n)).join(",") === "0,0,1,1,3,6,6,10", [0, 0.4, 1, 2, 4, 5, 8, 15].map((n) => b.bandOf(n)).join(","));
   check("unknown years stay unknown", b.bandOf(null) === null);
   check("a bucket is the same however it is spelled", b.bucketKey({ keyword: "Backend  Developer", location: "Bengaluru", experience: 3 }) === b.bucketKey({ keyword: "backend-developer", location: "bengaluru", experience: 3 }));
   const mine = b.bucketsOf({ tracks: ["backend", "fullstack"], currentTitle: "Java Developer", city: "Pune", yearsExperience: 2 }, 6);
-  check("a user's buckets: field first, their city then the shared places, no duplicate, within the limit", mine.length === 6 && new Set(mine.map((x) => x.key)).size === 6 && mine[0].keyword === "backend developer" && mine[0].location?.toLowerCase() === "pune" && mine.every((x) => x.experience === 1), mine.map((x) => x.key).join(" ; "));
+  const own = mine.filter((x) => x.experience === 1);
+  check("a user's buckets: field first, their city then the shared places, no duplicate, within the limit", own.length === 6 && new Set(mine.map((x) => x.key)).size === mine.length && mine[0].keyword === "backend developer" && mine[0].location?.toLowerCase() === "pune", mine.map((x) => x.key).join(" ; "));
+  const fresh = mine.filter((x) => x.experience === 0);
+  check("a 1-year user also searches each phrase once across India with the fresher filter", fresh.length === new Set(own.map((x) => x.keyword)).size && fresh.every((x) => x.location === null && own.some((o) => o.keyword === x.keyword)), fresh.map((x) => x.key).join(" ; "));
+  const senior = b.bucketsOf({ tracks: ["backend"], currentTitle: null, city: "Pune", yearsExperience: 5 }, 6);
+  const newcomer = b.bucketsOf({ tracks: ["backend"], currentTitle: null, city: "Pune", yearsExperience: 0 }, 6);
+  check("a senior user gets no fresher search; a user under a year searches only with the fresher filter", senior.every((x) => x.experience === 6) && newcomer.length > 0 && newcomer.every((x) => x.experience === 0), `${senior.map((x) => x.key).join(" ; ")} | ${newcomer.map((x) => x.key).join(" ; ")}`);
   const planned = b.planBuckets(
     [
       { tracks: ["backend"], currentTitle: null, city: "Pune", yearsExperience: 2 },
@@ -92,7 +98,7 @@ async function pure() {
   const depth = { pages_per_bucket: 2, fresher_pages_per_bucket: 4 };
   check(
     "a fresher search reads deeper; other searches, companies and rules without the setting keep the usual pages",
-    b.pagesFor({ kind: "search", experience: 1 }, depth) === 4 && b.pagesFor({ kind: "search", experience: 3 }, depth) === 2 && b.pagesFor({ kind: "search", experience: null }, depth) === 2 && b.pagesFor({ kind: "company", experience: 1 }, depth) === 2 && b.pagesFor({ kind: "search", experience: 1 }, { pages_per_bucket: 2 }) === 2,
+    b.pagesFor({ kind: "search", experience: 1 }, depth) === 4 && b.pagesFor({ kind: "search", experience: 0 }, depth) === 4 && b.pagesFor({ kind: "search", experience: 3 }, depth) === 2 && b.pagesFor({ kind: "search", experience: null }, depth) === 2 && b.pagesFor({ kind: "company", experience: 1 }, depth) === 2 && b.pagesFor({ kind: "search", experience: 1 }, { pages_per_bucket: 2 }) === 2,
   );
   const rules = readerRules("naukri");
   check("the rules file has the reader's pace and caps", !!rules && rules.buckets_per_run >= 1 && rules.pause_hours_after_challenge >= 1 && rules.every_hours.length >= 1, JSON.stringify(rules)?.slice(0, 120));

@@ -7,8 +7,12 @@ import type { SearchPlanner } from "./siteSearches";
  * Pure: profiles in, buckets out, no browser and no database (modules/sources/reader.ts keeps the rows).
  */
 
-/** Years of experience Naukri's filter is asked for: a user's years go to the nearest, so users share a bucket. */
-export const EXPERIENCE_BANDS = [1, 3, 6, 10] as const;
+/**
+ * Years of experience Naukri's filter is asked for: a user's years go to the nearest, so users share a bucket. 0 is
+ * Naukri's fresher filter (owner, 11 Dec: "add the fresher searches"): a user with under a year searches it, not 1.
+ */
+export const EXPERIENCE_BANDS = [0, 1, 3, 6, 10] as const;
+const FRESHER_BANDS: readonly number[] = [0, 1];
 
 export type Bucket = { key: string; keyword: string; location: string | null; experience: number | null; department?: number | null };
 export type BucketInput = { tracks: string[]; currentTitle: string | null; city: string | null; yearsExperience: number | null; skills?: readonly string[] };
@@ -34,22 +38,29 @@ export function bucketKey(search: Pick<NaukriSearch, "keyword" | "location" | "e
 export function pagesFor(bucket: { kind: string; experience: number | null }, rules: { pages_per_bucket: number; fresher_pages_per_bucket?: number; company_pages_per_bucket?: number }) {
   // A company's cut (K27: one department, one band) is small: its own page count, one by default.
   if (bucket.kind === "company") return rules.company_pages_per_bucket ?? rules.pages_per_bucket;
-  const fresher = bucket.experience === EXPERIENCE_BANDS[0];
+  const fresher = bucket.experience != null && FRESHER_BANDS.includes(bucket.experience);
   return fresher && rules.fresher_pages_per_bucket ? rules.fresher_pages_per_bucket : rules.pages_per_bucket;
 }
 
-/** The buckets one user's searches fall into, field first as their own run would search them (planSearches). */
+/**
+ * The buckets one user's searches fall into, field first as their own run would search them (planSearches). A user in
+ * the 1-year band also gets each of their phrases once across India with the fresher filter (owner, 11 Dec): Naukri
+ * ranks a 1-year search's first pages with 1-3 and 1-5 year jobs, and a page read is the scarce thing, so the jobs open
+ * to freshers come from a search of their own. Beyond `limit`, one per phrase.
+ */
 export function bucketsOf(input: BucketInput, limit: number, plan: SearchPlanner = planSearches): Bucket[] {
   const seen = new Set<string>();
   const buckets: Bucket[] = [];
-  for (const search of plan(input, limit)) {
-    const experience = bandOf(search.experience);
-    const bucket: Bucket = { key: bucketKey({ keyword: search.keyword, location: search.location, experience }), keyword: search.keyword, location: search.location, experience };
+  const add = (keyword: string, location: string | null, experience: number | null) => {
+    const bucket: Bucket = { key: bucketKey({ keyword, location, experience }), keyword, location, experience };
     if (!seen.has(bucket.key)) {
       seen.add(bucket.key);
       buckets.push(bucket);
     }
-  }
+  };
+  const searches = plan(input, limit);
+  for (const search of searches) add(search.keyword, search.location, bandOf(search.experience));
+  if (bandOf(input.yearsExperience) === 1) for (const search of searches) add(search.keyword, null, 0);
   return buckets;
 }
 
