@@ -59,6 +59,7 @@ Owner, 12 Dec: the journey prototype is the spec, "make the app fit like the des
 - **Do:** `src/components/patterns/agent-status.tsx` (scanning face, steps with where each answer came from), `src/components/sent-celebration.tsx` ("Sent.", fields filled and "0 typed by you" from `Application.fields` sources, one line about the form from a fixed list, the receipt), a shared `src/components/patterns/receipt.tsx`.
 - **Design:** `design/journey.html` Sent; `design/personality-app.html` sections 5 and 6.
 - **Done when:** a mock-form application on a test profile shows the scanning face while filling and the Sent screen with its real counts and receipt.
+- Done 12 Dec: a real run on `/mock/greenhouse` (test profile, local worker) showed the reading face and live steps while filling, then the Sent screen on its own: 13 fields, 0 typed, the line, the receipt (ref WM-5T02OF, no board number on the mock); 390 and 1440, light and dark. `lib/receipt.ts` (counts, reference, line), `patterns/receipt.tsx`, `sent-celebration.tsx` (SentScreen; toast tap opens it), `agent-status.tsx` (face, LiveSteps), receipt in `api/applications/[id]`.
 
 <a id="d8"></a>
 ## D8 — The application page: the receipt (L3), and the stickers for Needs you and Didn't go through
@@ -66,6 +67,7 @@ Owner, 12 Dec: the journey prototype is the spec, "make the app fit like the des
 - **Do:** `src/app/(app)/applications/[id]/page.tsx`, `src/components/patterns/detail.tsx` (the receipt from D7 at the top of a sent application; reference from the `submit` event's confirmation text, else the application id; screenshots behind "See the form as sent"; `FailureCard` becomes the sad sticker with the reason; Needs you gets the thinking sticker), `application-row.tsx` (dashed "Didn't go through").
 - **Design:** `design/journey.html` Applications; `design/personality-app.html` sections 7 to 9; replaces L3.
 - **Done when:** L3's Done when, plus a failed and a needs-input application show their stickers; light and dark.
+- Done 12 Dec: the sent run's page leads with the receipt (real counts and time), screenshots behind "See the form as sent"; in progress shows none; a failed one has the dashed sad sticker and dashed row, a needs-input one the think sticker; 390 and 1440, light and dark. `applications/[id]/page.tsx`, `patterns/detail.tsx` (FailureCard), `application-row.tsx`.
 
 <a id="d9"></a>
 ## D9 — Pro: the sleepy ask, paying, Pro is on

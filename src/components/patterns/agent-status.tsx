@@ -2,40 +2,32 @@
 
 import { motion, useReducedMotion } from "framer-motion";
 import { cn } from "cn";
+import { WingmanFace, type Expression } from "@/components/brand/face";
 import { Icon } from "@/components/ui/icons";
+import { SourceBadge } from "@/components/ui/source-badge";
 import { ease } from "@/lib/motion";
 
-// The agent at work (24 Oct, owner: "make it feel like the agent is doing everything"): a lime spark that breathes while
-// it works, and its words with three thinking dots. Lime is a fill only, behind ink. Still under reduced motion.
+// The agent at work. Since Phase D (D7, owner 12 Dec: design/journey.html is the spec) the agent is Wingman's face:
+// its eyes scan ("read") while it works and rest ("idle") when it does not. Still under reduced motion (face.module.css).
 
-/** The agent's mark: a lime disc with the spark, and a soft ring that pulses while it works. */
-export function AgentAvatar({ size = 36, active = true, onInverse = false, className }: { size?: number; active?: boolean; onInverse?: boolean; className?: string }) {
-  // Ink on the page; paper inside the dark toast (Direction B: the agent is not the accent, which means "act here").
-  const fill = onInverse ? "bg-inverse-foreground text-inverse" : "bg-inverse text-inverse-foreground";
-  const still = useReducedMotion() || !active;
+/** The agent's mark: Wingman's face, reading while it works. On an inverse surface it gets a hairline so it stays seen. */
+export function AgentAvatar({
+  size = 36,
+  active = true,
+  onInverse = false,
+  expression,
+  className,
+}: {
+  size?: number;
+  active?: boolean;
+  onInverse?: boolean;
+  /** Overrides the default: read while active, idle otherwise. */
+  expression?: Expression;
+  className?: string;
+}) {
   return (
-    <span aria-hidden="true" data-agent-avatar="" className={cn("relative inline-flex flex-none items-center justify-center", className)} style={{ width: size, height: size }}>
-      {still ? null : (
-        <motion.span
-          className={cn("absolute inset-0 rounded-full", onInverse ? "bg-inverse-foreground" : "bg-inverse")}
-          initial={{ scale: 1, opacity: 0.25 }}
-          animate={{ scale: 1.7, opacity: 0 }}
-          transition={{ duration: 1.6, ease: ease.out, repeat: Infinity }}
-        />
-      )}
-      <motion.span
-        className={cn("relative inline-flex size-full items-center justify-center rounded-full", fill)}
-        animate={still ? undefined : { scale: [1, 1.06, 1] }}
-        transition={still ? undefined : { duration: 1.6, ease: ease.settle, repeat: Infinity }}
-      >
-        <motion.span
-          className="inline-flex"
-          animate={still ? undefined : { rotate: [0, 12, 0] }}
-          transition={still ? undefined : { duration: 2.4, ease: ease.settle, repeat: Infinity }}
-        >
-          <Icon name="agent" size={Math.round(size * 0.58)} />
-        </motion.span>
-      </motion.span>
+    <span data-agent-avatar="" className={cn("inline-flex flex-none", className)}>
+      <WingmanFace size={size} expression={expression ?? (active ? "read" : "idle")} className={onInverse ? "outline-1 outline-inverse-foreground/30" : undefined} />
     </span>
   );
 }
@@ -68,6 +60,7 @@ export function AgentStatus({
   active = true,
   size = 36,
   onInverse = false,
+  expression,
   className,
 }: {
   text: string;
@@ -76,11 +69,12 @@ export function AgentStatus({
   size?: number;
   /** On an inverse surface (the toast): the avatar flips so it stays visible. */
   onInverse?: boolean;
+  expression?: Expression;
   className?: string;
 }) {
   return (
     <div role="status" aria-live="polite" data-agent-status="" className={cn("flex items-center gap-3", className)}>
-      <AgentAvatar size={size} active={active} onInverse={onInverse} />
+      <AgentAvatar size={size} active={active} onInverse={onInverse} expression={expression} />
       <span className="flex min-w-0 flex-col gap-px">
         <span className="inline-flex items-baseline type-body font-semibold">
           <span className="truncate">{text}</span>
@@ -89,5 +83,48 @@ export function AgentStatus({
         {detail ? <span className="truncate type-meta opacity-75">{detail}</span> : null}
       </span>
     </div>
+  );
+}
+
+export type LiveStep = { key: string; label: string; state: "done" | "now" | "todo"; /** Where the answers came from (a SourceBadge). */ source?: string; /** A plain tag instead, such as "23 fields". */ tag?: string };
+
+/**
+ * What the agent has done on the form so far, a line per step with where its answers came from (design/journey.html
+ * Applying, .live): done steps with an ink check, the one in hand with a pulsing orange dot, the rest faint.
+ */
+export function LiveSteps({ steps, className }: { steps: LiveStep[]; className?: string }) {
+  const still = useReducedMotion();
+  return (
+    <ol aria-label="What your agent has done" className={cn("m-0 flex list-none flex-col p-0", className)}>
+      {steps.map((step) => (
+        <li
+          key={step.key}
+          data-live={step.state}
+          className={cn("grid min-h-12 grid-cols-[22px_minmax(0,1fr)_auto] items-center gap-3 border-b border-line py-2.5 transition-opacity duration-300", step.state === "todo" && "opacity-35")}
+        >
+          <span
+            aria-hidden="true"
+            className={cn(
+              "flex size-5.5 items-center justify-center rounded-full border border-line-strong text-xs",
+              step.state === "done" && "border-transparent bg-inverse text-inverse-foreground",
+            )}
+          >
+            {step.state === "done" ? <Icon name="check" size={12} /> : null}
+            {step.state === "now" ? (
+              <motion.span
+                className="size-2 rounded-full bg-primary"
+                animate={still ? undefined : { opacity: [1, 0.3, 1] }}
+                transition={still ? undefined : { duration: 1, repeat: Infinity, ease: ease.out }}
+              />
+            ) : null}
+          </span>
+          <span className="min-w-0 type-body">
+            {step.label}
+            <span className="sr-only">{step.state === "done" ? ", done" : step.state === "now" ? ", now" : ", next"}</span>
+          </span>
+          {step.source ? <SourceBadge source={step.source} /> : step.tag ? <span className="type-meta text-muted-foreground tabular-nums">{step.tag}</span> : <span />}
+        </li>
+      ))}
+    </ol>
   );
 }

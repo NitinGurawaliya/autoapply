@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { buildReceipt, formLine } from "@/lib/receipt";
 import { applicationVersion } from "@/lib/status-meta";
 
 const fieldsSchema = z.array(
@@ -10,7 +11,7 @@ const fieldsSchema = z.array(
     label: z.string(),
     value: z.string(),
     source: z.string(),
-    selector: z.string(),
+    selector: z.string().optional(),
   }),
 );
 
@@ -44,8 +45,24 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
 
   const job = await db.job.findUnique({
     where: { id: application.jobId },
-    select: { title: true, location: true, applyUrl: true, company: { select: { name: true } } },
+    select: { title: true, location: true, applyUrl: true, source: true, company: { select: { name: true } } },
   });
+  // A sent application's receipt and the Sent screen's line about the form (sent-celebration.tsx, Phase D7).
+  const sent = application.status === "submitted";
+  const from = sent ? ((await db.profile.findUnique({ where: { userId: user.id }, select: { fullName: true } }))?.fullName || user.name || "You") : "";
+  const receipt = sent
+    ? buildReceipt({
+        applicationId: application.id,
+        from,
+        company: job?.company.name ?? "Unknown company",
+        role: job?.title ?? "Unknown role",
+        source: job?.source,
+        fields: application.fields,
+        events: application.events,
+        submittedAt: application.submittedAt,
+        updatedAt: application.updatedAt,
+      })
+    : null;
 
   return NextResponse.json({
     id: application.id,
@@ -60,6 +77,8 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
     attempt: application.attempt,
     screenshotKey: application.screenshotKey,
     submittedAt: application.submittedAt,
+    receipt,
+    line: receipt ? formLine(application.id, receipt.fields) : null,
     fields: fieldsSchema.parse(application.fields),
     pendingQuestions: pendingSchema.parse(application.pendingQuestions),
     events: application.events.map((event) => ({

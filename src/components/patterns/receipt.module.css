@@ -1,0 +1,73 @@
+/* The receipt (Phase D, D7 and D8; design/journey.html .bpass, design/personality-app.html .rc): a boarding pass for
+   a job. The stub is torn off along a dashed line with a half-circle notch at each end, cut in the page's own colour.
+   The stamp is the one orange thing; it lands once, and not at all under reduced motion. */
+.pass {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 86px;
+  position: relative;
+}
+.stub {
+  position: relative;
+  border-left: 1.5px dashed var(--line-strong);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.stub::before,
+.stub::after {
+  content: "";
+  position: absolute;
+  left: -10px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--background);
+}
+.stub::before {
+  top: -9px;
+  box-shadow: inset 0 -6px 8px -6px rgb(26 24 20 / 18%);
+}
+.stub::after {
+  bottom: -9px;
+  box-shadow: inset 0 6px 8px -6px rgb(26 24 20 / 18%);
+}
+:global(.dark) .stub::before {
+  box-shadow: inset 0 -6px 8px -6px rgb(0 0 0 / 60%);
+}
+:global(.dark) .stub::after {
+  box-shadow: inset 0 6px 8px -6px rgb(0 0 0 / 60%);
+}
+.stamp {
+  border: 2.5px solid var(--primary);
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1.4;
+  padding: 0 9px;
+  border-radius: 8px;
+  transform: rotate(-12deg);
+  animation: stamp 0.45s 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-12deg) scale(2.2);
+  }
+}
+.rise {
+  animation: rise 0.6s 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stamp,
+  .rise {
+    animation: none;
+  }
+}

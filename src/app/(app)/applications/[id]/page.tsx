@@ -11,7 +11,8 @@ import { CompanyMark, StatusPill } from "@/components/ui/marks";
 import { EmptyState, TrustPanel } from "@/components/patterns/content";
 import { FailureCard, FieldList, ScreenshotFrame, Timeline, type StoryStep } from "@/components/patterns/detail";
 import { DeckEmptyArt } from "@/components/patterns/drawings";
-import { AgentStatus } from "@/components/patterns/agent-status";
+import { AgentStatus, LiveSteps, type LiveStep } from "@/components/patterns/agent-status";
+import { Receipt } from "@/components/patterns/receipt";
 import { BackTopBar } from "@/components/patterns/top-bar";
 import { isAdmin } from "@/lib/admin";
 import { boardLabel } from "@/lib/board-label";
@@ -20,6 +21,7 @@ import { db } from "@/lib/db";
 import { EVENT_LABEL } from "@/lib/event-labels";
 import { explainOutcome } from "@/lib/explain";
 import { groupFields } from "@/lib/field-groups";
+import { buildReceipt } from "@/lib/receipt";
 import { applicationVersion, STAGES, statusMeta } from "@/lib/status-meta";
 import { buildSteps } from "@/lib/steps";
 import { todaysPicksLeft, trackShareStep } from "@/modules/share";
@@ -76,6 +78,36 @@ function stepTimes(steps: Array<{ key: string; state: string }>, events: Array<{
     times.push(reached);
   }
   return times;
+}
+
+// What the agent says in its "resolve" events while it works, and where those answers came from (resolveForm.ts).
+const RESOLVED: Array<{ pattern: RegExp; label: (n: string) => string; source: string }> = [
+  { pattern: /^Answered (\d+) from your saved answers/, label: (n) => `${n} you answered before`, source: "matched" },
+  { pattern: /^Worked out (\d+) answers/, label: (n) => `${n} worked out from your resume`, source: "derived" },
+  { pattern: /^Answered (\d+) from what you already told us/, label: (n) => `${n} from what you told me`, source: "user" },
+  { pattern: /Drafted (\d+) essay answers/, label: (n) => `${n} written for this job`, source: "ai_draft" },
+];
+
+/**
+ * The applying screen's steps (design/journey.html Applying): opened the form, the answers by where they came from,
+ * then Submit. Built from the run's own events, so it moves while the agent works.
+ */
+function liveSteps(events: Array<{ type: string; message: string }>, status: string): LiveStep[] {
+  // A rerun writes the same kinds of event again: each step takes the newest.
+  const run = events;
+  const inspect = run.findLast((event) => event.type === "inspect");
+  const found = inspect?.message.match(/Found (\d+) fields/)?.[1];
+  const filled = run.some((event) => event.type === "fill");
+  const steps: LiveStep[] = [{ key: "open", label: "Opened their form", state: inspect ? "done" : status === "queued" ? "todo" : "now", tag: found ? `${found} fields` : undefined }];
+  if (inspect) steps.push({ key: "resume", label: "Name, email, links", state: "done", source: "resume" });
+  for (const item of RESOLVED) {
+    const hit = run.findLast((event) => event.type === "resolve" && item.pattern.test(event.message));
+    const n = hit?.message.match(item.pattern)?.[1];
+    if (n && n !== "0") steps.push({ key: item.source, label: item.label(n), state: "done", source: item.source });
+  }
+  steps.push({ key: "fill", label: "Filling it in", state: filled ? "done" : inspect ? "now" : "todo" });
+  steps.push({ key: "submit", label: "Press Submit", state: filled ? "now" : "todo" });
+  return steps;
 }
 
 /** One line on where the answers came from: "Every answer came from your resume or from you. 1 note was written by your agent, marked below." */
@@ -165,6 +197,19 @@ export default async function ApplicationPage({ params, searchParams }: { params
   const working = ["queued", "inspecting", "filling"].includes(application.status);
   // The job board's own confirmation, taken after Submit (runner.ts captureConfirmation).
   const sentShot = sent ? application.events.findLast((event) => event.type === "screenshot" && /\/sent-\d+\.(png|jpg)$/.test(event.message ?? "")) : undefined;
+  const receipt = sent
+    ? buildReceipt({
+        applicationId: application.id,
+        from: (await db.profile.findUnique({ where: { userId: user.id }, select: { fullName: true } }))?.fullName || user.name || "You",
+        company,
+        role,
+        source: job?.source,
+        fields: application.fields,
+        events: application.events,
+        submittedAt: application.submittedAt,
+        updatedAt: application.updatedAt,
+      })
+    : null;
   const address = (() => {
     try {
       return job?.applyUrl ? new URL(job.applyUrl).host + new URL(job.applyUrl).pathname : company;
@@ -173,80 +218,10 @@ export default async function ApplicationPage({ params, searchParams }: { params
     }
   })();
 
-  return (
-    <>
-      <BackTopBar href="/applications" label="Application" backLabel="Back to applications" className="lg:hidden" />
-      {/* Checks a small version endpoint and re-renders only on a change: every 3 s while the agent works, every 10 s
-          while it waits for the user (that changes only when they answer). */}
-      <AutoRefresh
-        active={RUNNING.includes(application.status)}
-        everyMs={application.status === "needs_input" ? 10_000 : 3000}
-        versionUrl={`/api/applications/${application.id}?only=version`}
-        version={applicationVersion(application.status, application.events.length)}
-      />
-      <div className="flex flex-col px-5 pb-10">
-        <header className="flex flex-col gap-1.5 pt-3.5">
-          <CompanyMark name={company} logoUrl={job?.company.logoUrl} size={56} />
-          <h1 className="m-0 mt-2.5 type-heading">{role}</h1>
-          <span className="type-body text-muted-foreground">
-            {company}
-            {job?.location ? ` · ${job.location}` : ""}
-            {board ? ` · via ${board}` : ""}
-          </span>
-          <span className="mt-2 flex">
-            <StatusPill kind={stopped ? "stop" : sent ? "ok" : "wait"}>
-              {sent && application.submittedAt ? `Sent ${when(application.submittedAt)}` : statusMeta(application.status).label}
-            </StatusPill>
-          </span>
-        </header>
-
-        {working ? (
-          <section aria-label="Where this stands" className="mt-5 flex flex-col gap-3 rounded-panel bg-inverse p-4 text-inverse-foreground">
-            <AgentStatus text={STAGES[statusMeta(application.status).stage ?? 0]} detail={`Your agent is applying to ${company}`} />
-            <ApplicationActions id={application.id} status={application.status} company={company} look="panel" />
-          </section>
-        ) : !sent ? (
-          <FailureCard
-            eyebrow={stopped ? "What happened" : ["needs_input", "pending_verification"].includes(application.status) ? "What it needs" : "Where it is"}
-            headline={outcome.headline}
-            text={outcome.next}
-            actions={
-              [...RUNNING, "pending_verification", "failed", "cancelled"].includes(application.status) ? (
-                <ApplicationActions id={application.id} status={application.status} company={company} look="panel" />
-              ) : undefined
-            }
-            note={application.status === "blocked" ? "Nothing was sent. Your agent held it back before opening the form." : undefined}
-          />
-        ) : null}
-
-        {/* On a large screen the question is answered here, beside the list, instead of in the sheet (design/desktop.html). */}
-        {application.status === "needs_input" ? <NeedsInputDialog mode="inline" /> : null}
-
-        {fromShare ? <ArrivalCard picksLeft={await todaysPicksLeft(user.id)} stopped={stopped} /> : null}
-
-        {fields.length > 0 ? <TrustPanel className="mt-5" text={trustText(fields.map((field) => field.source))} counts={counts} /> : null}
-
-        <section aria-label="Progress" className="mt-8">
-          <Eyebrow as="h2" className="mb-3.5">
-            The story
-          </Eyebrow>
-          <Timeline steps={story} />
-        </section>
-
-        <section aria-label="What was filled in" className="mt-6">
-          <Eyebrow as="h2" className="mb-1.5">
-            {sent ? "Everything that was sent" : stopped ? "Filled in before it stopped" : "Filled in so far"}
-            {fields.length > 0 ? ` · ${fields.length} fields` : ""}
-          </Eyebrow>
-          {fields.length === 0 ? (
-            <p className="m-0 py-3 text-sm text-muted-foreground">
-              {sent ? "No field list was saved for this application." : "The list appears here once the form has been filled in and sent."}
-            </p>
-          ) : (
-            <FieldList groups={groups} />
-          )}
-        </section>
-
+  // The form as filled and the board's confirmation page, kept as proof.
+  const shots =
+    application.screenshotKey || sentShot?.message ? (
+      <>
         {application.screenshotKey ? (
           <section aria-label="Screenshot" className="mt-8 flex flex-col gap-3">
             <Eyebrow as="h2">{sent ? "The form just before it was sent" : "The form as it was filled in"}</Eyebrow>
@@ -283,6 +258,101 @@ export default async function ApplicationPage({ params, searchParams }: { params
             </a>
           </section>
         ) : null}
+      </>
+    ) : null;
+
+  return (
+    <>
+      <BackTopBar href="/applications" label="Application" backLabel="Back to applications" className="lg:hidden" />
+      {/* Checks a small version endpoint and re-renders only on a change: every 3 s while the agent works, every 10 s
+          while it waits for the user (that changes only when they answer). */}
+      <AutoRefresh
+        active={RUNNING.includes(application.status)}
+        everyMs={application.status === "needs_input" ? 10_000 : 3000}
+        versionUrl={`/api/applications/${application.id}?only=version`}
+        version={applicationVersion(application.status, application.events.length)}
+      />
+      <div className="flex flex-col px-5 pb-10">
+        <header className="flex flex-col gap-1.5 pt-3.5">
+          <CompanyMark name={company} logoUrl={job?.company.logoUrl} size={56} />
+          <h1 className="m-0 mt-2.5 type-heading">{role}</h1>
+          <span className="type-body text-muted-foreground">
+            {company}
+            {job?.location ? ` · ${job.location}` : ""}
+            {board ? ` · via ${board}` : ""}
+          </span>
+          <span className="mt-2 flex">
+            <StatusPill kind={stopped ? "stop" : sent ? "ok" : "wait"}>
+              {sent && application.submittedAt ? `Sent ${when(application.submittedAt)}` : statusMeta(application.status).label}
+            </StatusPill>
+          </span>
+        </header>
+
+        {working ? (
+          <section aria-label="Where this stands" className="mt-5 flex flex-col gap-4">
+            <AgentStatus text={STAGES[statusMeta(application.status).stage ?? 0]} detail="On it. You can close this." size={32} />
+            <LiveSteps steps={liveSteps(application.events, application.status)} />
+            <ApplicationActions id={application.id} status={application.status} company={company} look="panel" />
+          </section>
+        ) : !sent ? (
+          <FailureCard
+            expression={stopped ? "sad" : ["needs_input", "pending_verification"].includes(application.status) ? "think" : "idle"}
+            headline={stopped ? "Didn't go through." : outcome.headline}
+            text={stopped ? `${outcome.headline}. ${outcome.next ?? ""}`.trim() : outcome.next}
+            actions={
+              [...RUNNING, "pending_verification", "failed", "cancelled"].includes(application.status) ? (
+                <ApplicationActions id={application.id} status={application.status} company={company} look="panel" />
+              ) : undefined
+            }
+            note={application.status === "blocked" ? "Nothing was sent. Your agent held it back before opening the form." : undefined}
+          />
+        ) : receipt ? (
+          <section aria-label="Your receipt" className="mt-5 flex flex-col gap-2.5">
+            <Receipt receipt={receipt} />
+            <p className="m-0 type-meta text-muted-foreground">Your receipt. Every answer below is exactly what the form got.</p>
+          </section>
+        ) : null}
+
+        {/* On a large screen the question is answered here, beside the list, instead of in the sheet (design/desktop.html). */}
+        {application.status === "needs_input" ? <NeedsInputDialog mode="inline" /> : null}
+
+        {fromShare ? <ArrivalCard picksLeft={await todaysPicksLeft(user.id)} stopped={stopped} /> : null}
+
+        {fields.length > 0 ? <TrustPanel className="mt-5" text={trustText(fields.map((field) => field.source))} counts={counts} /> : null}
+
+        <section aria-label="Progress" className="mt-8">
+          <Eyebrow as="h2" className="mb-3.5">
+            The story
+          </Eyebrow>
+          <Timeline steps={story} />
+        </section>
+
+        <section aria-label="What was filled in" className="mt-6">
+          <Eyebrow as="h2" className="mb-1.5">
+            {sent ? "Everything that was sent" : stopped ? "Filled in before it stopped" : "Filled in so far"}
+            {fields.length > 0 ? ` · ${fields.length} fields` : ""}
+          </Eyebrow>
+          {fields.length === 0 ? (
+            <p className="m-0 py-3 text-sm text-muted-foreground">
+              {sent ? "No field list was saved for this application." : "The list appears here once the form has been filled in and sent."}
+            </p>
+          ) : (
+            <FieldList groups={groups} />
+          )}
+        </section>
+
+        {sent && shots ? (
+          // A sent application leads with its receipt; the screenshots stay as proof, one tap away (D8, replaces L3).
+          <details className="group mt-8">
+            <summary className="flex h-11 w-fit cursor-pointer list-none items-center gap-1.5 type-body font-semibold underline decoration-1 underline-offset-4 marker:hidden">
+              See the form as sent
+              <Icon name="chevronRight" size={16} className="transition-transform group-open:rotate-90" />
+            </summary>
+            {shots}
+          </details>
+        ) : (
+          shots
+        )}
 
         {failShot?.message ? (
           <section aria-label="Where it stopped" className="mt-8 flex flex-col gap-3">

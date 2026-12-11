@@ -404,7 +404,7 @@ Onboarding on WhatsApp and the phone number as the account (owner, 5 Dec): desig
 - [x] [Z2 — Large screens: the profile pages and the company pages](tasks/10-large-screens.md#z2)
 - [x] [L1 — The public site: landing page, blog, Privacy and Terms](tasks/11-landing.md#l1)
 - [x] [L2 — The landing page with the product moving: board logos, the demo, phone loops](tasks/11-landing.md#l2)
-- [ ] [L3 — The receipt: a sent application's own details, in place of the screenshot](tasks/11-landing.md#l3)
+- [x] [L3 — The receipt: a sent application's own details, in place of the screenshot](tasks/11-landing.md#l3)
 
 ## Phase D — The journey, built to the prototype (owner, 12 Dec)
 
@@ -415,8 +415,8 @@ Onboarding on WhatsApp and the phone number as the account (owner, 5 Dec): desig
 - [ ] [D4 — Onboarding screens as the journey draws them](tasks/12-journey.md#d4)
 - [ ] [D5 — Resume first, sign in at the first Apply](tasks/12-journey.md#d5)
 - [ ] [D6 — The feed talks: Wingman's line, the reactions, the end of the list](tasks/12-journey.md#d6)
-- [ ] [D7 — Applying and Sent: the scanning face, the counts, the line, the receipt](tasks/12-journey.md#d7)
-- [ ] [D8 — The application page: the receipt (L3), and the stickers](tasks/12-journey.md#d8)
+- [x] [D7 — Applying and Sent: the scanning face, the counts, the line, the receipt](tasks/12-journey.md#d7)
+- [x] [D8 — The application page: the receipt (L3), and the stickers](tasks/12-journey.md#d8)
 - [ ] [D9 — Pro: the sleepy ask, paying, Pro is on](tasks/12-journey.md#d9)
 
 ## Phase B — Wingman Pro, paid through Dodo Payments (owner, 9 Dec)
