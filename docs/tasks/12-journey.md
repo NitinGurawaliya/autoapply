@@ -38,6 +38,7 @@ Owner, 12 Dec: the journey prototype is the spec, "make the app fit like the des
 - **Do:** `src/app/onboarding/resume/*` (hello line, the upload with its two promises, the reading checklist with the scanning face), `src/app/onboarding/confirm/*` ("This is you?": four rows, That's me / Fix something), `src/components/patterns/daily-reveal.tsx` ("Checked N open jobs", the wide-eyed face, the count). Signed-in flow only; D5 moves it before sign-in.
 - **Design:** `design/journey.html` Onboarding; `design/personality-app.html` section 3.
 - **Done when:** a new test profile goes resume → reading → this is you → the count → feed with the journey's screens at 390 px, light and dark; typecheck, lint pass.
+- Done 12 Dec: resume page: hello (face 92, only with no profile), upload with two promises, reading (scan band, 4 facts tick from GET /api/profile 0.6 s apart); confirm: "This is you?" 4 rows, That's me / Fix something (old editor), notice and pay kept as standing answers; daily-reveal: wow face, "Checked N open jobs", count 0→fits, best 4, Start swiping (arc removed). New `src/app/onboarding/journey.tsx`. Checked at 390 light and dark on the t12 test account (read mocked client-side; the count via a temp page: no daily set without the Vertex key); 0 ui-lint hits.
 
 <a id="d5"></a>
 ## D5 — Resume first, sign in at the first Apply

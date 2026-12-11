@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { CheckRow } from "@/components/ui/check-row";
 import { ChipGroup } from "@/components/patterns/chip-group";
@@ -9,7 +9,9 @@ import { FieldError, FieldLabel, InputBox, TextAreaBox } from "@/components/ui/f
 import { IconButton } from "@/components/ui/icon-button";
 import { Icon } from "@/components/ui/icons";
 import { Row, SectionCard } from "@/components/patterns/content";
-import { PageIntro, ScreenBody, StepHeader, StickyFooter } from "@/components/patterns/layout";
+import { ScreenBody, StickyFooter } from "@/components/patterns/layout";
+import { cn } from "@/lib/utils";
+import { JourneyProgress, Tick, WingmanLine } from "../journey";
 
 type Experience = { title: string; company: string; start: string | null; end: string | null; summary: string | null };
 type Education = { school: string; degree: string | null; year: string | null };
@@ -55,9 +57,9 @@ export type ApplyAnswers = {
   acknowledgementQuestion: string;
 };
 
-// Notice period is saved in days; "Immediate" is 0.
+// Notice period is saved in days; "Now" is 0.
 const NOTICE = [
-  { label: "Immediate", value: "0" },
+  { label: "Now", value: "0" },
   { label: "15 days", value: "15" },
   { label: "30 days", value: "30" },
   { label: "60 days", value: "60" },
@@ -65,17 +67,6 @@ const NOTICE = [
 ];
 const EMPLOYMENT = ["Full-time", "Part-time", "Contract", "Internship"];
 const PLACES = ["India", "US", "Other"];
-
-/** "Fresher · 2 internships", "3 years · 4 roles": the level in words. */
-function levelOf(years: number | null, experience: Array<{ title: string }>) {
-  const roles = experience.length;
-  const interns = experience.filter((role) => /\bintern/i.test(role.title)).length;
-  if (years == null || years < 1) {
-    if (interns > 0) return `Fresher · ${interns} ${interns === 1 ? "internship" : "internships"}`;
-    return roles > 0 ? `Fresher · ${roles} ${roles === 1 ? "role" : "roles"}` : "Fresher";
-  }
-  return `${years} ${years === 1 ? "year" : "years"}${roles > 0 ? ` · ${roles} ${roles === 1 ? "role" : "roles"}` : ""}`;
-}
 
 // After saving, a full load of the feed (not router.push): it shows the agent reading while the first set is built.
 const FEED = "/feed";
@@ -187,7 +178,7 @@ function EditableRow({
   );
 }
 
-/** Step 2 of onboarding (design/onboarding.html "Here's what we found"). */
+/** What a replaced resume changed (shown on "This is you?", design/journey.html). */
 type ResumeChanges = {
   replaced: boolean;
   skillsAdded: string[];
@@ -281,6 +272,7 @@ export function ConfirmForm({
   const [answers, setAnswers] = useState(initialAnswers);
   // The full details open by themselves only when something must be fixed before saving (no name or email).
   const [details, setDetails] = useState(!initial.fullName.trim() || !initial.email.trim());
+  const detailsRef = useRef<HTMLDivElement>(null);
   // What "Also show nearby fields" adds for the fields picked now, by name.
   const nearby = [...new Set(values.tracks.flatMap((track) => nearbyTracks[track] ?? []))].filter((track) => !values.tracks.includes(track));
   const nearbyHint =
@@ -302,8 +294,8 @@ export function ConfirmForm({
 
   // The required answers still empty, named in the error (an experienced user has three to fill, a fresher one).
   const unanswered = [
-    answers.expected_ctc.trim() ? null : "expected CTC",
-    answers.current_ctc.trim() ? null : "current CTC",
+    answers.expected_ctc.trim() ? null : "expected pay",
+    answers.current_ctc.trim() ? null : "current pay",
     answers.notice_period.trim() ? null : "notice period",
   ].filter((item): item is string => item !== null);
   const unansweredText = unanswered.length > 1 ? `${unanswered.slice(0, -1).join(", ")} and ${unanswered[unanswered.length - 1]}` : (unanswered[0] ?? "");
@@ -381,20 +373,56 @@ export function ConfirmForm({
 
   const skills = values.skills.split(",").map((item) => item.trim()).filter(Boolean);
   const years = Number(values.yearsExperience);
+  const trackNames = values.tracks.map((id) => trackOptions.find((option) => option.id === id)?.label ?? id);
+  const yearsKnown = values.yearsExperience.trim() !== "" && Number.isFinite(years);
+  const first = values.experience[0];
+  const since = first?.start?.match(/\d{4}/)?.[0];
+  const notListed = <span className="font-normal text-muted-foreground">Not on your resume</span>;
+
+  /** "This is you?" (journey `.you`): four rows, what the resume says, read back in plain words. */
+  const you: Array<{ label: string; value: React.ReactNode; small?: string | null }> = [
+    { label: "Looking for", value: values.currentTitle || trackNames[0] || notListed, small: values.currentTitle && trackNames.length ? `Jobs in ${trackNames.join(", ")}` : null },
+    {
+      label: "Experience",
+      value: yearsKnown && years >= 1 ? `${years} ${years === 1 ? "year" : "years"}` : "Fresher",
+      small: [values.currentCompany || first?.company, since ? `${since} to ${first?.end?.match(/\d{4}/)?.[0] ?? "now"}` : null].filter(Boolean).join(", ") || null,
+    },
+    { label: "Top skills", value: skills.length ? skills.slice(0, 2).join(", ") : notListed, small: skills.length > 2 ? `and ${skills.length - 2} more` : null },
+    { label: "Where", value: values.city || notListed, small: values.country || null },
+  ];
+
+  function fixSomething() {
+    setDetails(!details);
+    if (!details) window.requestAnimationFrame(() => detailsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
 
   return (
     <>
-      <StepHeader step={2} of={2} backHref="/onboarding/resume" />
-      <ScreenBody className="gap-4 overflow-y-auto pb-5">
-        <PageIntro title="Your profile" sub="Read from your resume. Change anything now or later." />
-        <ResumeChangesPanel />
+      <JourneyProgress step="you" />
+      <ScreenBody className="overflow-y-auto pb-5">
+        <WingmanLine>Here&apos;s what I read.</WingmanLine>
+        <h1 className="m-0 mb-2 type-heading">This is you?</h1>
+        <p className="m-0 type-body text-muted-foreground">I&apos;ll use this on every form. Fix anything I got wrong.</p>
+
+        <div className="mt-4 empty:hidden">
+          <ResumeChangesPanel />
+        </div>
+
+        <dl className="m-0 mt-5 box-border rounded-card bg-surface px-4.5 py-1 shadow-lift">
+          {you.map((row, i) => (
+            <div key={row.label} className={cn("flex items-center justify-between gap-3 py-3.5 type-body", i < you.length - 1 && "border-0 border-b border-solid border-line")}>
+              <dt className="flex-none text-muted-foreground">{row.label}</dt>
+              <dd className="m-0 min-w-0 text-right font-semibold break-words">
+                {row.value}
+                {row.small ? <small className="block type-meta font-normal text-muted-foreground">{row.small}</small> : null}
+              </dd>
+            </div>
+          ))}
+        </dl>
 
         {askPhone ? (
-          <div className="box-border flex flex-col gap-3 rounded-panel border border-dashed border-line-strong bg-surface p-4">
-            <div className="flex items-center gap-2.5">
-              <Icon name="info" size={20} className="flex-none" />
-              <span className="type-body font-semibold">We couldn&apos;t find your phone number</span>
-            </div>
+          <div className="mt-4 box-border flex flex-col gap-3 rounded-card border border-dashed border-line-strong bg-surface p-4">
+            <span className="type-body font-semibold">I couldn&apos;t find your phone number</span>
             <FieldLabel tone="small" htmlFor="phone-missing">
               Phone
             </FieldLabel>
@@ -411,40 +439,42 @@ export function ConfirmForm({
           </div>
         ) : null}
 
-        {/* What was read, in a few lines (Phase S): name, title and level, the fields the feed shows, the skills. */}
-        <SectionCard
-          title="From your resume"
-          action={
-            <Button variant="underline" size="text" className="text-sm" aria-expanded={details} onClick={() => setDetails(!details)}>
-              {details ? "Hide details" : "Edit details"}
-            </Button>
-          }
-          className="pb-4"
-        >
-          <div className="flex flex-col gap-1.5">
-            <p className="m-0 type-section">{values.fullName || "Your name"}</p>
-            <p className="m-0 type-body text-muted-foreground">
-              {[values.currentTitle, levelOf(values.yearsExperience.trim() === "" ? null : Number(values.yearsExperience), values.experience)].filter(Boolean).join(" · ")}
+        {/* The few answers every form asks (Phase S), kept as standing answers: pay and notice come from the user, never a guess. */}
+        {answers.show ? (
+          <section className="mt-8 flex flex-col gap-4" aria-labelledby="standing">
+            <div>
+              <h2 id="standing" className="m-0 type-section">
+                Almost every form asks these
+              </h2>
+              <p className="m-0 mt-1 type-meta text-muted-foreground">Asked once. They go only to jobs you swipe right on.</p>
+            </div>
+            <ChipGroup
+              legend="Notice period"
+              options={NOTICE.map((option) => ({ label: option.label, selected: answers.notice_period.trim() === option.value, onSelect: () => setAnswer("notice_period", option.value) }))}
+            />
+            <div className="flex flex-col gap-2">
+              <FieldLabel htmlFor="expected_ctc">Expected pay, a year</FieldLabel>
+              <InputBox id="expected_ctc" inputMode="decimal" prefix="₹" suffix="lakh" value={answers.expected_ctc} onChange={(event) => setAnswer("expected_ctc", event.target.value)} />
+            </div>
+            <div className="flex flex-col gap-2">
+              <FieldLabel htmlFor="current_ctc">Current pay, a year</FieldLabel>
+              <InputBox id="current_ctc" inputMode="decimal" prefix="₹" suffix="lakh" value={answers.current_ctc} onChange={(event) => setAnswer("current_ctc", event.target.value)} />
+            </div>
+            <p className="m-0 flex items-center gap-2.5 rounded-control bg-sunk px-3.5 py-3 type-meta">
+              <Tick />I never guess your pay or notice period. I reuse these.
             </p>
-            {values.tracks.length > 0 ? (
-              <p className="m-0 type-body">
-                <span className="text-muted-foreground">Jobs in </span>
-                {values.tracks.map((id) => trackOptions.find((option) => option.id === id)?.label ?? id).join(", ")}
-              </p>
-            ) : null}
-            {skills.length > 0 ? (
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {skills.slice(0, 8).map((skill) => (
-                  <SkillTag key={skill}>{skill}</SkillTag>
-                ))}
-                {skills.length > 8 ? <span className="self-center type-meta text-muted-foreground">+{skills.length - 8}</span> : null}
-              </div>
-            ) : null}
-          </div>
-        </SectionCard>
+            <CheckRow
+              title="Let me accept routine consents"
+              hint="Privacy notices and “my answers are true” declarations. Never marketing opt-ins or statements about you."
+              checked={answers.accept_acknowledgements === "Yes"}
+              onChange={(event) => setAnswer("accept_acknowledgements", event.target.checked ? "Yes" : "No")}
+            />
+          </section>
+        ) : null}
 
         {details ? (
-          <>
+          <div ref={detailsRef} className="mt-8 flex scroll-mt-4 flex-col gap-4">
+            <h2 className="m-0 type-section">Fix something</h2>
         {SECTIONS.map((section) => (
           <SectionCard
             key={section.title}
@@ -634,52 +664,29 @@ export function ConfirmForm({
             </div>
           </SectionCard>
         ) : null}
-          </>
-        ) : null}
-
-        {/* The few answers every application form asks (Phase S): most people type only their expected pay. */}
-        {answers.show ? (
-          <SectionCard title="For your applications" className="pb-4">
-            <p className="m-0 mb-4 type-meta text-muted-foreground">Forms ask these. They go only to jobs you swipe right on.</p>
-            <div className="flex flex-col gap-4">
-              <div className="flex flex-col gap-2">
-                <FieldLabel htmlFor="expected_ctc">Expected CTC</FieldLabel>
-                <InputBox id="expected_ctc" inputMode="decimal" prefix="₹" suffix="lakh a year" value={answers.expected_ctc} onChange={(event) => setAnswer("expected_ctc", event.target.value)} />
-              </div>
-              <div className="flex flex-col gap-2">
-                <FieldLabel htmlFor="current_ctc">Current CTC</FieldLabel>
-                <InputBox id="current_ctc" inputMode="decimal" prefix="₹" suffix="lakh a year" value={answers.current_ctc} onChange={(event) => setAnswer("current_ctc", event.target.value)} />
-              </div>
-              <ChipGroup
-                legend="Notice period"
-                options={NOTICE.map((option) => ({ label: option.label, selected: answers.notice_period.trim() === option.value, onSelect: () => setAnswer("notice_period", option.value) }))}
-              />
-              <CheckRow
-                className="border-t border-line pt-2"
-                title="Let my agent accept routine consents"
-                hint="Privacy notices and “my answers are true” declarations. Never marketing opt-ins or statements about you."
-                checked={answers.accept_acknowledgements === "Yes"}
-                onChange={(event) => setAnswer("accept_acknowledgements", event.target.checked ? "Yes" : "No")}
-              />
-            </div>
-          </SectionCard>
+          </div>
         ) : null}
 
         {status === "error" ? (
-          <FieldError>
+          <FieldError className="mt-4">
             {badLinks.length > 0
               ? `${badLinks.map((key) => ({ linkedin: "LinkedIn", github: "GitHub", portfolio: "Portfolio" })[key] ?? key).join(" and ")} ${badLinks.length === 1 ? "isn't a web address" : "aren't web addresses"}. Fix or clear ${badLinks.length === 1 ? "it" : "them"}.`
               : "Could not save. Try again."}
           </FieldError>
         ) : null}
-        {status === "missing" ? <FieldError>Add your full name and email to continue.</FieldError> : null}
+        {status === "missing" ? <FieldError className="mt-4">Add your full name and email to continue.</FieldError> : null}
       </ScreenBody>
       <StickyFooter>
         {/* Next to the button, so it is seen on a phone (it used to sit below the fold). */}
         {status === "answers" && unanswered.length > 0 ? <FieldError className="mb-2.5">Add your {unansweredText} to continue.</FieldError> : null}
-        <Button variant="primary" size="xl" className="w-full" disabled={status === "saving"} onClick={() => void save()}>
-          {status === "saving" ? "Saving…" : next ? "Save and apply" : answers.show ? "Start swiping" : "Looks right"}
-        </Button>
+        <div className="flex flex-col gap-2">
+          <Button variant="primary" size="xl" className="w-full" disabled={status === "saving"} onClick={() => void save()}>
+            {status === "saving" ? "Saving…" : next ? "That's me, apply" : "That's me"}
+          </Button>
+          <Button variant="quiet" size="text" className="h-11 self-center underline underline-offset-4" aria-expanded={details} onClick={fixSomething}>
+            {details ? "Hide the details" : "Fix something"}
+          </Button>
+        </div>
       </StickyFooter>
     </>
   );
