@@ -17,6 +17,7 @@ on:
     - cron: "47 * * * *"
     - cron: "30 23 * * *" # board day, the UTC day's numbers per board (as DEFAULT_BOARD_DAY_CRON)
     - cron: "23 0 * * *" # jobsinblr's Naukri jobs, daily at 05:53 IST, before the morning's reads (owner, 11 Dec)
+    - cron: "23 12 * * *" # and at 17:53 IST, so the day's postings reach feeds the same day (owner, 11 Dec)
   workflow_dispatch:
     inputs:
       task:
@@ -70,6 +71,11 @@ env:
   RELEVANCE_FIT: "1"
   FIT_MODEL: "gpt-4.1"
   APP_URL: ${{ secrets.APP_URL }}
+  # 11 Dec: Naukri's jobs in the feeds these jobs build (warm, the daily set), as on the web app and the worker
+  # (lib/site-flags.ts). Without them every nightly daily set was built without Naukri and came out empty for users
+  # whose jobs are mostly there (9-11 Dec).
+  ENABLE_NAUKRI: "1"
+  ENABLE_NAUKRI_APPLY: "1"
 
 jobs:
   discovery:
@@ -190,10 +196,12 @@ jobs:
 
   # jobsinblr.in's Naukri jobs (modules/jobs/jobsinblrIngest.ts; the site's owner permits reading its API, 9 Dec): new
   # ones of the last `days` are stored, ours that it still lists are stamped seen, each company's numbers are written.
-  # The hourly after-ingest reads the new ones with the model.
+  # The hourly after-ingest reads the new ones with the model. Then the companies it lists on a board we apply on and do
+  # not read yet are checked on the board's own API and added (scripts/discover-jobsinblr.ts); the hourly ingest reads
+  # their jobs from the board from then on (owner, 11 Dec: "all the job boards we apply to").
   jobsinblr:
     name: jobsinblr Naukri jobs
-    if: github.event.schedule == '23 0 * * *' || (github.event_name == 'workflow_dispatch' && inputs.task == 'jobsinblr')
+    if: github.event.schedule == '23 0 * * *' || github.event.schedule == '23 12 * * *' || (github.event_name == 'workflow_dispatch' && inputs.task == 'jobsinblr')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     concurrency:
@@ -213,6 +221,9 @@ jobs:
           days="${DAYS:-7}"
           [[ "$days" =~ ^[0-9]+$ ]] || { echo "days must be a number"; exit 1; }
           npx tsx scripts/import-jobsinblr-naukri.ts --write --days "$days"
+      - name: Companies on our boards
+        if: ${{ !cancelled() }}
+        run: npx tsx scripts/discover-jobsinblr.ts --write
 
   board-day:
     name: Board day
