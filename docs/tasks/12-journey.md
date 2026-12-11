@@ -8,7 +8,7 @@ Owner, 12 Dec: the journey prototype is the spec, "make the app fit like the des
 - **Do:** `docs/journey/TDD.md`: a guest session (cookie) that holds an uploaded resume, its parsed profile and today's matches without a `User`; the resume deleted when not signed in within a day; at the first right swipe, the two standing questions and WhatsApp OTP sign-in, then the guest's resume, profile, answers and the swiped job move to the new or existing user and the application is enqueued. Security (rate limits on guest uploads, no PII in logs), storage via `lib/storage.ts`, ARCHITECTURE sections to change.
 - **Design:** `design/journey.html` Onboarding; owner decisions of 5 Dec (WhatsApp number is the account).
 - **Done when:** the TDD is written with the sections `docs/naukri/TDD.md` has, and the owner has approved it.
-- Written 12 Dec: `docs/journey/TDD.md` (guest = a `User` marked `guest` behind its own cookie, swept 24 h after upload, claimed in `/api/auth/phone/verify`); waits on the owner's seven decisions in its §11.
+- Written 12 Dec, version 2 the same day (owner simplified: sign in before the first swipe, no guest swiping): `docs/journey/TDD.md` (guest = a `User` marked `guest` behind its own cookie, upload to code only, swept 24 h after upload, claimed in `/api/auth/phone/verify`); waits on the four open decisions in its §11.
 
 <a id="d1"></a>
 ## D1 — The journey's look in the app: tokens, type, the rules
@@ -43,9 +43,9 @@ Owner, 12 Dec: the journey prototype is the spec, "make the app fit like the des
 <a id="d5"></a>
 ## D5 — Resume first, sign in at the first Apply
 
-- **Do:** as D0's TDD decides (guest session, the two questions and the WhatsApp sheet at the first right swipe, the move to the user).
+- **Do:** as D0's TDD decides (guest session, the two questions and the WhatsApp sheet before the first swipe, the move to the user); splits into D5a and D5b (TDD §10) once approved.
 - **Design:** D0; `design/journey.html` Onboarding and the sign-in sheet.
-- **Done when:** as D0's TDD tests it: signed out, a resume shows matches; the first Apply asks the two things and the number, the code signs in, and the swiped job is applied to; an unsigned guest's resume is gone after a day.
+- **Done when:** as D0's TDD tests it (§7): signed out, a resume shows the count and the top cards; Start swiping asks the two things and the number, the code signs in and the deck opens; an unsigned guest's resume is gone after a day.
 
 <a id="d6"></a>
 ## D6 — The feed talks: Wingman's line, the reactions, the end of the list
