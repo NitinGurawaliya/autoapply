@@ -12,18 +12,6 @@ import { LETTERS, type DirectoryRow, type EmployerFilters, type HiringRow as Hir
 /** The letter a name key starts with, as shown: "a" → "A", "0" → "#". */
 export const letterLabel = (letter: string) => (letter === "0" ? "#" : letter.toUpperCase());
 
-/** "Companies >" above a title, one tap back up. */
-export function Crumbs() {
-  return (
-    <nav aria-label="Breadcrumb" className="mt-1 flex min-h-11 items-center gap-1">
-      <Link href="/companies" className="type-meta text-muted-foreground underline decoration-1 underline-offset-4">
-        Companies
-      </Link>
-      <Icon name="chevronRight" size={14} className="text-faint" />
-    </nav>
-  );
-}
-
 const ALL_LETTERS = [...LETTERS, "0"];
 
 /** A to Z and # as a grid of tiles (the directory, design/companies-v2.html 5): a letter with no company is grey text. */

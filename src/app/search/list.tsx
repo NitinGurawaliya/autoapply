@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { headers } from "next/headers";
 import Link from "next/link";
-import { ShareTopBar } from "@/app/j/[slug]/share-sections";
+import { PublicNav } from "@/components/site/public-nav";
 import { applyFromShare } from "@/app/j/[slug]/actions";
 import { getCurrentUser } from "@/lib/auth";
 import { departmentLabel } from "@/lib/department";
@@ -103,8 +103,8 @@ export async function Front({ signedIn }: { signedIn: boolean }) {
   const employers = overview.employers.slice(0, 6).map((employer) => ({ label: employer.label, count: employer.count, href: searchPath({ ...EMPTY, employer: employer.key }) }));
   return (
     <>
-      <ShareTopBar right={signedIn ? "feed" : "sign-in"} />
-      <h1 className="m-0 mt-3 type-hero lg:mt-6">Jobs in India</h1>
+      <PublicNav section="jobs" signedIn={signedIn} here="Jobs in India" parent={null} />
+      <h1 className="m-0 mt-1 type-hero lg:mt-4">Jobs in India</h1>
       <p className="m-0 mt-2 type-body text-muted-foreground">
         {n(overview.total)} job openings at {n(overview.companies)} companies. {n(overview.newIn3Days)} new in the last 3 days.
       </p>
@@ -142,19 +142,11 @@ export async function List({ params, user, hub }: { params: SearchParams; user: 
   const keep: Record<string, string> = {};
   if (params.cities.length) keep.city = params.cities.join(",");
   if (params.exp) keep.exp = params.exp;
-  const top = (
-    <div className="relative flex items-center justify-between gap-3">
-      <div className="flex-1">
-        <ShareTopBar right={null} />
-      </div>
-      <div className="flex items-center gap-4">
-        <SearchToggle q={params.q} keep={keep} />
-        <Link href={user ? "/feed" : "/sign-in"} className="flex min-h-11 items-center type-body underline decoration-1 underline-offset-4">
-          {user ? "Your feed" : "Sign in"}
-        </Link>
-      </div>
-    </div>
-  );
+  // Back's way up when the person came straight here: from a city's search to the city, else to all jobs.
+  const city = params.cities.length === 1 ? params.cities[0] : null;
+  const cityPage = city ? searchPath({ ...EMPTY, cities: [city] }) : null;
+  const parent = city && cityPage !== searchPath(params) ? { href: cityPage!, label: `Jobs in ${cityLabel(city)}` } : { href: "/search", label: "Jobs in India" };
+  const top = (here: string) => <PublicNav section="jobs" signedIn={Boolean(user)} here={here} parent={parent} extra={<SearchToggle q={params.q} keep={keep} />} />;
 
   // Signed out, typed searches count against the visitor's hour; signed in, every result page against the day.
   const limited = user ? await rateLimit(`search:user:${user.id}`, IN_PER_DAY, 24 * 3600) : params.q ? await rateLimit(`search:out:${await visitorKey()}`, OUT_PER_HOUR, 3600) : null;
@@ -162,7 +154,7 @@ export async function List({ params, user, hub }: { params: SearchParams; user: 
     const at = clockIn(limited.retryAfterSeconds);
     return (
       <>
-        {top}
+        {top("Search")}
         {user ? (
           <Message title={`That's ${IN_PER_DAY} pages today`}>More tomorrow. Your feed still has your matches.</Message>
         ) : (
@@ -180,24 +172,10 @@ export async function List({ params, user, hub }: { params: SearchParams; user: 
   const found = await searchJobs(params, user ? { userId: user.id } : null);
   const total = found.facets?.total ?? null;
   const title = titleOf(params, found.employer?.name ?? null);
-  const city = params.cities.length === 1 ? params.cities[0] : null;
   return (
     <>
-      {top}
-      <nav aria-label="Breadcrumb" className="mt-1 flex min-h-7 items-center gap-1.5 type-body text-muted-foreground">
-        <Link href="/search" className="underline decoration-1 underline-offset-4">
-          Jobs in India
-        </Link>
-        {city ? (
-          <>
-            <span aria-hidden="true">/</span>
-            <Link href={searchPath({ ...EMPTY, cities: [city] })} className="underline decoration-1 underline-offset-4">
-              {cityLabel(city)}
-            </Link>
-          </>
-        ) : null}
-      </nav>
-      <h1 className="m-0 mt-1 type-heading lg:type-hero">{title}</h1>
+      {top(title)}
+      <h1 className="m-0 type-heading lg:type-hero">{title}</h1>
       {total != null ? <p className="m-0 mt-1 type-body text-muted-foreground">{total === 0 ? "No open roles" : `${n(total)} open ${total === 1 ? "role" : "roles"}`}</p> : null}
       {hub && total ? <p className="m-0 mt-2 type-body lg:max-w-160">{introOf(params, found)}</p> : null}
       {hub && !user ? <JsonLd data={itemList(title, found.results)} /> : null}

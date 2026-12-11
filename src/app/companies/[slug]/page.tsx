@@ -5,7 +5,8 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { after } from "next/server";
 import { Screen } from "@/components/patterns/layout";
 import { applyFromShare } from "@/app/j/[slug]/actions";
-import { ShareNotice, ShareTopBar } from "@/app/j/[slug]/share-sections";
+import { ShareNotice } from "@/app/j/[slug]/share-sections";
+import { PublicNav } from "@/components/site/public-nav";
 import { getCurrentUser } from "@/lib/auth";
 import { cachedFeedScore } from "@/lib/feed-cache";
 import { statusMeta } from "@/lib/status-meta";
@@ -251,7 +252,7 @@ export default async function CompanyPage({ params, searchParams }: Props) {
           ],
         }}
       />
-      <ShareTopBar right={user ? "feed" : "sign-in"} />
+      <PublicNav section="companies" signedIn={Boolean(user)} here={employer.name} parent={{ href: "/companies", label: "Companies" }} />
       <CompanyHead
         name={employer.name}
         logoUrl={employer.logoUrl}

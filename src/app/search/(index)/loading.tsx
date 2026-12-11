@@ -1,12 +1,12 @@
 import { Screen } from "@/components/patterns/layout";
-import { ShareTopBar } from "@/app/j/[slug]/share-sections";
+import { PublicNav } from "@/components/site/public-nav";
 import { Skeleton } from "@/components/ui/eyebrow";
 
 // design/search.html 5: the page's shape in grey while a search runs.
 export default function SearchLoading() {
   return (
     <Screen className="px-5 lg:max-w-270">
-      <ShareTopBar right={null} />
+      <PublicNav section="jobs" signedIn={null} parent={null} />
       <Skeleton className="mt-2 h-4 w-2/5" />
       <Skeleton className="mt-3 h-8 w-4/5" />
       <Skeleton className="mt-2 h-4 w-1/4" />

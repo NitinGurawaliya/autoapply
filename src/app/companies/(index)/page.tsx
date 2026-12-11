@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Screen } from "@/components/patterns/layout";
-import { ShareTopBar } from "@/app/j/[slug]/share-sections";
+import { PublicNav } from "@/components/site/public-nav";
 import { getCurrentUser } from "@/lib/auth";
 import { absoluteUrl } from "@/lib/job-slug";
 import { directoryLetters, hiringMost } from "@/modules/jobs/employer-pages";
@@ -22,7 +22,7 @@ export default async function CompaniesPage() {
   return (
     <Screen className="px-5 pb-10 lg:max-w-270 lg:pb-16">
       <JsonLd data={{ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Companies", item: absoluteUrl("/companies") }] }} />
-      <ShareTopBar right={user ? "feed" : "sign-in"} />
+      <PublicNav section="companies" signedIn={Boolean(user)} here="Companies" parent={null} />
       <div className="mt-2 flex flex-col gap-4 lg:mt-8 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
         <h1 className="m-0 type-heading lg:type-hero">
           {total.toLocaleString("en-IN")} companies

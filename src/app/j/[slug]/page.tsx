@@ -20,7 +20,10 @@ import { headers } from "next/headers";
 import { applyFromShare } from "./actions";
 import { ApplySubmit } from "./apply-button";
 import { ShareClaim } from "./share-claim";
-import { OpenInBrowser, ShareAbout, ShareBar, ShareJobHeader, ShareMoreAt, ShareNotice, ShareOriginal, ShareScore, ShareSummary, ShareTopBar, SimilarJobs, SimilarJobsLoading } from "./share-sections";
+import { PublicNav } from "@/components/site/public-nav";
+import { companyPagesEnabled } from "@/lib/company-pages-gate";
+import { searchPagesEnabled } from "@/lib/search-pages-gate";
+import { OpenInBrowser, ShareAbout, ShareBar, ShareJobHeader, ShareMoreAt, ShareNotice, ShareOriginal, ShareScore, ShareSummary, SimilarJobs, SimilarJobsLoading } from "./share-sections";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -113,7 +116,12 @@ export default async function SharePage({ params, searchParams }: Props) {
   return (
     <Screen className="px-5">
       {posting ? <JsonLd data={posting} /> : null}
-      <ShareTopBar right={user ? "feed" : "sign-in"} />
+      <PublicNav
+        section="jobs"
+        signedIn={Boolean(user)}
+        here={job.title}
+        parent={companyPagesEnabled() && job.employer && job.employer.openJobs > 0 ? { href: `/companies/${job.employer.slug}`, label: job.employer.name } : searchPagesEnabled() ? { href: "/search", label: "Jobs in India" } : null}
+      />
       <ShareJobHeader
         job={job}
         score={

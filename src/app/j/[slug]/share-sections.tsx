@@ -5,7 +5,6 @@ import { buttonVariants } from "@/components/ui/button";
 import { Tag } from "@/components/ui/chip";
 import { Icon } from "@/components/ui/icons";
 import { CompanyMark } from "@/components/ui/marks";
-import { LogoMark } from "@/components/patterns/opening";
 import { boardLabel } from "@/lib/board-label";
 import { companyPagesEnabled } from "@/lib/company-pages-gate";
 import { describe, previewCount, type DescriptionBlock } from "@/lib/description";
@@ -18,24 +17,6 @@ import { formatSalary } from "@/modules/jobs/salary";
 
 // The share page's parts (design/share.html, Phase U): the same facts and description as the signed-in job page, set
 // out for someone who has no profile yet.
-
-/** Wordmark on the left; Sign in, or Your feed for someone signed in. */
-export function ShareTopBar({ right }: { right: "sign-in" | "feed" | null }) {
-  return (
-    <div className="flex h-13 flex-none items-center justify-between">
-      <LogoMark />
-      {right === "sign-in" ? (
-        <Link href="/sign-in" className="flex min-h-11 items-center type-body underline decoration-1 underline-offset-4">
-          Sign in
-        </Link>
-      ) : right === "feed" ? (
-        <Link href="/feed" className="flex min-h-11 items-center type-body underline decoration-1 underline-offset-4">
-          Your feed
-        </Link>
-      ) : null}
-    </div>
-  );
-}
 
 /**
  * "More at <company>" (C6, docs/companies/TDD.md 4.5): what the company is and how many roles it has open, a way from

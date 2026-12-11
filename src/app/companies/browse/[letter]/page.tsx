@@ -3,11 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { buttonVariants } from "@/components/ui/button";
 import { Screen } from "@/components/patterns/layout";
-import { ShareTopBar } from "@/app/j/[slug]/share-sections";
+import { PublicNav } from "@/components/site/public-nav";
 import { getCurrentUser } from "@/lib/auth";
 import { absoluteUrl } from "@/lib/job-slug";
 import { directoryLetter, directoryLetters, LETTERS } from "@/modules/jobs/employer-pages";
-import { Crumbs, DirectoryRows, JsonLd, letterLabel, LetterStrip, Pager } from "../../parts";
+import { DirectoryRows, JsonLd, letterLabel, LetterStrip, Pager } from "../../parts";
 
 type Props = { params: Promise<{ letter: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -47,8 +47,7 @@ export default async function LetterPage({ params, searchParams }: Props) {
           ],
         }}
       />
-      <ShareTopBar right={user ? "feed" : "sign-in"} />
-      <Crumbs />
+      <PublicNav section="companies" signedIn={Boolean(user)} here={`Companies starting with ${label}`} parent={{ href: "/companies", label: "Companies" }} />
       <header className="flex items-center gap-3.5">
         <span aria-hidden="true" className="flex size-16 flex-none items-center justify-center rounded-card bg-primary type-heading text-primary-foreground">
           {label}

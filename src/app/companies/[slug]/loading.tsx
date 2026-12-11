@@ -1,12 +1,12 @@
 import { Screen } from "@/components/patterns/layout";
-import { ShareTopBar } from "@/app/j/[slug]/share-sections";
+import { PublicNav } from "@/components/site/public-nav";
 import { Skeleton } from "@/components/ui/eyebrow";
 
 // design/companies-v2.html 9: the company page's shape in grey (cover, logo, name, the three numbers, tabs, roles).
 export default function CompanyLoading() {
   return (
     <Screen className="px-5 lg:max-w-270">
-      <ShareTopBar right={null} />
+      <PublicNav section="companies" signedIn={null} parent={null} />
       <div className="-mx-5 h-24 bg-sunk lg:mx-0 lg:h-37 lg:rounded-card" />
       <div className="-mt-9 lg:-mt-11 lg:flex lg:items-end lg:gap-5 lg:px-10">
         <Skeleton className="size-17 rounded-card ring-4 ring-background lg:size-24" />

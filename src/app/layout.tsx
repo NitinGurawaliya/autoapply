@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, Geist, Geist_Mono, Schibsted_Grotesk } from "next/font/google";
 import { ThemeProvider } from "next-themes";
+import { Suspense } from "react";
+import { NavTrail } from "@/components/site/nav-trail";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
@@ -58,6 +60,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           {children}
+          <Suspense fallback={null}>
+            <NavTrail />
+          </Suspense>
           <Toaster />
         </ThemeProvider>
       </body>
