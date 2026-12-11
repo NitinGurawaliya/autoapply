@@ -1,6 +1,6 @@
 # Resume first, sign in before the first swipe — technical design (Phase D: D0 for D5)
 
-Version 2, 12 Dec 2026 (version 1 the same day: guest swiping, sign-in at the first right swipe; the owner simplified it). Owner, 12 Dec: `design/journey.html` is the spec for the whole app; its Onboarding section starts with the resume, not an account. Owner, 5 Dec: the WhatsApp number is the account (ARCHITECTURE §6.26 Y10, Y11). This is the design D5 builds. ARCHITECTURE stays the source of truth: D5 copies the decisions here into the sections listed in §4.14 when it lands.
+Version 2, 12 Dec 2026, approved by the owner the same day (version 1 the same day: guest swiping, sign-in at the first right swipe; the owner simplified it). Owner, 12 Dec: `design/journey.html` is the spec for the whole app; its Onboarding section starts with the resume, not an account. Owner, 5 Dec: the WhatsApp number is the account (ARCHITECTURE §6.26 Y10, Y11). This is the design D5 builds. ARCHITECTURE stays the source of truth: D5 copies the decisions here into the sections listed in §4.14 when it lands.
 
 The flow (owner, 12 Dec, simplified):
 1. Signed out, the visitor uploads a resume ("No account yet. Your WhatsApp number, only when you send." / "Not signed in within a day? I delete the file.").
@@ -115,6 +115,7 @@ guest --cookie lost--> orphan --expiresAt passed--> deleted
 - No row exists before a resume is accepted: a visitor who only opens the upload page costs nothing and leaves nothing.
 - A failed read (not a PDF, no text, model refused) leaves no guest: the user made for it is deleted at once and the bytes are not kept.
 - A second upload by the same guest replaces the resume (today's replace rules, §9) within the upload limits.
+- Back within the day in the same browser: the cookie finds the guest and the visitor resumes where they left off (`/onboarding/resume` sends a guest with a profile on to `/onboarding/confirm`, their fixes and answers kept). After the sweep, or in another browser, nothing is left and they start from zero (owner, 12 Dec).
 - A request with both a signed-in session and a guest cookie is the signed-in user; the guest cookie is ignored there and cleared at the next guest route.
 
 ### 4.5 Sequence: upload, read, matches (signed out)
@@ -127,7 +128,7 @@ guest --cookie lost--> orphan --expiresAt passed--> deleted
 
 ### 4.6 Sequence: the sheet, sign-in and the move
 
-1. Sheet, step 1: notice period (Now, 30, 60, 90 days) and expected pay (₹ lakh a year). `PUT /api/guest/answers` writes `notice_period` and `expected_ctc` as the guest's answers, `source=user`, plus the defaults today's confirm writes (`current_ctc` `0` and notice `Immediate` under a year of experience, `employment_type`, `preferred_location`, `citizenship` from the resume's country). `accept_acknowledgements` is written only from its own line on this step (decision 2 in §11).
+1. Sheet, step 1: notice period (Now, 30, 60, 90 days) and expected pay (₹ lakh a year). `PUT /api/guest/answers` writes `notice_period` and `expected_ctc` as the guest's answers, `source=user`, plus the defaults today's confirm writes (`current_ctc` `0` and notice `Immediate` under a year of experience, `employment_type`, `preferred_location`, `citizenship` from the resume's country). `accept_acknowledgements` is written only from its own line on this step (see the note under §11).
 2. Sheet, step 2: the number. `POST /api/auth/phone/start` unchanged (purpose `signin`, its limits).
 3. The code: `POST /api/auth/phone/verify` checks it as today. Then, when the request carries a valid guest cookie, `claimGuest(guest, phone)` in one transaction under `pg_advisory_xact_lock(hashtext('guest-claim:' || phoneKey))`:
    - **Nobody holds the number:** the guest is the account. `User.createdVia` → `phone_web`; `WhatsAppLink` made as `createPhoneUser` does (`source phone_code`, `consentAt` now); a number in `WHATSAPP_TEST_NUMBERS` sets `Profile.isTest = true` (`phoneUserIsTest`); `GuestSession` deleted. No row moves.
@@ -271,7 +272,7 @@ All behind `GUEST_ONBOARDING=1` (else 404). Errors are `{ error: code }`.
 
 | Risk | Mitigation |
 |---|---|
-| Model cost from scripted uploads | Per-address, per-guest and total limits before any model call; `guest_fit_jobs`; the total is the ceiling. A bot check (Turnstile) would be a new library; only if the numbers show abuse (decision 4). |
+| Model cost from scripted uploads | Per-address, per-guest and total limits before any model call; `guest_fit_jobs`; the total is the ceiling. A bot check (Turnstile) would be a new library; only if the numbers show abuse (decision 7). |
 | A guest reaches an account route | Fails closed by design (§3 c); `guest-test` checks `getCurrentUser` is null and `/api/swipes` is 401. |
 | A guest swept after claim | `deleteGuest` refuses unless `createdVia = 'guest'`; the claim changes it in the same transaction. |
 | A background loop works for guests | The §4.9 list; `warmFeeds` excluded in D5; any loop missed costs a model call, never an application. |
@@ -291,16 +292,18 @@ D5 in [docs/tasks/12-journey.md](../tasks/12-journey.md#d5) builds this design. 
 
 ## 11. Decisions
 
-Closed with the owner, 12 Dec:
-- The guest exists only from the upload to the code; no guest swipes, no saved right swipe, nothing but the resume, the profile and the two answers to move.
-- The two standing questions sit on the sign-in sheet, just before the number, before the first swipe.
-- On an existing number, the new resume replaces the old one (today's replace rules keep the person's details and the user's own answers).
+Closed with the owner, 12 Dec (the simplified flow):
+1. The guest exists only from the upload to the code; no guest swipes, no saved right swipe, nothing but the resume, the profile and the two answers to move.
+2. The two standing questions sit on the sign-in sheet, just before the number, before the first swipe.
+3. On an existing number, the new resume replaces the old one (today's replace rules keep the person's details and the user's own answers).
 
-Open until approved:
-1. **The guest is a `User` row marked `guest`, reached only by its own cookie** (§3 c), not a separate store and not a signed-in session; deleted 24 hours after the upload (not after the last visit) by a sweep every 30 minutes, so at most 24 h 30 min.
-2. **Only notice period and expected pay are asked.** Current CTC: `0` under a year of experience as today; otherwise asked on the first form that needs it (never guessed). `accept_acknowledgements`: a pre-ticked line on the sheet's first step, as today's confirm screen pre-ticks it, or asked on the first form that needs it.
-3. **The starting limits** in §4.8 (5 an hour and 15 a day per address, 3 per guest, 1000 a day in total, 200 in the first week; 60 jobs judged per guest).
-4. **No bot check (captcha) at launch**; added only if the numbers show abuse.
+Closed with the owner, 12 Dec (approved as written):
+4. **The guest is a `User` row marked `guest`, reached only by its own cookie** (§3 c), not a separate store and not a signed-in session; deleted 24 hours after the upload (not after the last visit) by a sweep every 30 minutes, so at most 24 h 30 min. Back within the day in the same browser, the visitor resumes where they left off (the cookie finds the guest; `/onboarding/resume` sends them on to `/onboarding/confirm`); otherwise everything is gone and they start from zero.
+5. **Only notice period and expected pay are asked on the sheet.** Current CTC: `0` under a year of experience as today; otherwise asked on the first form that needs it (never guessed).
+6. **The starting limits** in §4.8 (5 an hour and 15 a day per address, 3 per guest, 1000 a day in total, 200 in the first week; 60 jobs judged per guest).
+7. **No bot check (captcha) at launch**; added only if the numbers show abuse.
+
+Left to D5 (not covered by the approval): `accept_acknowledgements` as a pre-ticked line on the sheet's first step (as today's confirm screen pre-ticks it) or asked on the first form that needs it. Until the owner picks, D5 builds the pre-ticked line, today's behaviour.
 
 ---
 

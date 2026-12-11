@@ -408,7 +408,7 @@ Onboarding on WhatsApp and the phone number as the account (owner, 5 Dec): desig
 
 ## Phase D — The journey, built to the prototype (owner, 12 Dec)
 
-- [~] [D0 — TDD: resume first, sign in before the first swipe](tasks/12-journey.md#d0)
+- [x] [D0 — TDD: resume first, sign in before the first swipe](tasks/12-journey.md#d0)
 - [x] [D1 — The journey's look in the app: tokens, type, the rules](tasks/12-journey.md#d1)
 - [x] [D2 — Wingman's face: the mark with eyes, eight expressions](tasks/12-journey.md#d2)
 - [ ] [D3 — The landing page as the journey draws it](tasks/12-journey.md#d3)
