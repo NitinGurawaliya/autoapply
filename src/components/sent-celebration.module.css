@@ -1,0 +1,14 @@
+/* The Sent screen (Phase D, D7; design/journey.html .tally and .quip). Wingman's orange is the "0 typed by you" tile
+   and the rule beside its line about the form; ink on it in both themes, as the prototype draws it. */
+.typed {
+  background: var(--wing, #e2733f);
+  color: #1a1814;
+}
+.typed small {
+  color: #1a1814;
+}
+.line {
+  border-left: 3px solid var(--wing, #e2733f);
+  padding-left: 12px;
+  white-space: pre-line;
+}

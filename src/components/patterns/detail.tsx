@@ -1,39 +1,42 @@
 import type { ReactNode } from "react";
 import { cn } from "cn";
+import { WingmanFace, type Expression } from "@/components/brand/face";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Icon } from "@/components/ui/icons";
 import { SourceBadge, SOURCES } from "@/components/ui/source-badge";
 
-// The parts of the application detail page (design/detail.html).
+// The parts of the application detail page (design/detail.html; since Phase D, design/journey.html Applications).
 
-/** "What happened / What you can do": the card for anything not sent. */
+/**
+ * Where an application that was not sent stands, as a sticker (Phase D, D8; design/journey.html STK,
+ * design/personality-app.html sections 8 and 9): Wingman's face and what it says. "sad" for didn't go through, dashed
+ * as every "didn't go through" is, with the plain reason; "think" for needs you, on a sunk fill, saying why the question
+ * is the user's. What the user can do follows under it.
+ */
 export function FailureCard({
-  eyebrow = "What happened",
+  expression = "sad",
   headline,
   text,
   actions,
   note,
 }: {
-  eyebrow?: string;
+  expression?: Extract<Expression, "sad" | "think" | "idle">;
   headline: string;
   text?: string | null;
   actions?: ReactNode;
   note?: string;
 }) {
+  const sad = expression === "sad";
   return (
-    <section
-      aria-label="Where this stands"
-      className="mt-6 box-border flex flex-col gap-2.5 rounded-card bg-surface p-5 shadow-lift"
-    >
-      <Eyebrow>{eyebrow}</Eyebrow>
-      <h2 className="m-0 text-xl leading-[1.25] font-semibold ">{headline}</h2>
-      {text ? <p className="m-0 type-body leading-normal">{text}</p> : null}
-      {actions ? (
-        <>
-          <Eyebrow className="mt-1.5">What you can do</Eyebrow>
-          {actions}
-        </>
-      ) : null}
+    <section aria-label="Where this stands" data-sticker={expression} className="mt-6 flex flex-col gap-3.5">
+      <div className={cn("flex items-start gap-3.5 rounded-card p-4", sad ? "border border-dashed border-dash" : "bg-sunk")}>
+        <WingmanFace expression={expression} size={64} />
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h2 className="m-0 type-section">{headline}</h2>
+          {text ? <p className="m-0 type-body text-muted-foreground">{text}</p> : null}
+        </div>
+      </div>
+      {actions}
       {note ? <p className="m-0 type-meta leading-[1.45] text-muted-foreground">{note}</p> : null}
     </section>
   );

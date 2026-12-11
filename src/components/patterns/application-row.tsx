@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icons";
 import { CompanyMark, StatusMark } from "@/components/ui/marks";
 import { AgentStatus } from "@/components/patterns/agent-status";
 
@@ -117,7 +116,7 @@ export function SentRow({ href, current, company, logoUrl, role, when }: { href:
   );
 }
 
-/** Didn't go through: dashed, with the reason and what to do (Retry, or nothing). */
+/** Didn't go through: dashed, with the dashed status, the reason and what to do (Retry, or nothing). */
 export function FailedRow({
   href,
   current,
@@ -148,9 +147,12 @@ export function FailedRow({
           <span className="type-body font-semibold">
             {role} · {company}
           </span>
-          <span className="flex items-center gap-1.5 type-meta text-muted-foreground">
-            <Icon name="info" size={14} className="flex-none" />
-            {reason}
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 type-meta text-muted-foreground">
+            {/* Dashed, as every "didn't go through" is (design/journey.html .st.fail, Phase D8). */}
+            <span data-status="failed" className="inline-flex h-6 flex-none items-center rounded-tag border border-dashed border-dash px-2 font-medium">
+              Didn&apos;t go through
+            </span>
+            <span className="min-w-0">{reason}</span>
           </span>
         </div>
       </Link>
