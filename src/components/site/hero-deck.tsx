@@ -1,7 +1,7 @@
 import { cn } from "cn";
-import { WingmanFace } from "@/components/brand/face";
 import { CompanyMark } from "@/components/ui/marks";
 import { PhoneLoop } from "@/components/site/media";
+import { Drift, MoodFace } from "@/components/site/motion";
 import styles from "./hero.module.css";
 
 // The landing page's hero pieces (design/journey.html Landing, D3): Wingman saying hello above the headline, and the
@@ -9,12 +9,13 @@ import styles from "./hero.module.css";
 
 export type DeckCard = { id: string; title: string; company: string; logoUrl: string | null; location: string; experience: string; posted: string };
 
-/** "Hi, I'm Wingman." The face pops in (scale and a small turn), then the bubble beside it (hero.module.css). */
+/** "Hi, I'm Wingman." The face pops in (scale and a small turn), then the bubble beside it (hero.module.css). Inside a
+ * StartsMood, the face reacts to the buttons under the headline. */
 export function Hello() {
   return (
     <div className="inline-flex items-center gap-4">
       <span className={cn("flex rounded-card shadow-lift", styles.pop)}>
-        <WingmanFace size={76} expression="idle" />
+        <MoodFace size={76} />
       </span>
       <p className={cn("relative m-0 max-w-75 rounded-panel bg-surface px-4 py-3 text-left text-base leading-snug shadow-soft", styles.say)}>
         <span aria-hidden="true" className="absolute top-1/2 -left-1.5 -mt-1.75 size-3.5 rotate-45 bg-surface" />
@@ -36,14 +37,15 @@ const SPOTS = [
   { left: "80.5%", top: 520 },
 ];
 
-/** The phone with the swipe clip, on the sunk panel, and today's real open jobs around it (wide screens only). */
+/** The phone with the swipe clip, on the sunk panel, and today's real open jobs floating around it (wide screens only). */
 export function HeroScene({ jobs }: { jobs: DeckCard[] }) {
   return (
     <div className="relative mt-14 h-160">
       <div aria-hidden="true" className="absolute inset-x-0 top-37.5 bottom-0 rounded-t-[2.5rem] bg-sunk" />
       {jobs.slice(0, SPOTS.length).map((job, index) => (
-        <div
+        <Drift
           key={job.id}
+          delay={index * 1.3}
           style={SPOTS[index]}
           className="absolute z-2 hidden -translate-x-1/2 -translate-y-1/2 items-center gap-2.5 rounded-panel bg-surface py-2.5 pr-3.5 pl-2.5 text-left shadow-lift lg:flex"
         >
@@ -56,7 +58,7 @@ export function HeroScene({ jobs }: { jobs: DeckCard[] }) {
               {job.title}
             </span>
           </span>
-        </div>
+        </Drift>
       ))}
       <PhoneLoop name="phone-swipe" label="Swiping right on a job card, and Sent" className="absolute top-0 left-1/2 z-3 w-75 -translate-x-1/2" />
     </div>

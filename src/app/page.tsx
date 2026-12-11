@@ -5,6 +5,7 @@ import path from "node:path";
 import { JsonLd } from "@/components/patterns/json-ld";
 import { SiteFooter, SiteHeader, Starts, Ticks, Wrap } from "@/components/site/chrome";
 import { Hello, HeroScene, type DeckCard } from "@/components/site/hero-deck";
+import { StartsMood } from "@/components/site/motion";
 import { Boards, Close, Demo, Features, Hiring, HowItWorks, InCharge, Numbers, PhotoCredit, Questions, WhatsAppSection } from "@/components/site/landing";
 import { daysSince, postedLabel } from "@/lib/job-facts";
 import { absoluteUrl } from "@/lib/job-slug";
@@ -62,7 +63,7 @@ export default async function LandingPage() {
       <SiteHeader />
       <main className="overflow-x-clip bg-background text-foreground">
         <Wrap>
-          <section className="pt-16 text-center">
+          <StartsMood className="pt-16 text-center">
             <Hello />
             <h1 className="mx-auto mt-6 mb-5 max-w-245 type-banner">
               You&apos;ve typed your name into <em className="text-primary not-italic">enough</em> job forms.
@@ -73,7 +74,7 @@ export default async function LandingPage() {
             <Starts />
             <Ticks />
             <HeroScene jobs={cards} />
-          </section>
+          </StartsMood>
         </Wrap>
         <Numbers
           items={[

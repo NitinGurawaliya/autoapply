@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { Wings } from "@/components/brand/logo";
 import { WingmanFace, type Expression } from "@/components/brand/face";
 import { buttonVariants } from "@/components/ui/button";
+import { Reveal } from "@/components/site/motion";
 import { Icon } from "@/components/ui/icons";
 import { whatsappStartUrl } from "@/lib/site";
 
@@ -26,7 +27,7 @@ export function Kick({ children, expression = "idle", className }: { children: R
   );
 }
 
-/** A section's head: Wingman's line, the headline, and the line under it. */
+/** A section's head: Wingman's line, the headline, and the line under it; it rises in on scroll. */
 export function SectionHead({
   kick,
   expression,
@@ -43,11 +44,11 @@ export function SectionHead({
   className?: string;
 }) {
   return (
-    <div className={cn(center && "text-center", className)}>
+    <Reveal className={cn(center && "text-center", className)}>
       {kick ? <Kick expression={expression}>{kick}</Kick> : null}
       <h2 className="m-0 mb-4 type-headline">{title}</h2>
       {sub ? <p className={cn("m-0 max-w-140 text-lg opacity-75", center && "mx-auto")}>{sub}</p> : null}
-    </div>
+    </Reveal>
   );
 }
 
@@ -66,7 +67,7 @@ const big = "h-13 px-6 text-base";
 /** Opens WhatsApp with "Hi" typed to our number. `lead` is the filled button (a phone's main action). */
 export function WhatsAppStart({ lead = false, className, children = "Start on WhatsApp" }: { lead?: boolean; className?: string; children?: ReactNode }) {
   return (
-    <a href={whatsappStartUrl()} target="_blank" rel="noopener noreferrer" className={cn(buttonVariants({ variant: lead ? "primary" : "plain", size: "lg" }), className)}>
+    <a href={whatsappStartUrl()} data-cta="wink" target="_blank" rel="noopener noreferrer" className={cn(buttonVariants({ variant: lead ? "primary" : "plain", size: "lg" }), className)}>
       <ChatIcon />
       {children}
     </a>
@@ -76,7 +77,7 @@ export function WhatsAppStart({ lead = false, className, children = "Start on Wh
 /** The one action: see the jobs that fit, which starts with the resume. */
 export function JobsStart({ className, children = "See jobs that fit me" }: { className?: string; children?: ReactNode }) {
   return (
-    <Link href="/sign-in" className={cn(buttonVariants({ variant: "primary", size: "lg" }), big, "shadow-[0_12px_28px_-12px] shadow-primary/70", className)}>
+    <Link href="/sign-in" data-cta="wow" className={cn(buttonVariants({ variant: "primary", size: "lg" }), big, "shadow-[0_12px_28px_-12px] shadow-primary/70", className)}>
       {children}
     </Link>
   );

@@ -1,26 +1,29 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { WingmanFace } from "@/components/brand/face";
 import { CompanyMark } from "@/components/ui/marks";
 import { Cover, JobsStart, SectionHead, Starts, Ticks, WhatsAppStart } from "@/components/site/chrome";
 import { DemoVideo, PhoneLoop } from "@/components/site/media";
+import { BoardMarquee, CountUp, MoodFace, Reveal, StartsMood } from "@/components/site/motion";
 import { dateLabel, type Post } from "@/lib/content";
 import type { EmployerRow } from "@/modules/jobs/employer-pages";
 
 // The landing page's sections below the hero (design/journey.html Landing, D3), in the order the page shows them.
 // Wingman speaks in the first person: his face and a line over every section head. The clips and pictures (L2) are
 // made from placeholder data; the counts and companies are real. The two photos are from Unsplash (credited in Close).
+// Section heads and cards rise in as they scroll into view (motion.tsx), cards 60 ms apart.
 
 const count = (n: number) => n.toLocaleString("en-IN");
 
-/** The four numbers, edge to edge under the hero. */
+/** The four numbers, edge to edge under the hero; they count up when they come into view. */
 export function Numbers({ items }: { items: Array<{ value: string; label: string }> }) {
   return (
     <dl className="m-0 grid grid-cols-2 gap-px border-y border-line bg-line lg:grid-cols-4">
       {items.map((item) => (
         <div key={item.label} className="flex flex-col-reverse bg-background px-5 py-6.5">
           <dt className="type-body text-muted-foreground">{item.label}</dt>
-          <dd className="m-0 type-score max-lg:text-[1.75rem]">{item.value}</dd>
+          <dd className="m-0 type-score max-lg:text-[1.75rem]">
+            <CountUp value={item.value} />
+          </dd>
         </div>
       ))}
     </dl>
@@ -44,15 +47,7 @@ export function Boards() {
   return (
     <section className="pt-11 text-center">
       <p className="m-0 mb-4.5 type-body text-muted-foreground">Nine job boards. Nine kinds of forms. I fill all of them.</p>
-      <ul className="m-0 flex list-none flex-wrap justify-center gap-x-7.5 gap-y-3.5 p-0">
-        {BOARDS.map(([name, file]) => (
-          <li key={name} className="inline-flex items-center gap-2.25 font-semibold opacity-80">
-            {/* eslint-disable-next-line @next/next/no-img-element -- a small static icon; next/image adds nothing here */}
-            <img src={`/boards/${file}`} alt="" width={28} height={28} className="size-7 rounded-tag object-contain" />
-            {name}
-          </li>
-        ))}
-      </ul>
+      <BoardMarquee boards={BOARDS} />
     </section>
   );
 }
@@ -62,7 +57,9 @@ export function Demo() {
   return (
     <section className="pt-27.5">
       <SectionHead center kick="Watch me apply" expression="read" title="From a job to Sent in 30 seconds. You type nothing." />
-      <DemoVideo />
+      <Reveal>
+        <DemoVideo />
+      </Reveal>
     </section>
   );
 }
@@ -79,7 +76,7 @@ function PhoneStill({ src, alt }: { src: string; alt: string }) {
 
 function Step({ n, time, title, children, art }: { n: number; time: string; title: string; children: ReactNode; art: ReactNode }) {
   return (
-    <li className="overflow-hidden rounded-card bg-surface shadow-soft">
+    <Reveal as="li" index={n - 1} className="overflow-hidden rounded-card bg-surface shadow-soft">
       <div className="flex h-90 items-end justify-center overflow-hidden bg-sunk pt-8.5">{art}</div>
       <div className="px-6 pt-5.5 pb-6.5">
         <span className="type-body text-muted-foreground">
@@ -88,7 +85,7 @@ function Step({ n, time, title, children, art }: { n: number; time: string; titl
         <h3 className="m-0 my-1.5 type-section lg:text-[1.4375rem]">{title}</h3>
         <p className="m-0 text-muted-foreground">{children}</p>
       </div>
-    </li>
+    </Reveal>
   );
 }
 
@@ -107,13 +104,13 @@ export function HowItWorks({ minutes }: { minutes: number }) {
           On the company&apos;s own careers page. If a question truly needs you, I ask.
         </Step>
       </ol>
-      <div className="mt-7 flex flex-wrap items-center justify-between gap-5 rounded-panel bg-sunk px-7 py-6">
+      <Reveal className="mt-7 flex flex-wrap items-center justify-between gap-5 rounded-panel bg-sunk px-7 py-6">
         <span className="flex flex-col">
           <span className="text-xl font-semibold tracking-tight">20 applications by hand is about 7 hours.</span>
           <span className="text-muted-foreground">With me it is 20 swipes. Free, 12 a day.</span>
         </span>
         <JobsStart />
-      </div>
+      </Reveal>
     </section>
   );
 }
@@ -122,9 +119,9 @@ export function HowItWorks({ minutes }: { minutes: number }) {
 export function WhatsAppSection({ number, qr }: { number: string; qr: boolean }) {
   return (
     <section id="whatsapp" className="grid scroll-mt-24 items-center gap-15 pt-27.5 lg:grid-cols-2">
-      <div className="relative h-150 overflow-hidden rounded-card bg-inverse dark:bg-sunk">
+      <Reveal className="relative h-150 overflow-hidden rounded-card bg-inverse dark:bg-sunk">
         <PhoneLoop name="phone-whatsapp" label="A WhatsApp chat with Wingman: hi, a resume, a job card, Apply, and Sent" className="absolute top-13.5 left-1/2 z-1 w-70 -translate-x-1/2" />
-      </div>
+      </Reveal>
       <div>
         <SectionHead kick="Or just text me" title="The whole thing works on WhatsApp." sub="Say hi, send your resume, answer three questions. Jobs arrive as cards; tap Apply." />
         <div className="mt-7 flex flex-wrap items-center gap-4.5">
@@ -143,16 +140,16 @@ export function WhatsAppSection({ number, qr }: { number: string; qr: boolean })
   );
 }
 
-function Feature({ title, children, picture, alt }: { title: string; children: ReactNode; picture: string; alt: string }) {
+function Feature({ index, title, children, picture, alt }: { index: number; title: string; children: ReactNode; picture: string; alt: string }) {
   return (
-    <li className="rounded-card bg-surface p-4.5 shadow-soft">
+    <Reveal as="li" index={index} className="rounded-card bg-surface p-4.5 shadow-soft">
       <div className="h-55 overflow-hidden rounded-panel bg-sunk px-4.5 pt-4.5">
         {/* eslint-disable-next-line @next/next/no-img-element -- a static picture of the product, already sized for its box */}
         <img src={`/landing/${picture}`} alt={alt} loading="lazy" className="block w-full rounded-t-control shadow-lift" />
       </div>
       <h3 className="m-0 mx-1 mt-4.5 mb-1 text-xl font-semibold tracking-tight">{title}</h3>
       <p className="m-0 mx-1 mb-1.5 text-muted-foreground">{children}</p>
-    </li>
+    </Reveal>
   );
 }
 
@@ -161,13 +158,13 @@ export function Features() {
     <section className="pt-27.5">
       <SectionHead center kick="What I do for you" expression="happy" title="Type it once. Never again." />
       <ul className="m-0 mt-11 grid list-none gap-5 p-0 lg:grid-cols-3">
-        <Feature title="Jobs that fit, with the reason" picture="still-feed-card.webp" alt="A job card in the feed: 86 match, what you have, what is missing and why it fits">
+        <Feature index={0} title="Jobs that fit, with the reason" picture="still-feed-card.webp" alt="A job card in the feed: 86 match, what you have, what is missing and why it fits">
           A match number and one line on why. Roles that aren&apos;t yours are kept out.
         </Feature>
-        <Feature title="Answer a question once" picture="still-form-filled.webp" alt="The recruiter's form filled in, each answer marked Resume, You, AI draft or Best guess">
+        <Feature index={1} title="Answer a question once" picture="still-form-filled.webp" alt="The recruiter's form filled in, each answer marked Resume, You, AI draft or Best guess">
           Reused when another form asks the same thing. Every answer shows where it came from.
         </Feature>
-        <Feature title="One list of everything sent" picture="still-application-detail.webp" alt="An application after it was sent: every answer with where it came from, and the Sent check">
+        <Feature index={2} title="One list of everything sent" picture="still-application-detail.webp" alt="An application after it was sent: every answer with where it came from, and the Sent check">
           Each application with its answers and a receipt of what was sent.
         </Feature>
       </ul>
@@ -199,14 +196,14 @@ export function InCharge() {
       <div className="relative mx-auto box-border w-full max-w-295 px-5">
         <SectionHead kick="You stay in charge" expression="side" title="You see every answer I give." sub="And there are things I never do." />
         <ul className="m-0 mt-10 grid list-none gap-4 p-0 lg:grid-cols-3">
-          {rules.map(([mark, title, sub]) => (
-            <li key={title} className="rounded-panel bg-black/45 p-5.5 backdrop-blur-xs">
+          {rules.map(([mark, title, sub], index) => (
+            <Reveal as="li" key={title} index={index} className="rounded-panel bg-black/45 p-5.5 backdrop-blur-xs">
               <span aria-hidden="true" className="inline-flex size-5.5 items-center justify-center rounded-[50%] bg-white text-xs font-semibold text-black">
                 {mark}
               </span>
               <span className="mt-3 mb-1 block text-lg font-semibold tracking-tight">{title}</span>
               <span className="text-white/70">{sub}</span>
-            </li>
+            </Reveal>
           ))}
         </ul>
       </div>
@@ -220,8 +217,8 @@ export function Hiring({ employers, openJobs, companies }: { employers: Employer
     <section className="pt-25">
       <SectionHead center kick="Who's hiring" expression="wow" title={`${count(openJobs)} open jobs in India`} />
       <ul className="m-0 mt-9 grid list-none grid-cols-2 gap-3 p-0 lg:grid-cols-4">
-        {employers.slice(0, 8).map((row) => (
-          <li key={row.slug}>
+        {employers.slice(0, 8).map((row, index) => (
+          <Reveal as="li" key={row.slug} index={index}>
             <Link href={`/companies/${row.slug}`} className="flex items-center gap-3 rounded-panel bg-surface p-3.5 shadow-soft active:bg-sunk">
               <CompanyMark name={row.name} logoUrl={row.logoUrl} size={40} />
               <span className="flex min-w-0 flex-1 flex-col">
@@ -231,7 +228,7 @@ export function Hiring({ employers, openJobs, companies }: { employers: Employer
                 <span className="type-meta text-muted-foreground">{count(row.openIndia)} open jobs</span>
               </span>
             </Link>
-          </li>
+          </Reveal>
         ))}
       </ul>
       <p className="m-0 mt-5 text-center">
@@ -258,8 +255,10 @@ const QUESTIONS: Array<[string, string]> = [
 export function Questions() {
   return (
     <section className="pt-27.5">
-      <h2 className="m-0 text-center type-headline">Questions</h2>
-      <div className="mx-auto mt-10 max-w-190">
+      <Reveal>
+        <h2 className="m-0 text-center type-headline">Questions</h2>
+      </Reveal>
+      <Reveal className="mx-auto mt-10 max-w-190">
         {QUESTIONS.map(([question, answer], index) => (
           <details key={question} open={index === 0} className="group border-b border-line-strong py-4.5">
             <summary className="flex cursor-pointer list-none justify-between gap-3 text-lg font-semibold [&::-webkit-details-marker]:hidden">
@@ -274,20 +273,20 @@ export function Questions() {
             <p className="m-0 mt-2 text-muted-foreground">{answer}</p>
           </details>
         ))}
-      </div>
+      </Reveal>
     </section>
   );
 }
 
-/** The last word, on the window photo: Wingman's face, the line, the two ways to start. */
+/** The last word, on the window photo: Wingman's face (reacting to the buttons), the line, the two ways to start. */
 export function Close() {
   return (
     <section className="relative mt-27.5 overflow-hidden py-27.5 text-center text-white lg:py-37.5">
       <Photo src="/landing/photo-window.jpg" position="center 55%" />
-      <div className="relative mx-auto box-border w-full max-w-295 px-5">
-        <span className="mx-auto mb-6.5 flex w-fit rounded-card shadow-lift">
-          <WingmanFace size={80} expression="happy" />
-        </span>
+      <StartsMood className="relative mx-auto box-border w-full max-w-295 px-5">
+        <Reveal className="mx-auto mb-6.5 flex w-fit rounded-card shadow-lift">
+          <MoodFace size={80} rest="happy" />
+        </Reveal>
         <h2 className="m-0 mb-5.5 type-banner">
           You find the job.
           <br />
@@ -295,7 +294,7 @@ export function Close() {
         </h2>
         <Starts onPhoto />
         <Ticks className="text-white/85" />
-      </div>
+      </StartsMood>
     </section>
   );
 }
