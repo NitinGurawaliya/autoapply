@@ -1,0 +1,75 @@
+# Phase D — The journey: Wingman's face, voice and flow, built to the prototype
+
+Owner, 12 Dec: the journey prototype is the spec, "make the app fit like the design". `design/journey.html` (the artifact "Wingman: the whole journey", copied with its media) wins where it differs from look B or DESIGN.md: white page, heavy display type, orange in Wingman's lines and the "0 typed by you" tile, the face with eight expressions, stickers for failure and end states, the receipt. `design/personality-app.html` adds the dark versions of the app screens and the face's rules. D1 records this in DESIGN.md and ui-craft. D2 and D1 come first; D3 to D9 then touch separate files and can run apart; D5 needs its TDD (D0) first.
+
+<a id="d0"></a>
+## D0 — TDD: resume first, sign in at the first Apply
+
+- **Do:** `docs/journey/TDD.md`: a guest session (cookie) that holds an uploaded resume, its parsed profile and today's matches without a `User`; the resume deleted when not signed in within a day; at the first right swipe, the two standing questions and WhatsApp OTP sign-in, then the guest's resume, profile, answers and the swiped job move to the new or existing user and the application is enqueued. Security (rate limits on guest uploads, no PII in logs), storage via `lib/storage.ts`, ARCHITECTURE sections to change.
+- **Design:** `design/journey.html` Onboarding; owner decisions of 5 Dec (WhatsApp number is the account).
+- **Done when:** the TDD is written with the sections `docs/naukri/TDD.md` has, and the owner has approved it.
+
+<a id="d1"></a>
+## D1 — The journey's look in the app: tokens, type, the rules
+
+- **Do:** `src/app/globals.css` (look B light: page white, `sun` fill, ink and muted as the prototype; dark kept), `src/app/layout.tsx` (Schibsted 400 to 900), the display utilities for the heavy headings, `docs/DESIGN.md` (a "Journey" section: what the prototype changed and why, owner 12 Dec), `.claude/skills/ui-craft/SKILL.md` (heavy display weights and orange in Wingman's lines allowed where the journey draws them).
+- **Design:** `design/journey.html`; `design/personality-app.html` section 1.
+- **Done when:** `/feed` and `/applications` show the white page and the new headings at 390 px and 1440 px, light and dark; `npm run typecheck && npm run lint` pass; ui-lint baseline rewritten in the same change.
+- Done 12 Dec: look b light page white, sunk #f5f4f1, radii 12/24, deeper lift; type-banner/headline 900, heading 32/800, score 40/900 (globals.css); DESIGN.md "The journey", ui-craft note. Checked sign-in and /dev/ui at 390 and 1440, light and dark; /feed needs a sign-in, not checked.
+
+<a id="d2"></a>
+## D2 — Wingman's face: the mark with eyes, eight expressions
+
+- **Do:** `src/components/brand/face.tsx` (`WingmanFace` with `expression`: idle, read, wow, wink, happy, side, think, sad, sleepy; sizes 28 to 76; blink, eyes follow the pointer, glance on touch, nothing moves under reduced motion), `src/components/brand/logo.tsx` and `src/components/patterns/top-bar.tsx`, `opening.tsx`, `site-header.tsx` (the logo gets the face), `/dev/ui` gallery entry.
+- **Design:** `design/personality-app.html` section 1; `design/journey.html` Voice page.
+- **Done when:** the gallery shows all nine expressions light and dark; the top bars and the site header show the face; reduced motion stops blink and scan; typecheck, lint, ui-lint pass.
+- Done 12 Dec: components/brand/face.tsx + face.module.css (WingmanFace, FaceLogo; 9 expressions, pointer follow, glance on touch, reduced motion); face in opening LogoMark, site-header, public-nav, chrome footer; gallery section. face.tsx 0 ui-lint hits.
+
+<a id="d3"></a>
+## D3 — The landing page as the journey draws it
+
+- **Do:** `src/app/page.tsx`, `src/components/site/landing.tsx`, `chrome.tsx`, `hero-deck.tsx`, `site-header.tsx`: Wingman's hello above "You've typed your name into enough job forms.", the face beside every section heading, the journey's copy for each section, the FAQ's first question, the closing face; the boards, demo and phone loops stay as they are.
+- **Design:** `design/journey.html` Landing.
+- **Done when:** `/` signed out matches the prototype at 1440 px and 390 px with no sideways scroll; eslint clean on the changed files; ui-lint gains no failure.
+
+<a id="d4"></a>
+## D4 — Onboarding screens as the journey draws them
+
+- **Do:** `src/app/onboarding/resume/*` (hello line, the upload with its two promises, the reading checklist with the scanning face), `src/app/onboarding/confirm/*` ("This is you?": four rows, That's me / Fix something), `src/components/patterns/daily-reveal.tsx` ("Checked N open jobs", the wide-eyed face, the count). Signed-in flow only; D5 moves it before sign-in.
+- **Design:** `design/journey.html` Onboarding; `design/personality-app.html` section 3.
+- **Done when:** a new test profile goes resume → reading → this is you → the count → feed with the journey's screens at 390 px, light and dark; typecheck, lint pass.
+
+<a id="d5"></a>
+## D5 — Resume first, sign in at the first Apply
+
+- **Do:** as D0's TDD decides (guest session, the two questions and the WhatsApp sheet at the first right swipe, the move to the user).
+- **Design:** D0; `design/journey.html` Onboarding and the sign-in sheet.
+- **Done when:** as D0's TDD tests it: signed out, a resume shows matches; the first Apply asks the two things and the number, the code signs in, and the swiped job is applied to; an unsigned guest's resume is gone after a day.
+
+<a id="d6"></a>
+## D6 — The feed talks: Wingman's line, the reactions, the end of the list
+
+- **Do:** `src/components/patterns/job-card.tsx` (Wingman's line with the form's field count; side-eye at 30 or more), `agent-toast.tsx` (the reaction by score: wide eyes 85+, wink 80 to 84, happy; side-eye on Skip), `src/app/(app)/feed/swipe-deck.tsx` end states (the sleepy sticker, "Me after reading N jobs for you").
+- **Design:** `design/journey.html` Feed; `design/personality-app.html` sections 4 and 10.
+- **Done when:** swiping on a test profile shows the line and each reaction; the end of the list shows the sticker; 390 px and 1440 px, light and dark.
+
+<a id="d7"></a>
+## D7 — Applying and Sent: the scanning face, the counts, the line, the receipt
+
+- **Do:** `src/components/patterns/agent-status.tsx` (scanning face, steps with where each answer came from), `src/components/sent-celebration.tsx` ("Sent.", fields filled and "0 typed by you" from `Application.fields` sources, one line about the form from a fixed list, the receipt), a shared `src/components/patterns/receipt.tsx`.
+- **Design:** `design/journey.html` Sent; `design/personality-app.html` sections 5 and 6.
+- **Done when:** a mock-form application on a test profile shows the scanning face while filling and the Sent screen with its real counts and receipt.
+
+<a id="d8"></a>
+## D8 — The application page: the receipt (L3), and the stickers for Needs you and Didn't go through
+
+- **Do:** `src/app/(app)/applications/[id]/page.tsx`, `src/components/patterns/detail.tsx` (the receipt from D7 at the top of a sent application; reference from the `submit` event's confirmation text, else the application id; screenshots behind "See the form as sent"; `FailureCard` becomes the sad sticker with the reason; Needs you gets the thinking sticker), `application-row.tsx` (dashed "Didn't go through").
+- **Design:** `design/journey.html` Applications; `design/personality-app.html` sections 7 to 9; replaces L3.
+- **Done when:** L3's Done when, plus a failed and a needs-input application show their stickers; light and dark.
+
+<a id="d9"></a>
+## D9 — Pro: the sleepy ask, paying, Pro is on
+
+- **Do:** `src/components/pro/upgrade-sheet.tsx` (sleepy line, Free and Pro side by side, the same safety rules line, "Wait for 5:30 am"), `src/app/(app)/pro/page.tsx`, `pro-return.tsx` ("Pro is on", the wink, the job that hit the limit goes out).
+- **Design:** `design/journey.html` Pro ask and Pro; `design/personality-app.html` section 11.
+- **Done when:** on a test profile at the daily limit the sheet shows as drawn; the pay page and return match; light and dark.

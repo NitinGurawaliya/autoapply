@@ -1,0 +1,133 @@
+/* Wingman's face (Phase D, D2; design/personality-app.html section 1, design/journey.html Voice). The W mark on an ink
+   tile with two eyes above it. Expressions are small changes to the eyes; the W only moves on "happy". The tile is ink in
+   both themes; the dark theme adds a hairline ring (--face-ring). Eyes follow the pointer through --wm-px / --wm-py, set
+   on <html> by face.tsx. Nothing moves under reduced motion; the expressions still change. */
+.tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--face, #1a1814);
+  box-shadow: var(--face-ring, none);
+}
+.svg {
+  width: 80%;
+  height: 80%;
+  overflow: visible;
+  display: block;
+}
+.ew {
+  fill: var(--face-eye, #fffaf5);
+  transition: opacity 0.2s;
+}
+.pp {
+  fill: var(--face, #1a1814);
+  transform: translate(var(--wm-px, 0px), var(--wm-py, 0px));
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), r 0.3s, opacity 0.2s;
+}
+.lid {
+  fill: var(--face, #1a1814);
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  transform: scaleY(0);
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.arc {
+  fill: none;
+  stroke: var(--face-eye, #fffaf5);
+  stroke-width: 7;
+  stroke-linecap: round;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.brow {
+  fill: none;
+  stroke: var(--face-eye, #fffaf5);
+  stroke-width: 6;
+  stroke-linecap: round;
+  opacity: 0;
+  transition: opacity 0.2s, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.zz {
+  font: 700 18px var(--font-schibsted, sans-serif);
+  fill: #e2733f;
+  opacity: 0;
+}
+.wl {
+  stroke: var(--face-eye, #fffaf5);
+}
+.wr {
+  stroke: #e2733f;
+}
+.wl,
+.wr {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.e {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: blink 5.2s infinite;
+}
+@keyframes blink {
+  0%, 93%, 100% { transform: none; }
+  96% { transform: scaleY(0.08); }
+}
+
+/* read: eyes scan */
+.tile[data-x="read"] .pp { animation: scan 1.5s ease-in-out infinite; }
+@keyframes scan {
+  0%, 100% { transform: translate(-5px, 3px); }
+  50% { transform: translate(5px, 3px); }
+}
+/* happy: arcs, one flap */
+.tile[data-x="happy"] .ew,
+.tile[data-x="happy"] .pp { opacity: 0; }
+.tile[data-x="happy"] .arc { opacity: 1; }
+.tile[data-x="happy"] .wl { animation: flapL 0.34s 3 ease-in-out; }
+.tile[data-x="happy"] .wr { animation: flapR 0.34s 3 ease-in-out; }
+@keyframes flapL { 50% { transform: rotate(-14deg); } }
+@keyframes flapR { 50% { transform: rotate(12deg); } }
+/* wink */
+.tile[data-x="wink"] .eR .ew,
+.tile[data-x="wink"] .eR .pp { opacity: 0; }
+.tile[data-x="wink"] .eR .arc { opacity: 1; }
+/* side: the side-eye */
+.tile[data-x="side"] .lid { transform: scaleY(0.5); }
+.tile[data-x="side"] .pp { transform: translate(4px, -3px); }
+/* think */
+.tile[data-x="think"] .pp { transform: translate(-4px, -5px); }
+.tile[data-x="think"] .brow { opacity: 1; transform: translateY(-2px); }
+/* wow */
+.tile[data-x="wow"] .e { transform: scale(1.14); animation: none; }
+.tile[data-x="wow"] .pp { r: 4px; }
+/* sad */
+.tile[data-x="sad"] .brow { opacity: 1; }
+.tile[data-x="sad"] .lid { transform: scaleY(0.38); }
+.tile[data-x="sad"] .pp { transform: translate(0, 4px); }
+/* sleepy */
+.tile[data-x="sleepy"] .lid { transform: scaleY(0.74); }
+.tile[data-x="sleepy"] .pp { transform: translate(0, 4px); }
+.tile[data-x="sleepy"] .e { animation: none; }
+.tile[data-x="sleepy"] .zz { animation: zz 2.6s ease-in-out infinite; }
+@keyframes zz {
+  0% { opacity: 0; transform: translate(-4px, 8px); }
+  30%, 70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(4px, -6px); }
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile *,
+  .tile {
+    animation: none !important;
+    transition: none !important;
+  }
+}

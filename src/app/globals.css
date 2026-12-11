@@ -305,20 +305,20 @@
 [data-look="b"] {
   --face-ui: var(--font-schibsted);
   --face-display: var(--font-schibsted);
-  --background: #f6f4ef;
+  --background: #ffffff;
   --foreground: #1a1814;
-  --card: #fffefc;
+  --card: #ffffff;
   --card-foreground: #1a1814;
-  --popover: #fffefc;
+  --popover: #ffffff;
   --popover-foreground: #1a1814;
   --primary: #c2410c;
   --primary-foreground: #fffaf5;
   --primary-edge: #c2410c;
-  --secondary: #eeebe4;
+  --secondary: #f5f4f1;
   --secondary-foreground: #1a1814;
-  --muted: #eeebe4;
-  --muted-foreground: #77726a;
-  --accent: #eeebe4;
+  --muted: #f5f4f1;
+  --muted-foreground: #6f6a62;
+  --accent: #f5f4f1;
   --accent-foreground: #1a1814;
   --border: rgb(26 24 20 / 10%);
   --line-strong: rgb(26 24 20 / 18%);
@@ -330,7 +330,7 @@
   --track: rgb(26 24 20 / 8%);
   --ink: #fffaf5;
   --sketch-line: #e2ded6;
-  --sketch-fill: #eeebe4;
+  --sketch-fill: #f5f4f1;
   --dash: #bdb7ad;
   --draft-dash: #a8a39a;
   --badge-edge: rgb(26 24 20 / 18%);
@@ -339,7 +339,7 @@
   --splash: #f6f4ef;
   --splash-card: #c2410c;
   --splash-card-ink: #fffaf5;
-  --ok-bg: #eeebe4;
+  --ok-bg: #f5f4f1;
   --ok: #1a1814;
   --gap-bg: transparent;
   --gap: #1a1814;
@@ -348,18 +348,18 @@
   --sidebar-primary: #c2410c;
   --sidebar-primary-foreground: #fffaf5;
   --sidebar-ring: #1a1814;
-  --sunk: #eeebe4;
+  --sunk: #f5f4f1;
   --faint: #a8a39a;
   --brand-press: #a8380a;
   --brand-text: #b23c0b;
-  --r-card: 1rem;
+  --r-card: 1.5rem;
   --r-panel: 1rem;
-  --r-control: 0.625rem;
+  --r-control: 0.75rem;
   --r-field: 0.625rem;
   --r-tile: 0.625rem;
   --r-tag: 0.375rem;
   --radius: 0.625rem;
-  --display-weight: 600;
+  --display-weight: 800;
   --display-2xl: 2rem;
   --display-xl: 1.5rem;
   --display-lg: 1.5rem;
@@ -369,7 +369,7 @@
   --eyebrow-weight: 500;
   --eyebrow-tracking: 0;
   --eyebrow-case: none;
-  --shadow-lift: 0 0 0 0.5px rgb(26 24 20 / 8%), 0 1px 1px rgb(26 24 20 / 3%), 0 28px 56px -18px rgb(26 24 20 / 16%);
+  --shadow-lift: 0 0 0 0.5px rgb(26 24 20 / 7%), 0 2px 4px rgb(26 24 20 / 4%), 0 40px 80px -30px rgb(26 24 20 / 28%);
   --shadow-hard: var(--shadow-lift);
   --shadow-hard-lg: var(--shadow-lift);
   --shadow-button: none;
@@ -381,6 +381,7 @@
 
 .dark[data-look="b"],
 [data-look="b"] .dark {
+  --face-ring: inset 0 0 0 1px rgb(239 235 229 / 16%);
   --face-ui: var(--font-schibsted);
   --face-display: var(--font-schibsted);
   --background: #11100e;
@@ -430,14 +431,14 @@
   --faint: #6a655e;
   --brand-press: #cc6534;
   --brand-text: #ec8a5a;
-  --r-card: 1rem;
+  --r-card: 1.5rem;
   --r-panel: 1rem;
-  --r-control: 0.625rem;
+  --r-control: 0.75rem;
   --r-field: 0.625rem;
   --r-tile: 0.625rem;
   --r-tag: 0.375rem;
   --radius: 0.625rem;
-  --display-weight: 600;
+  --display-weight: 800;
   --display-2xl: 2rem;
   --display-xl: 1.5rem;
   --display-lg: 1.5rem;
@@ -527,28 +528,28 @@
 /* The public site only (design/landing.html, L1): the landing page's headline and its section headlines. They scale
    with the window between a phone's size and a wide screen's; nothing in the signed-in app uses them. */
 @utility type-banner {
-  font-size: clamp(2.5rem, 1.6rem + 3.6vw, 4rem);
-  line-height: 1;
-  font-weight: 600;
-  letter-spacing: -0.045em;
+  font-size: clamp(2.75rem, 1.4rem + 4.6vw, 5.625rem);
+  line-height: 0.94;
+  font-weight: 900;
+  letter-spacing: -0.06em;
 }
 @utility type-headline {
-  font-size: clamp(2rem, 1.7rem + 1.2vw, 2.5rem);
-  line-height: 1.1;
-  font-weight: 600;
-  letter-spacing: -0.03em;
+  font-size: clamp(2.25rem, 1.5rem + 2.4vw, 3.625rem);
+  line-height: 1.02;
+  font-weight: 900;
+  letter-spacing: -0.06em;
 }
 @utility type-score {
   font-size: 2.5rem;
   line-height: 1;
-  font-weight: 500;
-  letter-spacing: -0.035em;
+  font-weight: 900;
+  letter-spacing: -0.04em;
 }
 @utility type-heading {
-  font-size: 1.5rem;
-  line-height: 1.2;
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  font-size: 2rem;
+  line-height: 1.04;
+  font-weight: 800;
+  letter-spacing: -0.05em;
 }
 @utility type-section {
   font-size: 1.0625rem;

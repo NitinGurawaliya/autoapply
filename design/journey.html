@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wingman: the whole journey</title>
+<meta name="claude:search" content="A clickable prototype of Wingman, a job-application agent: its landing page, a resume-first onboarding, the swipe feed, an application being filled and sent, and the upgrade to the Pro plan. A visitor clicks through every screen as a new user would, on a white page with one orange accent and real product clips. Also known as a user journey, product walkthrough or onboarding prototype.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#fff;--sun:#f5f4f1;--ink:#1a1814;--mut:#6f6a62;--fnt:#a8a39a;--ln:rgb(26 24 20/10%);--ln2:rgb(26 24 20/16%);--acc:#c2410c;--acct:#b23c0b;--wing:#e2733f;--on:#fffaf5;
+--lift:0 0 0 .5px rgb(26 24 20/7%),0 2px 4px rgb(26 24 20/4%),0 40px 80px -30px rgb(26 24 20/28%);--soft:0 0 0 .5px rgb(26 24 20/8%),0 18px 40px -22px rgb(26 24 20/24%);--calm:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Schibsted Grotesk',system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+img,video{display:block;max-width:100%}
+h1,h2,h3,p{margin:0}
+.num{font-variant-numeric:tabular-nums lining-nums}
+.w path:first-child{stroke:currentColor}.w path:last-child{stroke:var(--wing)}
+.btn{height:52px;padding:0 24px;border-radius:12px;border:0;display:inline-flex;align-items:center;justify-content:center;gap:10px;font-weight:600;font-size:16px;white-space:nowrap;transition:transform .12s var(--calm),opacity .2s}
+.btn:active{transform:scale(.98)}
+.go{background:var(--acc);color:var(--on);box-shadow:0 12px 28px -12px rgb(194 65 12/70%)}
+.ink{background:var(--ink);color:#fff}
+.q{background:#fff;box-shadow:inset 0 0 0 1px var(--ln2)}
+.txt{background:none;border:0;height:44px;color:var(--mut);text-decoration:underline;text-underline-offset:3px;font-size:15px}
+.wide{width:100%}
+.ok{width:22px;height:22px;border-radius:50%;background:var(--ink);color:#fff;display:inline-grid;place-items:center;font-size:11px;flex:none}
+.face{width:32px;height:32px;border-radius:11px;background:var(--ink);display:grid;place-items:center;flex:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Journey bar */
+.jbar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:60;display:flex;gap:4px;padding:5px;border-radius:14px;background:rgb(26 24 20/92%);backdrop-filter:blur(10px);box-shadow:0 20px 40px -20px rgb(0 0 0/50%);max-width:calc(100% - 20px);overflow-x:auto}
+.jbar button{border:0;background:none;color:#cfc9bf;height:36px;padding:0 12px;border-radius:10px;font-size:13px;font-weight:500;white-space:nowrap}
+.jbar button.cur{background:#fff;color:var(--ink)}
+.jbar small{color:#8d877d;font-size:12px;align-self:center;padding:0 8px 0 6px;white-space:nowrap}
+
+@media(max-width:600px){.jbar small{display:none}.jbar button{padding:0 9px;font-size:12px;flex:none}.jbar{gap:2px}}
+/* ===== Wingman: the mark as a character ===== */
+.mk{display:block;overflow:visible}
+.face .mk,.big .mk{color:#fff}.toast .face .mk{color:var(--ink)}
+.mk path{transform-box:fill-box;transform-origin:50% 100%;transition:transform .45s var(--calm)}
+.mk.lift .wl{transform:rotate(-16deg) translateY(-8%)}.mk.lift .wr{transform:rotate(14deg) translateY(-14%)}
+.mk.bob{animation:bob 1.1s ease-in-out infinite}@keyframes bob{50%{transform:translateY(-9%)}}
+.mk.flap .wl{animation:fl .34s 3 ease-in-out}.mk.flap .wr{animation:fr .34s 3 ease-in-out}
+@keyframes fl{50%{transform:rotate(-24deg) translateY(-6%)}}@keyframes fr{50%{transform:rotate(22deg) translateY(-10%)}}
+.mk.idle .wr{animation:tw 3.4s ease-in-out infinite}@keyframes tw{0%,78%,100%{transform:none}86%{transform:rotate(12deg)}}
+.pl{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;flex:none}
+/* routes (hero) */
+.routes{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+.routes path{fill:none;stroke:var(--wing);stroke-width:2;stroke-dasharray:2 9;stroke-linecap:round;opacity:.75}
+.routes circle{fill:var(--acc)}
+.tag{position:absolute;z-index:2;transform:translate(-50%,-50%);display:flex;align-items:center;gap:10px;padding:10px 14px 10px 10px;border-radius:16px;background:#fff;box-shadow:var(--lift);text-align:left;font-size:14px;white-space:nowrap}
+.tag b{display:block;font-weight:600;line-height:1.2}.tag small{display:flex;align-items:center;gap:5px;color:var(--mut);font-size:12px}
+.tag .ok{width:14px;height:14px;font-size:8px}.tag .fl{color:var(--acct)}.tag .fl::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--wing);animation:pl 1s infinite}
+@media(max-width:1000px){.routes,.tag{display:none}}
+/* departures board */
+.board{margin-top:34px;border-radius:20px;background:var(--ink);color:#fff;padding:8px 8px 6px;overflow:hidden}
+.bh{display:flex;justify-content:space-between;align-items:center;padding:12px 14px 14px;font-weight:600;font-size:17px}.bh span:first-child{display:flex;gap:10px;align-items:center}.bh .pl{color:var(--wing)}
+.bh .num{font-size:15px;color:#bdb7ad;font-weight:500}
+.brw{display:grid;grid-template-columns:70px 1.3fr 1.6fr 1fr 130px;gap:12px;align-items:center;padding:12px 14px;border-top:.5px solid rgb(255 255 255/10%);font-size:15px}
+.brw.hd{font-size:13px;color:#8d877d;border:0;padding-top:0}
+.brw .t{font-variant-numeric:tabular-nums;color:#cfc9bf}.brw .c{display:flex;align-items:center;gap:10px;font-weight:600}.brw .c .tile{width:30px;height:30px;border-radius:9px;background:#3a352e;font-size:11px}
+.brw .rl,.brw .fm{color:#cfc9bf;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st2{display:inline-flex;align-items:center;gap:7px;font-weight:600;font-size:14px}.st2.s .ok{background:#fff;color:var(--ink);width:18px;height:18px;font-size:9px}
+.st2.f{color:var(--wing)}.st2.f::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--wing);animation:pl 1s infinite}
+.st2.n{color:#bdb7ad}
+.brw.new{animation:flip .5s var(--calm)}@keyframes flip{from{transform:rotateX(80deg);opacity:0}}
+@media(max-width:900px){.brw{grid-template-columns:52px minmax(0,1fr) 100px}.brw .rl,.brw .fm,.brw.hd span:nth-child(3),.brw.hd span:nth-child(4){display:none}}
+/* applying route */
+.fly{position:relative;height:96px;margin:22px auto 4px;width:100%;max-width:330px}
+.fly svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.fly path{fill:none;stroke:var(--wing);stroke-width:2;stroke-dasharray:2 8;stroke-linecap:round}
+.fly circle{fill:var(--acc)}
+.fly .e{position:absolute;bottom:0;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-weight:600;font-size:13px}
+.fly .e.a{left:0;background:var(--sun)}.fly .e.b{right:0;background:var(--ink);color:#fff}
+/* boarding pass */
+.bpass{margin-top:24px;width:100%;max-width:340px;display:grid;grid-template-columns:1fr 86px;text-align:left;border-radius:18px;background:#fff;box-shadow:var(--lift);position:relative}
+.v.on .bpass{animation:rise .6s .25s var(--calm) both}
+.bpm{padding:16px 16px 14px}.bpr{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:12px;border-bottom:.5px solid var(--ln2)}
+.bpr .pl{color:var(--wing)}
+.bpass small{display:block;font-size:11px;color:var(--mut)}.bpass b{font-weight:600;font-size:14px;line-height:1.25}
+.bpg{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;padding-top:12px}.bpg div:first-child{grid-column:1/3}
+.bps{border-left:1.5px dashed var(--ln2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;position:relative}
+.bps::before,.bps::after{content:"";position:absolute;left:-10px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 .5px var(--ln)}
+.bps::before{top:-9px;box-shadow:inset 0 -6px 8px -6px rgb(26 24 20/18%)}.bps::after{bottom:-9px;box-shadow:inset 0 6px 8px -6px rgb(26 24 20/18%)}
+.bps svg rect{fill:var(--ink)}
+.stamp2{border:2.5px solid var(--acc);color:var(--acc);font-weight:700;font-size:16px;padding:1px 9px;border-radius:8px;transform:rotate(-12deg)}
+.v.on .stamp2{animation:stamp .45s .9s var(--calm) both}@keyframes stamp{from{opacity:0;transform:rotate(-12deg) scale(2.2)}}
+.bps small{font-size:12px;color:var(--mut)}
+/* pass as a boarding pass */
+.pass .meta{position:relative;border-top:1.5px dashed rgb(255 255 255/22%)}
+.pass .meta::before,.pass .meta::after{content:"";position:absolute;top:-11px;width:20px;height:20px;border-radius:50%;background:#fff}
+.pass .meta::before{left:-33px}.pass .meta::after{right:-33px}
+/* reaction bubble */
+.react{position:absolute;left:30px;right:30px;bottom:186px;z-index:6;display:flex;align-items:center;gap:10px;padding:10px 14px 10px 10px;border-radius:16px;background:#fff;box-shadow:var(--lift);font-size:14px;font-weight:500;opacity:0;transform:translateY(10px) scale(.96);transition:all .35s var(--calm);pointer-events:none}
+.react.on{opacity:1;transform:none}.react .face{width:28px;height:28px;border-radius:9px}
+/* voice */
+.voice{display:flex;flex-direction:column;gap:12px;margin-top:18px}
+.vr{border-radius:16px;box-shadow:var(--soft);padding:14px 16px}.vr b{display:block;font-weight:600;margin-bottom:8px}
+.vr div{display:grid;grid-template-columns:44px 1fr;gap:6px;font-size:14px;margin-top:4px}.vr div span:first-child{color:var(--mut)}
+.vr .dn{color:var(--mut);text-decoration:line-through;text-decoration-color:var(--fnt)}
+.vh{font-size:17px;font-weight:600;margin:24px 0 12px}
+.moves{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.moves div{text-align:center;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.moves .face{width:48px;height:48px;border-radius:14px}.moves small{color:var(--mut);font-size:12px}
+/* ===== poster world ===== */
+.pst{position:absolute;inset:0;overflow:hidden;z-index:0;pointer-events:none}
+.pst svg{display:block;width:100%;height:100%}
+.hero-p{left:calc(50% - 50vw);right:auto;width:100vw;top:150px}
+.dev{z-index:3}
+.step .ph{position:relative;z-index:1}
+.shot .ph{z-index:1}
+.charge{position:relative;overflow:hidden;padding-bottom:230px}.charge .wrap{position:relative;z-index:1}
+.charge .pst{z-index:0}
+.rule{background:rgb(38 35 30/88%);backdrop-filter:blur(2px)}
+.full{left:calc(50% - 50vw);right:auto;width:100vw}
+.close{position:relative;padding-bottom:300px}.close>*:not(.pst):not(.phbg){position:relative;z-index:1}
+.close .face{background:var(--ink)}
+.pcard{position:relative;border-radius:22px;overflow:hidden;flex:none}
+.big2{width:100%;height:250px;margin-bottom:22px;box-shadow:var(--soft)}
+.strip{height:96px;margin:2px 0 14px}
+.flyp{height:150px;margin-top:18px}.flyp .fly{position:absolute;left:24px;right:24px;bottom:14px;margin:0;max-width:none;width:auto;z-index:1}
+.flyp .fly .e.a{background:#fff}
+.sentp{width:100%;max-width:340px;height:190px;display:grid;place-items:center;margin-bottom:18px}
+.sentp .chk{position:relative;z-index:1;margin:0;box-shadow:0 14px 30px -12px rgb(26 24 20/50%)}
+.pass{position:relative}.pass>*:not(.pst){position:relative;z-index:1}.pass .pp{opacity:.9}
+@media(min-width:1024px){.sentp{width:300px;height:170px}.big2{height:230px}}
+@media(min-width:1024px) and (max-height:820px){.sentp{height:130px}.big2{height:170px}.strip{height:70px}.flyp{height:120px}}
+@media(max-width:860px){.charge{padding-bottom:170px}.close{padding-bottom:200px}}
+/* ===== photos ===== */
+.phbg{position:absolute;inset:0;z-index:0;background-size:cover;background-position:center;pointer-events:none}
+.phbg::after{content:"";position:absolute;inset:0;background:rgb(20 17 14/58%)}
+.phbg.full{left:calc(50% - 50vw);right:auto;width:100vw}
+.charge{padding-bottom:110px}.charge .phbg{background-position:center 62%}
+.close.photo{color:#fff;padding:150px 0 150px;overflow:hidden}
+.close.photo .phbg{background-position:center 55%}.close.photo .phbg::after{background:rgb(20 17 14/46%)}
+.close.photo .ticks,.close.photo .ticks span{color:rgb(255 255 255/85%)}
+.close.photo .btn.q{background:#fff;color:var(--ink)!important}
+.credit{font-size:12px;color:var(--mute,#8a8379);text-align:center;padding:0 0 28px}
+@media(max-width:860px){.charge{padding-bottom:70px}.close.photo{padding:110px 0}}
+/* ===== moments ===== */
+.tko{position:absolute;z-index:7;pointer-events:none}.tko .tr{animation:tkoT 1.5s ease forwards}
+@keyframes tkoT{0%,60%{opacity:1}100%{opacity:0}}
+.eod{text-align:center;padding-top:110px;color:var(--mut)}.eodp{height:170px;margin-bottom:18px}.eod b{color:var(--ink);font-size:20px;display:block;margin-bottom:6px}
+.taxi{height:92px;margin:4px 0 16px}.tp{position:absolute;width:74px;height:36px;bottom:16px;left:-80px;z-index:1;animation:taxi 4.2s linear infinite}
+@keyframes taxi{to{left:calc(100% + 10px)}}
+@media(max-width:600px){.big2{height:180px}}
+.arr{color:var(--mut);font-size:18px}
+.bpass.rc{margin:18px 0 4px;max-width:440px}.rch{font-size:13px;color:var(--mut);margin:8px 0 14px}
+/* ===== the face ===== */
+.mk{width:80%;height:80%}
+.mk .ew{fill:var(--eyec,#fff);transition:opacity .2s}
+.mk .pp{fill:var(--pupc,#1a1814);transform:translate(var(--px,0px),var(--py,0px));transition:transform .35s var(--calm),r .3s,opacity .2s}
+.mk .lid{fill:var(--lidc,#1a1814);transform-box:fill-box;transform-origin:50% 0;transform:scaleY(0);transition:transform .3s var(--calm)}
+.mk .arc{fill:none;stroke:var(--eyec,#fff);stroke-width:7;stroke-linecap:round;opacity:0;transition:opacity .2s}
+.mk .brow{fill:none;stroke:var(--eyec,#fff);stroke-width:6;stroke-linecap:round;opacity:0;transition:opacity .2s,transform .3s var(--calm)}
+.mk .zz{font:800 18px 'Schibsted Grotesk',sans-serif;fill:var(--wing);opacity:0}
+.mk .e{transform-box:fill-box;transform-origin:50% 50%;animation:blink 5.2s infinite}
+@keyframes blink{0%,93%,100%{transform:none}96%{transform:scaleY(.08)}}
+.mk.bob .pp{animation:scan 1.5s ease-in-out infinite}@keyframes scan{0%,100%{transform:translate(-5px,3px)}50%{transform:translate(5px,3px)}}
+.mk.lift .ew,.mk.lift .pp,.mk.flap .ew,.mk.flap .pp{opacity:0}.mk.lift .arc,.mk.flap .arc{opacity:1}
+.mk.wink .eR .ew,.mk.wink .eR .pp{opacity:0}.mk.wink .eR .arc{opacity:1}
+.mk.meh .lid,.ugh .mk .lid{transform:scaleY(.5)}.mk.meh .pp,.ugh .mk .pp{transform:translate(4px,-3px)}
+.mk.think .pp{transform:translate(-4px,-5px)}.mk.think .brow{opacity:1;transform:translateY(-2px)}
+.mk.wow .e{transform:scale(1.14);animation:none}.mk.wow .pp{r:4px}
+.mk.sad .brow{opacity:1}.mk.sad .lid{transform:scaleY(.38)}.mk.sad .pp{transform:translate(0,4px)}
+.mk.sleepy .lid{transform:scaleY(.74)}.mk.sleepy .pp{transform:translate(0,4px)}.mk.sleepy .e{animation:none}
+.mk.sleepy .zz{animation:zz 2.6s ease-in-out infinite}@keyframes zz{0%{opacity:0;transform:translate(-4px,8px)}30%,70%{opacity:1}100%{opacity:0;transform:translate(4px,-6px)}}
+.brand .bf{width:30px;height:30px;border-radius:10px}
+.stk{display:flex;gap:14px;align-items:center;background:var(--sun);border-radius:16px;padding:14px 16px;margin:16px 0;text-align:left}
+.stk .face{width:64px;height:64px;border-radius:20px}
+.stk b{display:block;font-size:17px;font-weight:700;letter-spacing:-.02em}
+.stk p{font-size:14px;color:var(--mut);margin-top:2px;line-height:1.4}
+.stk .meme{color:var(--ink);font-weight:500;margin-top:8px;border-left:3px solid var(--wing);padding-left:10px}
+.stk .mk.sad{animation:sigh 3s ease-in-out infinite}@keyframes sigh{50%{transform:translateY(5%)}}
+.st.fail{border:1px dashed var(--ln2);border-radius:6px;padding:2px 8px;color:var(--mut);font-size:13px;white-space:nowrap}
+.eod .stk{max-width:360px;margin:0 auto}
+.moves{grid-template-columns:repeat(4,minmax(0,1fr))!important;row-gap:16px!important}
+@media(prefers-reduced-motion:reduce){.mk *,.mk{animation:none!important}}
+.toast .face .mk{--eyec:var(--ink);--pupc:#fff;--lidc:#fff}
+.hme{display:inline-flex;align-items:center;gap:16px}
+.hme .face{width:76px;height:76px;border-radius:24px;box-shadow:var(--lift)}
+.v.on .hme .face,.hme .face{animation:pop .8s var(--calm) both}
+.bub{position:relative;background:#fff;border-radius:18px;padding:12px 16px;font-size:16px;line-height:1.35;text-align:left;box-shadow:var(--soft);max-width:300px}
+.bub::before{content:"";position:absolute;left:-6px;top:50%;width:14px;height:14px;margin-top:-7px;background:#fff;transform:rotate(45deg);box-shadow:-1px 1px 0 rgb(26 24 20/5%)}
+.kick{display:inline-flex;align-items:center;gap:10px;color:var(--ink)!important}
+.kick .face{width:30px;height:30px;border-radius:10px}
+.say{display:flex;gap:8px;align-items:flex-end}.say .face{width:32px;height:32px;border-radius:10px}
+.say .sb{flex:1;background:var(--sun);color:var(--ink);border-radius:14px 14px 14px 4px;padding:10px 12px;font-size:14px;line-height:1.4}
+.say .sb b{color:var(--acct)}
+.sface{width:64px;height:64px;border-radius:20px;margin-bottom:14px;box-shadow:var(--lift)}
+/* ===== attitude ===== */
+.hero h1,.h2,.close h2{font-weight:900;letter-spacing:-.06em}
+.hero h1{max-width:980px;line-height:.94}
+.hero.att{background:var(--ink);color:#fff;box-shadow:0 0 0 100vmax var(--ink);clip-path:inset(0 -100vmax);padding-top:120px;margin-top:-64px}
+.hero.att h1 em{color:var(--wing)}
+.hero.att .hi b{color:var(--wing)}.hero.att .tag,.hero.att .phone{color:var(--ink)}
+.hero.att .lede{color:#cfc9bf}
+.hero.att .hi{background:rgb(255 255 255/8%);color:#fff;box-shadow:none}
+.hero.att .ticks,.hero.att .ticks span{color:#cfc9bf}.hero.att .ok{background:#fff;color:var(--ink)}
+.hero.att .btn.q{background:transparent;color:#fff!important;box-shadow:inset 0 0 0 1.5px rgb(255 255 255/40%)}
+.hero.att .btn.go{background:var(--wing);color:var(--ink)}
+.hero.att .scene .bgp{background:#26221d}
+.nums b{font-weight:900;letter-spacing:-.05em}
+.v h2{font-weight:800;letter-spacing:-.05em}
+.card h3{font-weight:800;letter-spacing:-.035em}
+.card .s b{font-weight:900}
+.say{margin-top:auto;padding-top:12px}
+.say b{color:var(--wing);font-weight:600}
+.v .sent{align-items:stretch;justify-content:flex-start;text-align:left;padding-top:8px}
+.v .sent h2{font-size:clamp(64px,12vw,92px)!important;font-weight:900!important;letter-spacing:-.07em!important;line-height:.9!important;margin-bottom:10px!important}
+.tally{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.tally div{border-radius:14px;background:var(--sun);padding:12px 14px}.tally b{display:block;font-size:32px;font-weight:900;letter-spacing:-.04em;line-height:1}
+.tally small{font-size:13px;color:var(--mut)}.tally .z{background:var(--wing)}.tally .z small{color:var(--ink)}
+.quip{margin-top:16px;font-size:15px;line-height:1.45;border-left:3px solid var(--wing);padding-left:12px;max-width:420px}
+.sent .bpass{margin:22px 0 0;align-self:center}
+@media(min-width:1024px){.sent{grid-template-columns:minmax(0,420px) 340px!important;grid-template-rows:auto!important;align-items:center!important}.sent .sl{grid-column:1}.sent .bpass{grid-column:2!important;grid-row:1!important;margin:0!important}}
+@media(min-width:1024px) and (max-height:820px){.v .sent h2{font-size:72px!important}.tally b{font-size:26px}.quip{font-size:14px}}
+/* ===== Landing ===== */
+#landing .wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+.top{position:sticky;top:12px;z-index:20;display:flex;align-items:center;gap:24px;height:60px;margin:12px auto 0;max-width:1140px;padding:0 8px 0 18px;border-radius:999px;background:rgb(255 255 255/86%);backdrop-filter:blur(14px);box-shadow:0 0 0 .5px var(--ln),0 10px 30px -16px rgb(0 0 0/25%)}
+.brand{display:flex;align-items:center;gap:8px;font-size:22px;font-weight:600;letter-spacing:-.03em}
+.top nav{display:flex;gap:24px;color:var(--mut);font-size:15px}
+.top .in{margin-left:auto;display:flex;align-items:center;gap:14px;font-size:15px}
+.top .btn{height:44px;border-radius:999px;padding:0 18px;font-size:15px}
+@media(max-width:760px){.top nav,.top .si{display:none}}
+.hero{text-align:center;padding:64px 0 0}
+.hi{display:inline-flex;align-items:center;gap:10px;height:36px;padding:0 14px 0 6px;border-radius:999px;background:#fff;box-shadow:var(--soft);font-size:14px;color:var(--mut)}
+.hi .face{width:26px;height:26px;border-radius:50%}
+.hi b{color:var(--ink);font-weight:600}
+.hero h1{font-size:clamp(44px,7.4vw,90px);font-weight:600;letter-spacing:-.055em;line-height:.96;margin:24px auto 20px}
+.hero h1 em{font-style:normal;color:var(--acc)}
+.lede{font-size:clamp(17px,1.6vw,20px);color:#4f4b44;max-width:600px;margin:0 auto 28px}
+.cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.ticks{display:flex;gap:8px 20px;justify-content:center;flex-wrap:wrap;font-size:14px;color:var(--mut);margin-top:16px}
+.ticks span{display:inline-flex;align-items:center;gap:7px}.ticks .ok{width:16px;height:16px;font-size:9px}
+.scene{position:relative;height:640px;margin-top:56px}
+.scene .bgp{position:absolute;inset:150px 0 0;border-radius:40px 40px 0 0;background:var(--sun)}
+.dev{position:absolute;left:50%;top:0;width:300px;height:640px;transform:translateX(-50%);border-radius:46px;background:var(--ink);padding:9px;box-shadow:0 60px 100px -30px rgb(26 24 20/55%);z-index:3}
+.dev video{width:100%;height:100%;object-fit:cover;object-position:top;border-radius:38px;background:#fff}
+.flt{position:absolute;border-radius:30px;background:var(--ink);padding:7px;box-shadow:var(--lift);z-index:2}
+.flt img{border-radius:23px;width:100%;height:100%;object-fit:cover;object-position:top}
+.flt.a{left:calc(50% - 470px);top:120px;width:240px;height:320px;transform:rotate(-6deg)}
+.flt.b{right:calc(50% - 470px);top:96px;width:240px;height:350px;transform:rotate(5deg)}
+.chipf{position:absolute;z-index:4;display:flex;align-items:center;gap:10px;padding:10px 14px 10px 10px;border-radius:16px;background:#fff;box-shadow:var(--lift);font-size:14px;text-align:left;animation:drift 8s ease-in-out infinite}
+.chipf b{display:block;font-weight:600;line-height:1.2}.chipf small{color:var(--mut);font-size:12px}
+.chipf .m{font-size:24px;font-weight:600;color:var(--acct);width:40px;text-align:center}
+.chipf.c1{right:calc(50% - 330px);top:470px}.chipf.c2{left:calc(50% - 330px);top:46px;animation-delay:-4s}
+@keyframes drift{50%{transform:translateY(-10px)}}
+@media(max-width:900px){.flt{display:none}.chipf.c1{right:8px}.chipf.c2{left:8px}}
+.nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--ln);border-block:.5px solid var(--ln);margin-top:0}
+.nums div{background:#fff;padding:26px 20px}
+.nums b{display:block;font-size:clamp(28px,3.4vw,42px);font-weight:600;letter-spacing:-.04em;line-height:1}
+.nums span{font-size:14px;color:var(--mut)}
+@media(max-width:700px){.nums{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sample{font-size:12px;color:var(--fnt);text-align:center;margin:8px 0 0}
+.boards{text-align:center;padding:44px 0 0}
+.boards p{color:var(--mut);font-size:15px;margin-bottom:18px}
+.brow{display:flex;justify-content:center;gap:14px 30px;flex-wrap:wrap}
+.brow span{display:inline-flex;align-items:center;gap:9px;font-weight:600;color:#4f4b44}
+.brow img{width:28px;height:28px;border-radius:7px;object-fit:contain}
+.sec{padding:110px 0 0}
+.kick{font-size:15px;font-weight:600;color:var(--acct);margin-bottom:12px}
+.h2{font-size:clamp(36px,4.6vw,58px);font-weight:600;letter-spacing:-.05em;line-height:1.02;margin-bottom:16px}
+.sub{font-size:18px;color:#4f4b44;max-width:560px}
+.ctr{text-align:center}.ctr .sub{margin:0 auto}
+.demo{position:relative;margin-top:44px;border-radius:24px;overflow:hidden;box-shadow:var(--lift);background:var(--sun)}
+.demo video{width:100%;aspect-ratio:16/9;object-fit:cover}
+.demo .snd{position:absolute;left:16px;bottom:16px;height:42px;padding:0 16px;border-radius:12px;border:0;background:#fff;box-shadow:var(--soft);font-weight:600;font-size:14px}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:48px;text-align:left}
+.step{border-radius:24px;background:#fff;box-shadow:var(--soft);overflow:hidden}
+.step .md{height:360px;background:var(--sun);display:flex;justify-content:center;align-items:flex-end;padding-top:34px;overflow:hidden}
+.step .ph{width:210px;height:400px;margin-bottom:-70px;border-radius:32px;background:var(--ink);padding:7px;box-shadow:0 30px 60px -24px rgb(26 24 20/45%)}
+.step .ph img,.step .ph video{width:100%;height:100%;object-fit:cover;object-position:top;border-radius:26px;background:#fff}
+.step .tx{padding:22px 24px 26px}.step .n{font-size:14px;color:var(--mut)}
+.step h3{font-size:23px;font-weight:600;letter-spacing:-.03em;margin:6px 0}.step p{color:var(--mut)}
+@media(max-width:860px){.steps{grid-template-columns:minmax(0,1fr)}}
+.band{margin-top:28px;display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;padding:24px 28px;border-radius:20px;background:var(--sun)}
+.band b{display:block;font-size:20px;font-weight:600;letter-spacing:-.02em}.band span{color:var(--mut)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:60px;align-items:center}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+.shot{position:relative;height:600px;border-radius:28px;background:var(--sun);overflow:hidden}
+.shot.dk{background:var(--ink)}
+.shot .ph{position:absolute;left:50%;top:54px;transform:translateX(-50%);width:280px;height:600px;border-radius:42px;background:var(--ink);padding:8px;box-shadow:0 40px 80px -30px rgb(26 24 20/50%)}
+.shot.dk .ph{background:#000}
+.shot .ph img,.shot .ph video{width:100%;height:100%;object-fit:cover;object-position:top;border-radius:34px}
+.qr{display:flex;gap:18px;align-items:center;margin-top:28px;flex-wrap:wrap}
+.qr img{width:112px;height:112px;padding:8px;border-radius:14px;background:#fff;box-shadow:var(--soft)}
+.qr small{display:block;color:var(--mut);font-size:14px;margin-top:8px}
+.feats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:44px}
+.feat{border-radius:24px;background:#fff;box-shadow:var(--soft);padding:18px}
+.feat .pic{height:220px;border-radius:16px;background:var(--sun);overflow:hidden;padding:18px 18px 0}
+.feat .pic img{border-radius:12px 12px 0 0;box-shadow:var(--lift);width:100%}
+.feat h3{font-size:20px;font-weight:600;letter-spacing:-.02em;margin:18px 4px 4px}.feat p{color:var(--mut);margin:0 4px 6px}
+@media(max-width:860px){.feats{grid-template-columns:minmax(0,1fr)}}
+.charge{margin-top:110px;background:var(--ink);color:#fff;padding:90px 0}
+.charge .sub{color:#bdb7ad}
+.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:40px}
+.rule{border-radius:20px;background:#26231e;padding:22px}
+.rule b{display:block;font-size:19px;font-weight:600;margin:12px 0 4px;letter-spacing:-.02em}.rule span{color:#bdb7ad}
+.rule .ok{background:#fff;color:var(--ink)}
+@media(max-width:760px){.rules{grid-template-columns:minmax(0,1fr)}}
+.cos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:36px}
+.co{display:flex;align-items:center;gap:12px;padding:14px;border-radius:16px;box-shadow:var(--soft);background:#fff}
+.tile{width:40px;height:40px;border-radius:12px;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:13px;font-weight:600;flex:none}
+.co b{display:block;font-weight:600;line-height:1.2}.co small{color:var(--mut);font-size:13px}
+@media(max-width:860px){.cos{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.faq{max-width:760px;margin:40px auto 0}
+.faq details{border-bottom:.5px solid var(--ln2);padding:18px 0}
+.faq summary{font-weight:600;font-size:18px;cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:12px}
+.faq summary::after{content:"+";color:var(--mut);font-weight:400}.faq details[open] summary::after{content:"–"}
+.faq p{color:var(--mut);margin-top:8px}
+.close{text-align:center;padding:130px 0 120px}
+.close .face{width:80px;height:80px;border-radius:24px;margin:0 auto 26px;box-shadow:var(--lift)}
+.close h2{font-size:clamp(40px,6vw,80px);font-weight:600;letter-spacing:-.055em;line-height:.96;margin-bottom:22px}
+.foot{border-top:.5px solid var(--ln2);padding:26px 0 90px;display:flex;justify-content:space-between;color:var(--mut);font-size:14px}
+
+/* ===== App ===== */
+#app{display:none;min-height:100vh;background:var(--sun);padding:24px 0 90px}
+#app.on{display:flex;justify-content:center;align-items:flex-start;gap:48px}
+.side{width:300px;padding-top:40px;display:flex;flex-direction:column;gap:6px}
+.side h3{font-size:20px;font-weight:600;letter-spacing:-.02em;margin-bottom:6px}
+.side p{color:var(--mut);font-size:15px;margin-bottom:12px}
+.side .say{font-size:15px;padding:12px 14px;border-radius:14px;background:#fff;box-shadow:var(--soft)}
+.side .say b{display:block;font-size:12px;color:var(--mut);font-weight:500}
+@media(max-width:900px){.side{display:none}}
+.phone{position:relative;width:400px;max-width:100%;height:840px;border-radius:56px;background:var(--ink);padding:10px;box-shadow:0 60px 100px -40px rgb(26 24 20/55%)}
+.scr{position:relative;width:100%;height:100%;border-radius:47px;overflow:hidden;overflow:clip;background:#fff}
+@media(max-width:460px){#app{padding:0 0 70px}.phone{border-radius:0;padding:0;height:calc(100vh - 70px);box-shadow:none}.scr{border-radius:0}}
+.stat{height:44px;display:flex;justify-content:space-between;align-items:center;padding:0 30px;font-size:14px;font-weight:600}
+.v{position:absolute;inset:44px 0 0;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;padding:22px 22px 24px;opacity:0;transform:translateX(24px);pointer-events:none;transition:opacity .4s var(--calm),transform .5s var(--calm)}
+.v.on{opacity:1;transform:none;pointer-events:auto}
+.v.past{transform:translateX(-24px)}
+.v h2{font-size:32px;font-weight:600;letter-spacing:-.045em;line-height:1.04;margin-bottom:8px}
+.v .ld{color:var(--mut)}
+.end{margin-top:auto;display:flex;flex-direction:column;gap:8px}
+.wsay{display:flex;gap:10px;align-items:center;margin-bottom:16px;color:var(--mut);font-size:15px}
+.wsay .face{width:30px;height:30px;border-radius:10px}
+.pg{position:absolute;left:24px;right:24px;top:50px;height:3px;border-radius:3px;background:var(--sun);z-index:5;overflow:hidden}
+.pg i{display:block;height:100%;background:var(--ink);transition:width .6s var(--calm)}
+.rise{animation:rise .55s var(--calm) both}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+@keyframes pop{from{opacity:0;transform:scale(.7) rotate(-8deg)}}
+/* hello */
+.hello{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.hello .big{width:92px;height:92px;border-radius:28px;background:var(--ink);display:grid;place-items:center;margin-bottom:26px;box-shadow:var(--lift)}
+.v.on .hello .big{animation:pop .8s var(--calm) both}
+.stack{position:relative;height:186px;width:100%;margin-top:26px}
+.stack img{position:absolute;left:50%;top:0;width:126px;height:176px;object-fit:cover;object-position:top;border-radius:16px;border:5px solid var(--ink);box-shadow:var(--lift)}
+.stack img:nth-child(1){transform:translateX(-118%) rotate(-9deg) translateY(14px)}
+.stack img:nth-child(2){transform:translateX(-50%);z-index:2}
+.stack img:nth-child(3){transform:translateX(18%) rotate(9deg) translateY(14px)}
+/* resume */
+.drop{margin-top:22px;border-radius:22px;border:1.5px dashed var(--ln2);background:#fff;padding:32px 20px;text-align:center;width:100%}
+.drop:hover{border-color:var(--ink)}
+.doc{width:56px;height:70px;margin:0 auto 14px;border-radius:12px;background:var(--sun);display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--mut)}
+.drop b{display:block;font-size:18px;font-weight:600}.drop span{font-size:14px;color:var(--mut)}
+.picked{display:none;margin-top:22px;align-items:center;gap:14px;padding:16px;border-radius:18px;background:#fff;box-shadow:var(--soft)}
+.picked .doc{width:40px;height:50px;margin:0;border-radius:9px;background:var(--ink);color:#fff;font-size:10px}
+.picked b{display:block;font-weight:600}.picked span{font-size:13px;color:var(--mut)}
+.has .drop{display:none}.has .picked{display:flex;animation:rise .5s var(--calm)}
+.or{margin:16px 0;display:flex;align-items:center;gap:12px;font-size:14px;color:var(--mut)}
+.or::before,.or::after{content:"";flex:1;height:.5px;background:var(--ln2)}
+.safe{margin-top:16px;display:flex;flex-direction:column;gap:8px;font-size:14px;color:var(--mut)}
+.safe span{display:flex;gap:10px;align-items:center}.safe .ok{width:18px;height:18px;font-size:9px}
+/* reading */
+.paper{position:relative;margin:24px auto 0;width:200px;height:250px;border-radius:14px;background:#fff;box-shadow:var(--lift);padding:20px 16px;overflow:hidden}
+.paper i{display:block;height:7px;border-radius:4px;background:var(--sun);margin-bottom:9px}
+.paper i.h{height:12px;width:60%;background:#dfdad1;margin-bottom:14px}
+.beam{position:absolute;left:0;right:0;height:44px;top:-44px;background:rgb(226 115 63/14%);border-bottom:2px solid var(--wing)}
+.v.on .beam{animation:scan 1.5s var(--calm) infinite}
+@keyframes scan{to{top:250px}}
+.found{list-style:none;margin:24px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
+.found li{display:flex;gap:12px;align-items:center;opacity:0;transform:translateY(8px)}
+.v.on .found li{animation:app .5s var(--calm) forwards}
+.v.on .found li:nth-child(2){animation-delay:.6s}.v.on .found li:nth-child(3){animation-delay:1.2s}.v.on .found li:nth-child(4){animation-delay:1.8s}.v.on .found li:nth-child(1){animation-delay:.1s}
+@keyframes app{to{opacity:1;transform:none}}
+/* you */
+.you{margin-top:20px;border-radius:22px;background:#fff;box-shadow:var(--soft);padding:4px 18px}
+.you div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-bottom:.5px solid var(--ln2);font-size:15px}
+.you div:last-child{border:0}.you span{color:var(--mut)}.you b{font-weight:600;text-align:right}.you small{display:block;font-weight:400;color:var(--mut);font-size:12px}
+/* reveal */
+.count{font-size:84px;font-weight:600;letter-spacing:-.05em;line-height:1;color:var(--acct)}
+.mini{display:flex;flex-direction:column;gap:10px;margin-top:18px}
+.mrow{display:flex;align-items:center;gap:12px;padding:12px;border-radius:16px;background:#fff;box-shadow:var(--soft);opacity:0;animation:app .5s var(--calm) forwards}
+.mrow b{display:block;font-weight:600;font-size:15px;line-height:1.2}.mrow small{color:var(--mut);font-size:13px}
+.mrow .sc{margin-left:auto;font-size:22px;font-weight:600;color:var(--acct)}
+/* feed */
+.fbar{display:flex;align-items:center;gap:10px;padding:2px 0 14px}
+.fbar .brand{font-size:19px}
+.av{position:relative;margin-left:auto;width:36px;height:36px;border-radius:50%;background:var(--sun);display:grid;place-items:center;font-weight:600;font-size:14px;border:0}
+.av .wg{position:absolute;right:-6px;bottom:-4px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:var(--soft);display:none;place-items:center}
+.pro .av .wg{display:grid}
+.use{white-space:nowrap;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut);height:32px;padding:0 10px;border-radius:999px;background:var(--sun)}
+.use .bar{width:54px;height:5px;border-radius:5px;background:#e4e0d8;overflow:hidden}.use .bar i{display:block;height:100%;background:var(--ink);transition:width .4s var(--calm)}
+.use b{color:var(--ink);font-weight:600}
+.pro .use .bar{display:none}
+.deck{position:relative;flex:1;margin-top:4px}
+.card{position:absolute;inset:0 0 12px;border-radius:24px;background:#fff;box-shadow:var(--lift);padding:20px;display:flex;flex-direction:column;transition:transform .5s var(--calm),opacity .45s var(--calm);touch-action:pan-y;user-select:none}
+.card.b1{transform:translateY(12px) scale(.96);opacity:.75;z-index:1}.card.b2{transform:translateY(24px) scale(.92);opacity:.45;z-index:0}
+.card.f{z-index:2}
+.card.outR{transform:translateX(140%) rotate(18deg)!important;opacity:0!important}
+.card.outL{transform:translateX(-140%) rotate(-18deg)!important;opacity:0!important}
+.card.back{transition:none}
+.card .who{display:flex;align-items:center;gap:12px}
+.card .who b{display:block;font-weight:600;line-height:1.2}.card .who small{color:var(--mut);font-size:13px}
+.card .s{margin-left:auto;text-align:right;line-height:1}.card .s b{font-size:40px;font-weight:500;color:var(--acct);display:block}.card .s small{font-size:12px;color:var(--mut)}
+.card h3{font-size:25px;font-weight:600;letter-spacing:-.035em;line-height:1.12;margin:16px 0 6px}
+.card .meta{color:var(--mut);font-size:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
+.chips span{font-size:13px;height:28px;padding:0 10px;border-radius:8px;background:var(--sun);display:inline-flex;align-items:center}
+.fit{border-top:.5px solid var(--ln2);padding-top:14px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.fit div{display:grid;grid-template-columns:72px 1fr;gap:8px}.fit span{color:var(--mut)}
+.fit .why{display:block;color:var(--ink);margin-top:6px}
+.stamp{position:absolute;top:22px;padding:2px 12px;border-radius:10px;border:3px solid;font-weight:700;font-size:22px;letter-spacing:.04em;opacity:0;transition:opacity .15s}
+.stamp.y{left:18px;color:var(--acc);transform:rotate(-12deg)}.stamp.n{right:18px;color:var(--mut);transform:rotate(12deg)}
+.acts{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;padding-top:12px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;margin:14px -22px -24px;border-top:.5px solid var(--ln2);background:#fff}
+.tabs button{border:0;background:none;height:62px;font-size:12px;color:var(--mut);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.tabs button.cur{color:var(--ink);font-weight:600}
+.tabs i{width:18px;height:18px;border-radius:5px;box-shadow:inset 0 0 0 1.5px currentColor;display:block}
+.toast{position:absolute;left:16px;right:16px;top:100px;z-index:30;display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:16px;background:var(--ink);color:#fff;font-size:14px;transform:translateY(-16px);opacity:0;transition:all .4s var(--calm);pointer-events:none}
+.toast.on{transform:none;opacity:1}
+.toast small{display:block;color:#bdb7ad;font-size:13px}
+.toast .face{background:#fff}
+/* sheets */
+.dim{position:absolute;inset:0;z-index:40;background:rgb(26 24 20/0%);pointer-events:none;transition:background .4s var(--calm)}
+.dim.on{background:rgb(26 24 20/40%);pointer-events:auto}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:41;max-height:92%;overflow:auto;background:#fff;border-radius:30px 30px 0 0;padding:12px 22px 26px;transform:translateY(105%);transition:transform .55s var(--calm)}
+.sheet.on{transform:none}
+.grab{width:40px;height:5px;border-radius:5px;background:var(--ln2);margin:0 auto 18px}
+.sheet h3{font-size:25px;font-weight:600;letter-spacing:-.035em;line-height:1.1;margin-bottom:6px}
+.sheet .ld{color:var(--mut);margin-bottom:16px}
+.kept{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;background:var(--sun);font-size:14px;margin-bottom:16px}
+.g{width:22px;height:22px;border-radius:50%;background:#fff;color:var(--ink);display:grid;place-items:center;font-size:12px;font-weight:700}
+.plans{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 14px}
+.plan{border-radius:18px;padding:16px;box-shadow:inset 0 0 0 1px var(--ln2)}
+.plan.p{box-shadow:inset 0 0 0 2px var(--ink)}
+.plan small{color:var(--mut);font-size:13px}.plan b{display:block;font-size:40px;font-weight:600;letter-spacing:-.04em;line-height:1;margin:8px 0 2px}
+.plan .pr{margin-top:10px;font-weight:600}
+.plan .nm{display:flex;align-items:center;gap:6px;font-weight:600}
+.same{font-size:13px;color:var(--mut);margin-bottom:14px}
+.wait{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+.wait>div{display:flex;align-items:center;gap:10px;font-size:14px}.wait b{font-weight:600}.wait small{color:var(--mut)}.wait .sc{margin-left:auto;font-weight:600;color:var(--acct)}
+.wait .tile{width:34px;height:34px;border-radius:10px;font-size:12px}
+.lbl{display:block;font-size:14px;color:var(--mut);margin-bottom:8px}
+.phn{height:56px;border-radius:14px;box-shadow:inset 0 0 0 1px var(--ln2);display:flex;align-items:center;gap:10px;padding:0 16px;font-size:18px;font-weight:600}
+.phn span{color:var(--mut);font-weight:500}.phn input{border:0;outline:0;font:inherit;width:100%;background:none}
+.otp{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.otp input{height:58px;width:100%;border:0;border-radius:12px;box-shadow:inset 0 0 0 1px var(--ln2);text-align:center;font:600 24px/1 inherit;font-family:inherit;outline:0;background:#fff;color:var(--ink)}
+.otp input:focus{box-shadow:inset 0 0 0 2px var(--acc)}
+.otp input.f{box-shadow:inset 0 0 0 2px var(--ink);animation:pop .3s var(--calm)}
+.wa{position:absolute;left:10px;right:10px;top:8px;z-index:50;display:grid;grid-template-columns:38px 1fr auto;gap:10px;align-items:center;text-align:left;padding:12px 14px;border:0;border-radius:20px;background:rgb(245 244 241/96%);backdrop-filter:blur(12px);box-shadow:var(--lift);font-size:13px;transform:translateY(-130%);opacity:0;transition:transform .5s var(--calm),opacity .3s}
+.wa.on{transform:none;opacity:1}.wa b{display:block;font-size:14px}.wa small{color:var(--mut);align-self:start}
+.wai{width:38px;height:38px;border-radius:10px;background:#25d366;color:#fff;display:grid;place-items:center;font-weight:700}
+/* two things */
+.qq{margin-top:20px}.qq>b{display:block;font-size:15px;font-weight:600;margin-bottom:10px}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.seg button{height:48px;border-radius:12px;border:0;background:#fff;box-shadow:inset 0 0 0 1px var(--ln2);font-weight:500}
+.seg button.sel{background:var(--ink);color:#fff;box-shadow:none}
+.ctc{height:62px;border-radius:14px;background:#fff;box-shadow:inset 0 0 0 1px var(--ln2);display:flex;align-items:center;padding:0 16px;gap:8px;font-size:26px;font-weight:600}
+.ctc input{border:0;font:inherit;width:44px;outline:0;background:none}.ctc small{font-size:15px;color:var(--mut);font-weight:400}
+.never{display:flex;gap:10px;align-items:center;margin-top:16px;padding:12px 14px;border-radius:14px;background:var(--sun);font-size:14px}
+/* applying + sent */
+.live{list-style:none;margin:20px 0 0;padding:0}
+.live li{display:grid;grid-template-columns:26px 1fr auto;gap:12px;align-items:center;padding:12px 0;border-bottom:.5px solid var(--ln2);opacity:.3;transition:opacity .4s}
+.live .d{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--ln2);display:grid;place-items:center;font-size:11px}
+.live li.dn,.live li.nw{opacity:1}.live li.dn .d{background:var(--ink);color:#fff;box-shadow:none}
+.live li.nw .d::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--wing);animation:pl 1s infinite}
+@keyframes pl{50%{opacity:.3}}
+.src{font-size:12px;height:22px;padding:0 7px;border-radius:6px;display:inline-flex;align-items:center;box-shadow:inset 0 0 0 .5px var(--ln2);color:var(--mut);white-space:nowrap}
+.src.ai{box-shadow:none;outline:1px dashed var(--ln2);outline-offset:-1px}
+.pbar{height:6px;border-radius:6px;background:var(--sun);overflow:hidden;margin-top:18px}.pbar i{display:block;height:100%;width:0;background:var(--ink)}
+.v.on .pbar i{width:100%;transition:width 4.4s linear}
+.sent{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.chk{width:116px;height:116px;border-radius:50%;background:var(--ink);display:grid;place-items:center;margin-bottom:26px}
+.chk path{stroke:#fff;stroke-width:5;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:60;stroke-dashoffset:60}
+.v.on .chk{animation:pop .6s var(--calm) both}.v.on .chk path{animation:draw .5s .35s var(--calm) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.sent h2{font-size:46px!important}
+.sent .pic{margin-top:22px;width:220px;border-radius:14px;overflow:hidden;box-shadow:var(--lift);transform:rotate(-3deg)}
+.sent .pic img{height:140px;width:100%;object-fit:cover;object-position:top}
+/* applications */
+.alist{display:flex;flex-direction:column;gap:10px;overflow:auto;flex:1;margin:0 -4px;padding:0 4px}
+.arow{display:flex;align-items:center;gap:12px;padding:14px;border-radius:18px;background:#fff;box-shadow:var(--soft);text-align:left;border:0;width:100%}
+.arow b{display:block;font-weight:600;font-size:15px;line-height:1.2}.arow small{color:var(--mut);font-size:13px}
+.st{margin-left:auto;font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.st.need{background:var(--acc);color:#fff;padding:4px 9px;border-radius:8px}
+.segp{display:flex;gap:3px}.segp i{width:10px;height:5px;border-radius:3px;background:#e4e0d8}.segp i.f{background:var(--ink)}
+.segp i.n{background:var(--wing);animation:pl 1s infinite}
+.det{flex:1;overflow:auto;display:flex;flex-direction:column;gap:0;margin-top:10px}
+.det .r{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:12px 0;border-bottom:.5px solid var(--ln2);font-size:14px}
+.det .r span{color:var(--mut);display:block;font-size:12px}.det .r b{font-weight:500}
+.det .why2{font-size:12px;color:var(--mut);margin-top:4px}
+/* pro */
+.pass{margin-top:18px;border-radius:24px;background:var(--ink);color:#fff;padding:22px;position:relative;overflow:hidden}
+.pass .row{display:flex;align-items:flex-end;gap:18px;margin:16px 0}
+.pass s{color:#8d877d;font-size:34px;font-weight:600}
+.pass .big{font-size:64px;font-weight:600;color:var(--wing);letter-spacing:-.04em;line-height:.9}
+.pass small{color:#bdb7ad}
+.pass .meta{display:flex;justify-content:space-between;border-top:.5px solid rgb(255 255 255/16%);padding-top:12px;font-size:14px;color:#cfc9bf}
+.v.on .pass{animation:rise .6s var(--calm) both}
+.first{margin-top:14px;display:flex;align-items:center;gap:12px;padding:14px;border-radius:16px;background:var(--sun)}
+.first b{display:block;font-weight:600;line-height:1.2}.first small{color:var(--mut);font-size:13px}
+.menu{position:absolute;right:16px;top:100px;z-index:35;width:270px;border-radius:20px;background:#fff;box-shadow:var(--lift);padding:8px;opacity:0;transform:translateY(-6px);pointer-events:none;transition:all .3s var(--calm)}
+.menu.on{opacity:1;transform:none;pointer-events:auto}
+.menu .me{padding:12px}.menu .me b{display:block}.menu .me small{color:var(--mut)}
+.menu .pl{display:flex;gap:10px;align-items:center;margin:0 4px 6px;padding:12px;border-radius:14px;background:var(--sun);font-size:14px}
+.menu .pl b{display:block;font-size:15px}.menu .pl small{color:var(--mut)}
+.menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:12px;border-radius:10px;font-size:15px}
+.menu button:hover{background:var(--sun)}
+.pay{flex:1;display:flex;flex-direction:column}
+.payc{margin-top:16px;border-radius:20px;box-shadow:var(--soft);padding:18px;display:flex;flex-direction:column;gap:12px}
+.payc div{display:flex;justify-content:space-between;font-size:15px}.payc span{color:var(--mut)}
+.proto{font-size:12px;color:var(--fnt);text-align:center}
+.methods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+.methods button{height:52px;border-radius:12px;border:0;background:#fff;box-shadow:inset 0 0 0 1px var(--ln2);font-weight:600;font-size:14px}
+.methods button.sel{box-shadow:inset 0 0 0 2px var(--ink)}
+.dtop,.jpane,.apane{display:none}
+@media(min-width:1024px){
+#app.on{display:block;padding:0;background:#fff}
+.side{position:fixed;right:20px;bottom:72px;width:290px;padding:16px;z-index:55;border-radius:16px;background:#fff;box-shadow:var(--lift);gap:4px}
+.side h3{font-size:16px;margin:0}.side p{font-size:14px;margin:0 0 6px}.side .say{box-shadow:none;background:var(--sun);padding:10px 12px;font-size:14px}
+.phone{width:100%;height:calc(100vh - 56px);border-radius:0;padding:0;background:#fff;box-shadow:none;border-bottom:.5px solid var(--ln2)}
+.scr{border-radius:0}.stat{display:none}
+.dtop{display:flex;position:absolute;left:0;right:0;top:0;height:56px;z-index:20;align-items:center;gap:24px;padding:0 32px;border-bottom:.5px solid var(--ln2);background:#fff}
+.dtop .brand{font-size:18px;width:220px}
+.dtop nav{flex:1;display:flex;justify-content:center;gap:6px}
+.dtop nav button{border:0;background:none;height:56px;padding:0 14px;font-size:14px;color:var(--mut);box-shadow:inset 0 -2px 0 transparent}
+.dtop nav button.cur{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--ink)}
+.dtop nav b{font-weight:600;color:var(--ink);font-size:13px}
+.dtop .dr{width:220px;display:flex;justify-content:flex-end;align-items:center;gap:12px}
+.dtop .use:empty{display:none}.dtop.bare nav,.dtop.bare .dr{visibility:hidden}
+.pg{top:56px;left:0;right:0;border-radius:0}
+.v{inset:56px 0 0;padding:32px max(24px,calc(50% - 240px)) 40px;overflow:auto}
+.v .end{margin-top:32px;position:sticky;bottom:-40px;z-index:3;background:#fff;padding:16px 0 40px;margin-bottom:-40px}
+.hello,.sent{flex:none;padding-top:20px}
+.v[data-v=feed],.v[data-v=apps]{display:grid;grid-template-columns:400px minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:56px;padding:24px max(32px,calc(50% - 560px)) 24px;align-content:start}
+.v[data-v=feed].on,.v[data-v=apps].on{display:grid}
+.v[data-v=feed] .fbar,.v .tabs,.v[data-v=apps] .fbar{display:none}
+.deck{grid-column:1;grid-row:1;height:clamp(250px,calc(100vh - 56px - 56px - 48px - 76px),430px);flex:none}
+.card{padding:18px}.card h3{font-size:22px;margin-top:12px}.card .s b{font-size:34px}
+.react{left:max(32px,calc(50% - 560px));right:auto;width:400px;bottom:96px}
+.acts{grid-column:1;grid-row:2;align-self:start}
+.jpane,.apane{display:block;grid-column:2;grid-row:1/3;max-width:640px}
+.alist{grid-column:1;grid-row:1/3;overflow:visible}
+.arow.sel{box-shadow:inset 0 0 0 2px var(--ink)}
+.jpane .rs{font-size:17px;font-weight:600;letter-spacing:-.02em;line-height:1.35;margin-bottom:22px}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding-bottom:22px;border-bottom:.5px solid var(--ln2)}
+.facts span{display:block;font-size:13px;color:var(--mut)}.facts b{font-weight:500;font-size:14px}
+.jpane h4{font-size:17px;font-weight:600;margin:24px 0 12px;display:flex;justify-content:space-between}.jpane h4 small{font-weight:400;color:var(--mut);font-size:13px}
+.asks{display:grid;grid-template-columns:1fr 1fr;gap:10px 24px;font-size:15px;padding-bottom:22px;border-bottom:.5px solid var(--ln2)}
+.asks span{display:flex;gap:10px;align-items:center}.asks .ok{width:18px;height:18px;font-size:9px}.asks .no{color:var(--mut)}
+.jpane p{color:#4f4b44;max-width:600px;margin-bottom:10px;font-size:15px}
+.jbar{bottom:8px;padding:4px}.jbar button{height:32px;font-size:12.5px;padding:0 11px}
+.v[data-v=detail]{padding-left:max(24px,calc(50% - 320px));padding-right:max(24px,calc(50% - 320px))}
+.dim.on{background:rgb(26 24 20/34%)}
+.sheet{left:50%;right:auto;top:50%;bottom:auto;width:460px;max-height:calc(100% - 32px);border-radius:24px;padding:28px;transform:translate(-50%,-46%);opacity:0;pointer-events:none;transition:transform .45s var(--calm),opacity .3s var(--calm)}
+.sheet.on{transform:translate(-50%,-50%);opacity:1;pointer-events:auto}
+.sheet .grab{display:none}
+.toast{left:auto;right:24px;width:380px;top:auto;bottom:16px}
+.wa{left:auto;right:24px;width:380px;top:20px}
+.menu{top:60px;right:24px}
+.fbar .av{display:none}
+.v[data-v=sent]{padding-left:max(24px,calc(50% - 380px));padding-right:max(24px,calc(50% - 380px))}
+.sent{display:grid;grid-template-columns:auto 340px;grid-template-rows:auto auto 1fr;column-gap:48px;align-items:start;justify-content:center;text-align:left}
+.sent .chk{grid-column:1;margin-bottom:16px}.sent h2{grid-column:1}.sent .ld{grid-column:1}.sent .bpass{grid-column:2;grid-row:1/4;margin-top:0;align-self:center}
+.v[data-v=sent] .end{max-width:480px;width:100%;margin-left:auto;margin-right:auto}
+}
+@media(min-width:1024px) and (max-height:700px){#sPro .wait{display:none}.sheet{padding:22px 26px}.plan b{font-size:32px}}
+@media(min-width:1024px) and (max-height:820px){.chk{width:72px;height:72px;margin-bottom:14px}.chk svg{width:38px;height:38px}.sent h2{font-size:36px!important}.bpass{margin-top:16px}.hello .big{width:72px;height:72px;margin-bottom:16px}.stack{height:150px;margin-top:16px}.stack img{width:104px;height:146px}.v .end{padding-top:12px}}
+@media(min-width:1024px) and (max-width:1359px),(min-width:1024px) and (max-height:799px){.side{display:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="w" viewBox="0 0 100 100"><g transform="translate(0 3)" fill="none" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"><path d="M 11 44 L 31 83 L 50 34" style="stroke:currentColor"/><path d="M 48 40 L 69 83 L 89 11" style="stroke:var(--wing)"/></g></symbol></svg>
+
+<!-- ================= LANDING ================= -->
+<div id="landing">
+  <header class="top">
+    <span class="brand"><span class="face bf"><svg class="w" width="16" height="16" aria-hidden="true"><use href="#w"/></svg></span>Wingman</span>
+    <nav><a href="#how" style="color:inherit;text-decoration:none">How it works</a><span>Companies hiring</span><span>Blog</span></nav>
+    <span class="in"><span class="si">Sign in</span><button class="btn go" data-start>See jobs that fit me</button></span>
+  </header>
+  <div class="wrap">
+    <section class="hero">
+      <div class="hme"><span class="face"><svg class="w" width="40" height="40" aria-hidden="true"><use href="#w"/></svg></span><p class="bub">Hi, I'm <b>Wingman</b>. I do the job forms. All of them.</p></div>
+      <h1>You've typed your name into <em>enough</em> job forms.</h1>
+      <p class="lede">Swipe right on a job. I fill the company's own form, every field, from your resume and your answers, and press Submit. Job boards can keep their 40-field forms.</p>
+      <div class="cta"><button class="btn go" data-start>See jobs that fit me</button><a class="btn q" href="#wa" style="color:inherit;text-decoration:none">Start on WhatsApp</a></div>
+      <div class="ticks"><span><i class="ok">✓</i>Free</span><span><i class="ok">✓</i>No sign-up to see your matches</span><span><i class="ok">✓</i>About a minute</span></div>
+      <div class="scene">
+        <div class="bgp"></div>
+                <div class="tag" style="left:16.9%;top:140px"><span class="tile">LP</span><div><b>Lumen Pay</b><small><i class="ok">✓</i>Sent 10:46</small></div></div>
+        <div class="tag" style="left:12.7%;top:330px"><span class="tile">KA</span><div><b>Kite Analytics</b><small class="fl">Filling the form</small></div></div>
+        <div class="tag" style="left:19.5%;top:520px"><span class="tile">TE</span><div><b>Tessera</b><small><i class="ok">✓</i>Sent 10:31</small></div></div>
+        <div class="tag" style="left:83.1%;top:140px"><span class="tile">OH</span><div><b>Orbit Health</b><small>79 match · up next</small></div></div>
+        <div class="tag" style="left:87.3%;top:330px"><span class="tile">NL</span><div><b>Nimbus Labs</b><small><i class="ok">✓</i>Sent 09:58</small></div></div>
+        <div class="tag" style="left:80.5%;top:520px"><span class="tile">HA</span><div><b>Harbor AI</b><small class="fl">Filling the form</small></div></div>
+        <div class="dev"><video src="media/phone-swipe.mp4" poster="media/phone-swipe.jpg" autoplay muted loop playsinline aria-label="Swiping right on a job card"></video></div>
+      </div>
+    </section>
+  </div>
+  <div class="nums">
+    <div><b class="num">1,054</b><span>applications sent</span></div>
+    <div><b class="num">43,181</b><span>open jobs right now</span></div>
+    <div><b class="num">3 min</b><span>for one application. My time, not yours.</span></div>
+    <div><b class="num">19,265</b><span>companies hiring</span></div>
+  </div>
+  <p class="sample">Numbers as on the live site, 11 Dec. The page reads them live.</p>
+  <div class="wrap">
+    <div class="boards"><p>Nine job boards. Nine kinds of forms. I fill all of them.</p>
+      <div class="brow" id="brow"></div></div>
+
+    <section class="sec ctr"><p class="kick"><span class="face"><svg class="w" width="14" height="14" aria-hidden="true"><use href="#w"/></svg></span>Watch me apply</p><h2 class="h2">From a job to Sent in 30 seconds. You type nothing.</h2>
+      <div class="demo"><video id="demo" src="media/demo.mp4" poster="media/demo.jpg" autoplay muted loop playsinline aria-label="Wingman reading the boards, matching a job, filling the form and pressing Submit"></video><button class="snd" id="snd">Sound on</button></div></section>
+
+    <section class="sec ctr" id="how"><p class="kick"><span class="face"><svg class="w" width="14" height="14" aria-hidden="true"><use href="#w"/></svg></span>Here's the deal</p><h2 class="h2">Three steps. Two are yours.</h2>
+      <div class="steps">
+        <div class="step"><div class="md"><div class="ph"><img src="media/still-whatsapp.webp" alt=""></div></div><div class="tx"><span class="n">1 · About 2 minutes, once</span><h3>Give me your resume</h3><p>I read it and tell you what I found. Pay and notice period, you tell me once.</p></div></div>
+        <div class="step"><div class="md"><div class="ph"><video src="media/phone-swipe.mp4" poster="media/phone-swipe.jpg" autoplay muted loop playsinline></video></div></div><div class="tx"><span class="n">2 · 2 seconds a job</span><h3>Swipe right on the ones you want</h3><p>Every card says why it fits you. Nothing goes to a company you didn't pick.</p></div></div>
+        <div class="step"><div class="md"><div class="ph"><video src="media/phone-apply.mp4" poster="media/phone-apply.jpg" autoplay muted loop playsinline></video></div></div><div class="tx"><span class="n">3 · About 4 minutes, without you</span><h3>I fill the form and send it</h3><p>On the company's own careers page. If a question truly needs you, I ask.</p></div></div>
+      </div>
+      <div class="band" style="text-align:left"><div><b>20 applications by hand is about 7 hours.</b><span>With me it is 20 swipes. Free for now.</span></div><button class="btn go" data-start>See jobs that fit me</button></div>
+    </section>
+
+    <section class="sec two" id="wa">
+      <div class="shot dk"><div class="ph"><video src="media/phone-whatsapp.mp4" poster="media/phone-whatsapp.jpg" autoplay muted loop playsinline aria-label="A WhatsApp chat with Wingman"></video></div></div>
+      <div><p class="kick"><span class="face"><svg class="w" width="14" height="14" aria-hidden="true"><use href="#w"/></svg></span>Or just text me</p><h2 class="h2">The whole thing works on WhatsApp.</h2><p class="sub">Say hi, send your resume, answer three questions. Jobs arrive as cards; tap Apply.</p>
+        <div class="qr"><img src="media/whatsapp-qr.svg" alt="QR code that opens a WhatsApp chat with Wingman"><div><a class="btn ink" href="https://wa.me/919466444175" style="text-decoration:none">Start on WhatsApp</a><small>+91 94664 44175. No app, no sign-up.</small></div></div></div>
+    </section>
+
+    <section class="sec ctr"><p class="kick"><span class="face"><svg class="w" width="14" height="14" aria-hidden="true"><use href="#w"/></svg></span>What I do for you</p><h2 class="h2">Type it once. Never again.</h2>
+      <div class="feats" style="text-align:left">
+        <div class="feat"><div class="pic"><img src="media/still-feed-card.webp" alt="A job card in the feed"></div><h3>Jobs that fit, with the reason</h3><p>A match number and one line on why. Roles that aren't yours are kept out.</p></div>
+        <div class="feat"><div class="pic"><img src="media/still-form-filled.webp" alt="A filled job application form"></div><h3>Answer a question once</h3><p>Reused when another form asks the same thing. Every answer shows where it came from.</p></div>
+        <div class="feat"><div class="pic"><img src="media/still-application-detail.webp" alt="An application after it was sent"></div><h3>One list of everything sent</h3><p>Each application with its answers and a receipt of what was sent.</p></div>
+      </div></section>
+  </div>
+
+  <section class="charge"><div class="phbg full" style="background-image:url(media/photo-takeoff.jpg)"></div><div class="wrap"><p class="kick"><span class="face"><svg class="w" width="14" height="14" aria-hidden="true"><use href="#w"/></svg></span>You stay in charge</p><h2 class="h2">You see every answer I give.</h2><p class="sub">And there are things I never do.</p>
+    <div class="rules">
+      <div class="rule"><span class="ok">✓</span><b>Only jobs you swiped right on</b><span>No swipe, no application.</span></div>
+      <div class="rule"><span class="ok">₹</span><b>Your pay comes from you</b><span>Pay and notice period are never guessed.</span></div>
+      <div class="rule"><span class="ok">–</span><b>Gender, caste, disability</b><span>"Decline to answer", every time.</span></div>
+    </div></div></section>
+
+  <div class="wrap">
+    <section class="sec ctr" style="padding-top:100px"><p class="kick"><span class="face"><svg class="w" width="14" height="14" aria-hidden="true"><use href="#w"/></svg></span>Who's hiring</p><h2 class="h2">43,181 open jobs in India</h2>
+      <div class="cos" id="cos" style="text-align:left"></div><p class="sample" style="margin-top:12px">Sample companies in this prototype.</p></section>
+
+    <section class="sec"><h2 class="h2 ctr" style="text-align:center">Questions</h2>
+      <div class="faq" id="faq"></div></section>
+
+    <section class="close photo"><div class="phbg full" style="background-image:url(media/photo-window.jpg)"></div><div class="face"><svg class="w" width="44" height="44" style="color:#fff" aria-hidden="true"><use href="#w"/></svg></div>
+      <h2>You find the job.<br>I'll do the forms.</h2>
+      <div class="cta"><button class="btn go" data-start>See jobs that fit me</button><a class="btn q" href="#wa" style="color:inherit;text-decoration:none">Start on WhatsApp</a></div>
+      <div class="ticks"><span><i class="ok">✓</i>Free</span><span><i class="ok">✓</i>No sign-up to see your matches</span><span><i class="ok">✓</i>About a minute</span></div></section>
+    <div class="foot"><span>Wingman</span><span>Blog · Privacy · Terms</span></div>
+    <p class="credit">Photos on Unsplash by Josue Isai Ramos Figueroa and Eva Darron.</p>
+  </div>
+</div>
+
+<!-- ================= APP ================= -->
+<div id="app">
+  <aside class="side">
+    <h3 id="sideT">Onboarding</h3>
+    <p id="sideP"></p>
+    <div class="say" id="sideS"></div>
+  </aside>
+  <div class="phone"><div class="scr" id="scr">
+    <div class="stat"><span>9:41</span><span>●●● ▮</span></div>
+    <div class="pg" id="pg"><i></i></div>
+    <header class="dtop" id="dtop"><span class="brand"><span class="face bf"><svg class="w" width="14" height="14" aria-hidden="true"><use href="#w"/></svg></span>Wingman</span><nav><button data-go="feed" id="dDisc">Discover</button><button data-go="apps" id="dApps">Applications <b id="dN"></b></button></nav><span class="dr"><span class="use" id="dUse"></span><button class="av" id="dav" aria-label="Your account">P<span class="wg"><svg class="w" width="12" height="12"><use href="#w"/></svg></span></button></span></header>
+
+    <section class="v" data-v="hello">
+      <div class="hello"><div class="big"><svg class="w" width="44" height="44" style="color:#fff" aria-hidden="true"><use href="#w"/></svg></div>
+        <h2>Hi, I'm Wingman.</h2><p class="ld">I find jobs that fit you and do their forms.<br>You've typed enough.</p>
+        </div>
+      <div class="end"><button class="btn go wide" data-go="resume">Let's go</button><p class="proto">Free. No sign-up to see your matches.</p></div>
+    </section>
+
+    <section class="v" data-v="resume" id="vres">
+      <div class="wsay"><span class="face"><svg class="w" width="17" height="17" style="color:#fff"><use href="#w"/></svg></span>First, your resume.</div>
+      <h2>What's on your resume?</h2><p class="ld">I'll read it and show you the jobs that fit. Nothing goes to a company yet.</p>
+      <button class="drop" id="drop"><div class="doc">PDF</div><b>Choose your resume</b><span>PDF, up to 5 MB</span></button>
+      <div class="picked"><div class="doc">PDF</div><div><b>Priya_Sharma_Resume.pdf</b><span>142 kB · 2 pages</span></div><span class="ok" style="margin-left:auto">✓</span></div>
+      <div class="safe"><span><i class="ok">✓</i>No account yet. Your WhatsApp number, only when you send.</span><span><i class="ok">✓</i>Not signed in within a day? I delete the file.</span></div>
+      <div class="end"><button class="btn go wide" id="read" disabled style="opacity:.4">Read it</button><button class="txt" onclick="">Or send it on WhatsApp</button></div>
+    </section>
+
+    <section class="v" data-v="reading">
+      <div class="wsay"><span class="face"><svg class="w" width="17" height="17" style="color:#fff"><use href="#w"/></svg></span>Reading…</div>
+      <h2>Getting to know you</h2>
+      
+      <div class="paper"><i class="h"></i><i></i><i style="width:80%"></i><i></i><i style="width:70%"></i><i class="h" style="width:40%;margin-top:14px"></i><i></i><i style="width:85%"></i><i></i><i style="width:60%"></i><div class="beam"></div></div>
+      <ul class="found"><li><span class="ok">✓</span><span><b>Frontend engineer</b></span></li><li><span class="ok">✓</span><span><b>2 years</b> at Kestrel Labs</span></li><li><span class="ok">✓</span><span><b>React, TypeScript</b> and 6 more</span></li><li><span class="ok">✓</span><span>Lives in <b>Bengaluru</b></span></li></ul>
+    </section>
+
+    <section class="v" data-v="you">
+      <div class="wsay"><span class="face"><svg class="w" width="17" height="17" style="color:#fff"><use href="#w"/></svg></span>Here's what I read.</div>
+      <h2>This is you?</h2><p class="ld">I'll use this on every form. Fix anything I got wrong.</p>
+      <div class="you"><div><span>Looking for</span><b>Frontend engineer</b></div><div><span>Experience</span><b>2 years<small>Kestrel Labs, 2023 to now</small></b></div><div><span>Top skills</span><b>React, TypeScript<small>and 6 more</small></b></div><div><span>Where</span><b>Bengaluru<small>or remote</small></b></div></div>
+      <div class="end"><button class="btn go wide" data-go="reveal">That's me</button><button class="txt">Fix something</button></div>
+    </section>
+
+    <section class="v" data-v="reveal">
+      <div class="wsay"><span class="face"><svg class="w" width="17" height="17" style="color:#fff"><use href="#w"/></svg></span>Checked 43,181 open jobs.</div>
+      <div class="count num" id="count">0</div><h2>jobs fit you today</h2>
+      <div class="mini" id="mini"></div>
+      <div class="end"><button class="btn go wide" data-go="feed">Start swiping</button><p class="proto">Swipe right and I'll ask for your WhatsApp number, once.</p></div>
+    </section>
+
+    <section class="v" data-v="feed" id="vfeed">
+      <div class="fbar"><span class="brand"><span class="face bf"><svg class="w" width="14" height="14" aria-hidden="true"><use href="#w"/></svg></span>Wingman</span>
+        <span class="use" id="use" style="margin-left:auto"><span class="bar"><i id="useb" style="width:0"></i></span><span id="uset">38 for you</span></span>
+        <button class="av" id="av" aria-label="Your account" style="margin-left:4px">P<span class="wg"><svg class="w" width="12" height="12"><use href="#w"/></svg></span></button></div>
+      <div class="deck" id="deck"></div><div class="jpane" id="jpane"></div>
+      <div class="react" id="react"><span class="face"><svg class="w" width="17" height="17"><use href="#w"/></svg></span><span id="rT"></span></div><div class="acts"><button class="btn q" id="skip">Skip</button><button class="btn go" id="yes">Apply</button></div>
+      <div class="tabs"><button class="cur"><i></i>Discover</button><button data-go="apps"><i style="border-radius:3px"></i>Applications</button></div>
+    </section>
+
+    <section class="v" data-v="two">
+      <div class="wsay"><span class="face"><svg class="w" width="17" height="17" style="color:#fff"><use href="#w"/></svg></span>Almost every form asks these.</div>
+      <h2>Two things, once</h2><p class="ld">Then Lumen Pay's application goes out.</p>
+      <div class="qq"><b>Notice period</b><div class="seg" id="seg"><button>Now</button><button class="sel">30 days</button><button>60 days</button><button>90 days</button></div></div>
+      <div class="qq"><b>Expected pay, a year</b><label class="ctc">₹<input id="ctc" value="18" inputmode="numeric" aria-label="Expected pay in lakh"><small>lakh</small></label></div>
+      <div class="never"><span>₹</span>I never guess your pay or notice period. I reuse these.</div>
+      <div class="end"><button class="btn go wide" data-go="applying">Send it</button></div>
+    </section>
+
+    <section class="v" data-v="applying">
+      <div class="wsay"><span class="face"><svg class="w" width="17" height="17" style="color:#fff"><use href="#w"/></svg></span>On it. You can close this.</div>
+      <h2 id="apT">Applying to Lumen Pay</h2><p class="ld" id="apS">Software Engineer I, Frontend · on their Greenhouse form</p>
+      <div class="pbar"><i></i></div>
+      <ul class="live" id="live"><li><span class="d"></span><span>Opened their form</span><span class="src">23 fields</span></li><li><span class="d"></span><span>Name, email, links</span><span class="src">Resume</span></li><li><span class="d"></span><span>Notice period, pay</span><span class="src">You</span></li><li><span class="d"></span><span>"Relocate to Bengaluru?" Yes</span><span class="src">Best guess</span></li><li><span class="d"></span><span>"Why Lumen Pay?"</span><span class="src ai">AI draft</span></li><li><span class="d"></span><span>Pressed Submit</span><span></span></li></ul>
+    </section>
+
+    <section class="v" data-v="sent">
+      <div class="sent"><div class="sl"><span class="face sface"><svg class="w" width="30" height="30" aria-hidden="true"><use href="#w"/></svg></span><h2>Sent.</h2><p class="ld" id="sentS">Lumen Pay has your application.</p>
+        <div class="tally"><div><b class="num" id="tF">23</b><small>fields filled</small></div><div class="z"><b class="num">0</b><small>typed by you</small></div></div>
+        <p class="quip" id="quip">Their form asked for your resume, then asked you to type your resume. I did both.</p></div>
+        <div class="bpass"><div class="bpm"><div class="bpr"><div><small>From</small><b>Priya Sharma</b></div><span class="arr" aria-hidden="true">→</span><div style="text-align:right"><small>To</small><b id="bpTo">Lumen Pay</b></div></div><div class="bpg"><div><small>Role</small><b id="bpRole">Software Engineer I, Frontend</b></div><div><small>Form</small><b id="bpB">Greenhouse</b></div><div><small>Fields</small><b id="bpF">23</b></div><div><small>You typed</small><b>0</b></div><div><small>Reference</small><b id="bpRef" class="num">GR-48261</b></div></div></div><div class="bps"><span class="stamp2">Sent</span><small class="num">10:46</small><svg width="40" height="22" viewBox="0 0 40 22" aria-hidden="true"><rect x="0" width="2.4" height="22"/><rect x="3" width="1.4" height="22"/><rect x="5" width="1.4" height="22"/><rect x="9" width="2.4" height="22"/><rect x="11" width="1.4" height="22"/><rect x="14" width="1.4" height="22"/><rect x="18" width="2.4" height="22"/><rect x="20" width="1.4" height="22"/><rect x="23" width="1.4" height="22"/><rect x="27" width="2.4" height="22"/><rect x="29" width="1.4" height="22"/><rect x="32" width="1.4" height="22"/><rect x="36" width="2.4" height="22"/><rect x="38" width="1.4" height="22"/></svg></div></div></div>
+      <div class="end"><button class="btn go wide" data-go="feed" id="nextJob">Next job</button><button class="txt" id="seeSent">See what I sent</button></div>
+    </section>
+
+    <section class="v" data-v="apps">
+      <div class="fbar"><span class="brand" style="font-size:24px">Applications</span></div>
+      <div class="alist" id="alist"></div><div class="apane" id="apane"></div>
+      <div class="tabs"><button data-go="feed"><i></i>Discover</button><button class="cur"><i style="border-radius:3px"></i>Applications</button></div>
+    </section>
+
+    <section class="v" data-v="detail">
+      <button class="txt" data-go="apps" style="align-self:flex-start;text-decoration:none;padding:0;height:32px">‹ Applications</button>
+      <div id="dbody"></div>
+    </section>
+
+    <section class="v" data-v="voice">
+      <div class="wsay"><span class="face"><svg class="w" width="17" height="17"><use href="#w"/></svg></span>How I talk.</div>
+      <h2>Wingman's voice</h2><p class="ld">Fed up with job forms, on your side. One person on every screen and every WhatsApp message.</p>
+      <div class="voice" id="voice"></div>
+      <h3 class="vh">Its faces. Small, never in the way.</h3>
+      <div class="moves"><div><span class="face" data-x="bob"><svg class="w" width="22" height="22" aria-hidden="true"><use href="#w"/></svg></span><b>Reading</b><small>Eyes scan</small></div><div><span class="face" data-x="wow"><svg class="w" width="22" height="22" aria-hidden="true"><use href="#w"/></svg></span><b>Great match</b><small>Eyes go wide</small></div><div><span class="face" data-x="wink"><svg class="w" width="22" height="22" aria-hidden="true"><use href="#w"/></svg></span><b>Good pick</b><small>A wink</small></div><div><span class="face" data-x="flap"><svg class="w" width="22" height="22" aria-hidden="true"><use href="#w"/></svg></span><b>Sent</b><small>Happy, one flap</small></div><div><span class="face" data-x="meh"><svg class="w" width="22" height="22" aria-hidden="true"><use href="#w"/></svg></span><b>Long form</b><small>Side-eye</small></div><div><span class="face" data-x="think"><svg class="w" width="22" height="22" aria-hidden="true"><use href="#w"/></svg></span><b>Needs you</b><small>Looks up, thinking</small></div><div><span class="face" data-x="sad"><svg class="w" width="22" height="22" aria-hidden="true"><use href="#w"/></svg></span><b>Didn't go through</b><small>Brows down</small></div><div><span class="face" data-x="sleepy"><svg class="w" width="22" height="22" aria-hidden="true"><use href="#w"/></svg></span><b>Done for today</b><small>Sleepy, z</small></div></div>
+    </section>
+
+    <section class="v" data-v="pay">
+      <button class="txt" data-go="feed" style="align-self:flex-start;text-decoration:none;padding:0;height:32px">‹ Back</button>
+      <h2>Wingman Pro</h2><p class="ld">Up to 120 applications a day.</p>
+      <div class="payc"><div><span>Plan</span><b>Pro, monthly</b></div><div><span>Today</span><b>₹100</b></div><div><span>Renews</span><b>11 Jan, ₹100</b></div></div>
+      <div class="methods" id="methods"><button class="sel">UPI</button><button>Card</button><button>Netbanking</button></div>
+      <div class="end"><button class="btn ink wide" data-go="welcome">Pay ₹100</button><p class="proto">Prototype: no payment happens. In the app this is the payment page. Cancel anytime; Pro stays until the date you paid for.</p></div>
+    </section>
+
+    <section class="v" data-v="welcome">
+      <div class="wsay"><span class="face"><svg class="w" width="17" height="17" style="color:#fff"><use href="#w"/></svg></span>Thank you. Let's go.</div>
+      <h2>Pro is on</h2><p class="ld">The 12-a-day limit is off. Swipe right up to 120 times a day.</p>
+      <div class="pass"><span style="display:flex;align-items:center;gap:8px;font-weight:600"><svg class="w" width="20" height="20" style="color:#fff"><use href="#w"/></svg>Wingman Pro</span>
+        <div class="row"><div><s class="num">12</s><br><small>a day on Free</small></div><div><span class="big num">120</span><br><small>a day on Pro</small></div></div>
+        <div class="meta"><span>₹100 a month</span><span>Renews 11 Jan</span></div></div>
+      <div class="first"><span class="tile" id="wtile">OR</span><div><b id="wjob">Orbit Health goes out now</b><small id="wmore">28 more jobs that match your resume are waiting</small></div></div>
+      <div class="end"><button class="btn go wide" id="sendWaiting">Send it now</button><p class="proto">Your plan and invoices are in Account. Cancel anytime.</p></div>
+    </section>
+
+    <button class="wa" id="wa"><span class="wai">W</span><span><b>Wingman · WhatsApp</b><span>482913 is your Wingman sign-in code. Don't share it.</span></span><small>now</small></button>
+    <div class="toast" id="toast"><span class="face"><svg class="w" width="17" height="17"><use href="#w"/></svg></span><div><span id="tT"></span><small id="tS"></small></div></div>
+    <div class="menu" id="menu"><div class="me"><b>Priya Sharma</b><small>+91 98765 43210</small></div>
+      <div class="pl" id="mplan"><span class="face" style="width:28px;height:28px;border-radius:9px"><svg class="w" width="15" height="15" style="color:#fff"><use href="#w"/></svg></span><div><b id="mpn">Free</b><small id="mps">12 a day</small></div></div>
+      <button data-go="apps">Applications</button><button>Saved answers</button><button>Account and data</button><button id="out">Start the journey again</button></div>
+    <div class="dim" id="dim"></div>
+    <div class="sheet" id="sIn"><div class="grab"></div><div id="inA"><h3>Sign in with your WhatsApp number</h3><p class="ld">We send a 6-digit code to WhatsApp. No password. Then Lumen Pay's application goes out.</p><div class="kept"><span class="ok">✓</span>Your resume and your 38 matches come with you.</div><label class="lbl" for="ph">Mobile number</label><div class="phn"><span>+91</span><input id="ph" type="tel" inputmode="numeric" placeholder="10-digit number" value="98765 43210"></div><button class="btn go wide" id="sendCode" style="margin-top:14px">Send code</button><p class="proto" style="margin-top:12px">We'll send a code on WhatsApp. By continuing you agree to the Terms and Privacy Policy and to messages from Wingman on WhatsApp.</p></div><div id="inB" style="display:none"><h3>Check WhatsApp</h3><p class="ld">Enter the 6-digit code we sent on WhatsApp to <b style="color:var(--ink)">+91 98765 43210</b>.</p><div class="otp" id="otp"><input inputmode="numeric" autocomplete="one-time-code" aria-label="Digit 1"><input inputmode="numeric" autocomplete="off" aria-label="Digit 2"><input inputmode="numeric" autocomplete="off" aria-label="Digit 3"><input inputmode="numeric" autocomplete="off" aria-label="Digit 4"><input inputmode="numeric" autocomplete="off" aria-label="Digit 5"><input inputmode="numeric" autocomplete="off" aria-label="Digit 6"></div><p class="proto" id="again" style="text-align:left;margin:10px 0 16px">Send again in 30 s</p><button class="btn ink wide" id="signIn" disabled style="opacity:.4">Sign in</button></div></div>
+    <div class="sheet" id="sPro"><div class="grab"></div><div class="wsay"><span class="face" data-x="sleepy"><svg class="w" width="17" height="17" aria-hidden="true"><use href="#w"/></svg></span>I've done today's 12. Pro lets me keep going.</div><h3 id="askT">Orbit Health can go now with Pro</h3><p class="ld">You've used today's 12. Free starts again at 5:30 am, in 6 h 12 m.</p>
+      <div class="plans"><div class="plan"><small>Free</small><b class="num">12</b><small>applications a day</small><div class="pr">₹0</div></div><div class="plan p"><span class="nm"><svg class="w" width="16" height="16"><use href="#w"/></svg>Pro</span><b class="num">120</b><small>applications a day</small><div class="pr">₹100 a month</div></div></div>
+      <p class="same">On both: jobs matched to your resume, your answers, and the same safety rules (at most 3 to one company a week).</p>
+      <div class="wait" id="wait"></div>
+      <button class="btn go wide" data-go="pay">Keep applying with Pro</button><button class="txt wide" id="later">Wait for 5:30 am</button></div>
+  </div></div>
+</div>
+
+<nav class="jbar" aria-label="Jump to a part of the journey"><small>Journey</small><button data-j="landing" class="cur">Landing</button><button data-j="hello">Onboarding</button><button data-j="feed">Feed</button><button data-j="apps">Applications</button><button data-j="ask">Pro ask</button><button data-j="pro">Pro</button><button data-j="voice">Voice</button></nav>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const boards=[["Greenhouse","greenhouse.png"],["Workday","workday.png"],["Naukri","naukri.png"],["Ashby","ashby.png"],["SmartRecruiters","smartrecruiters.png"],["Keka","keka.svg"],["Workable","workable.svg"],["Zoho Recruit","zohorecruit.png"],["Hirist","hirist.png"]];
+$("#brow").innerHTML=boards.map(([n,f])=>`<span><img src="media/${f}" alt="">${n}</span>`).join("");
+const cos=[["Lumen Pay","LP",14],["Kite Analytics","KA",9],["Orbit Health","OH",22],["Tessera","TE",6],["Nimbus Labs","NL",11],["Pebble Finance","PF",8],["Harbor AI","HA",17],["Saffron Cloud","SC",12]];
+const faq=[["Why the attitude about job boards?","I don't mind the jobs. I mind the forms: the same name, email and resume, typed again on every one. So I type them, and you don't."],["Is it free?","Yes, 12 applications a day. Wingman Pro sends up to 120 a day for ₹100 a month."],["Does it apply without asking me?","Only to jobs you swiped right on. Nothing goes to a company you didn't pick."],["What if a form asks something it doesn't know?","Pay and notice period come from you, once. Anything else it works out shows as Best guess, with the reason, and you see it on the application."],["Which job boards?","Greenhouse, Workday, Naukri, Ashby, SmartRecruiters, Keka, Workable, Zoho Recruit and Hirist, on each company's own form."],["What happens to my resume?","It's used to fill your forms and match jobs. You can delete everything from Account."],["Can I do it all on WhatsApp?","Yes. Send hi to +91 94664 44175 and your resume, and jobs arrive as cards."]];
+$("#cos").innerHTML=cos.map(([n,i,c])=>'<div class="co"><span class="tile">'+i+'</span><div><b>'+n+'</b><small>'+c+' open jobs</small></div></div>').join("");
+setTimeout(()=>$("#voice").innerHTML=voice.map(v=>'<div class="vr"><b>'+v[0]+'</b><div><span>Say</span><span>'+v[1]+'</span></div><div><span>Not</span><span class="dn">'+v[2]+'</span></div></div>').join(""));
+$("#faq").innerHTML=faq.map(([q,a],i)=>`<details${i?"":" open"}><summary>${q}</summary><p>${a}</p></details>`).join("");
+
+const voice=[["I speak as one person.","I'll fill their form now.","Your AI agent is processing your request."],["Say what happened, then what's next.","Sent. Lumen Pay has your application.","Congratulations! Your application was successfully submitted!"],["Numbers over adjectives.","86. React and TypeScript, like your resume.","Amazing match for you!"],["Calm, never pushy.","Free starts again at 5:30 am.","Don't miss out. Upgrade now!"],["Honest about guesses.","Best guess: Yes. You live in Bengaluru.","(fills it in and says nothing)"],["Jokes aim at job boards, never at you or your search.","Their form asked for your resume twice. I did both.","Another rejection? Their loss!"]];
+document.addEventListener("DOMContentLoaded",()=>{});
+const jobs=[
+["LP","Lumen Pay","Greenhouse","Software Engineer I, Frontend","Bengaluru, on-site","0–2 years · ₹15–30L",86,"React, TypeScript, Next.js","Storybook","React and TypeScript, the stack on your resume."],
+["KA","Kite Analytics","Workday","Frontend Engineer","Pune, hybrid","1–3 years · ₹16–28L",81,"React, TypeScript, CSS","GraphQL","Dashboards like the ones you built at Kestrel."],
+["TE","Tessera","Ashby","Product Engineer, Web","Remote, India","2–4 years · ₹20–34L",79,"React, Node.js","Postgres","Remote, and the product work you asked for."],
+["NL","Nimbus Labs","Greenhouse","UI Engineer","Bengaluru, hybrid","1–3 years · ₹14–24L",77,"React, Figma, CSS","Jest","Design-heavy frontend, close to your last role."],
+["PF","Pebble Finance","Keka","Frontend Developer","Bengaluru, on-site","0–2 years · ₹10–18L",76,"React, JavaScript","Redux","Payments UI, the field you've worked in."],
+["HA","Harbor AI","Ashby","Software Engineer, Frontend","Remote, India","2–5 years · ₹25–40L",75,"TypeScript, React","WebSockets","A small team shipping weekly, like yours."],
+["SC","Saffron Cloud","Zoho Recruit","Web Developer","Hyderabad, hybrid","1–3 years · ₹12–20L",74,"React, HTML, CSS","Angular","Your React years count for this one."],
+["QU","Quill","Workable","Frontend Engineer II","Bengaluru, hybrid","2–4 years · ₹22–32L",73,"React, TypeScript","Testing Library","Editor UI work, close to what you do now."],
+["FW","Fernway","Greenhouse","Software Engineer, Growth","Gurugram, on-site","1–3 years · ₹18–26L",72,"React, Analytics","A/B testing","Growth frontend, where your dashboards help."],
+["BL","Brightline","SmartRecruiters","React Developer","Chennai, hybrid","1–3 years · ₹11–19L",71,"React, Redux","React Native","React from day one, your strongest skill."],
+["LT","Lattice Works","Naukri","Frontend Engineer","Bengaluru, on-site","2–4 years · ₹16–25L",70,"React, TypeScript","Vue","Same city, same stack."],
+["MO","Monsoon","Hirist","Software Engineer, Web","Remote, India","1–3 years · ₹15–22L",70,"JavaScript, React","Svelte","Remote, as you asked."],
+["OH","Orbit Health","Ashby","Frontend Engineer","Bengaluru, hybrid","1–3 years · ₹20–32L",79,"React, TypeScript","Go","Health product UI, and your React and TypeScript."],
+["VE","Vela","Greenhouse","Frontend Developer","Pune, hybrid","0–2 years · ₹12–20L",69,"React, CSS","Next.js","Early-stage, close to your Kestrel work."],
+["RR","Ridge Robotics","Workday","UI Engineer","Bengaluru, on-site","2–4 years · ₹18–28L",68,"TypeScript, Canvas","Three.js","Complex UI, where your TypeScript shows."],
+["JU","Juniper","Keka","Web Engineer","Remote, India","1–3 years · ₹14–22L",68,"React, Node.js","Docker","Remote and full-stack-leaning, like you."]];
+const S={i:0,signed:false,two:false,used:0,sent:[],pro:false,toldPro:false,pend:null,view:"landing"};
+const side={hello:["Onboarding","One voice from the first screen. Wingman says who it is in one line, and shows the real product.","Hi, I'm Wingman."],resume:["1 · Resume first","No account to start. The two promises sit where the doubt is.","First, your resume."],reading:["2 · Reading","You watch it read. Each fact lands as it's found, so the wait feels like work done for you.","Reading…"],you:["3 · This is you?","It reads you back to yourself. Fixing is one tap.","Here's what I read."],reveal:["4 · Your matches","The result before any account: the count, then the best five.","Checked 43,181 open jobs."],feed:["The feed","Swipe or use the buttons (← → keys too). Skip works without an account; the first Apply asks for your WhatsApp number and a 6-digit code, once. Free sends 12 a day; the 13th right swipe opens the Pro ask.","Swipe right and I'll do the form."],two:["Two things, once","Asked only when the first application needs them, never before.","Almost every form asks these."],applying:["Applying","Each step with where its answer came from. The same log stays on the application.","On it. You can close this."],sent:["Sent","The signature moment: every application ends on this check.","Sent. You typed none."],apps:["Applications","One list. In progress shows the stage; Sent shows the check.","Everything I sent."],detail:["What I sent","Every answer with its source: Resume, You, Best guess with its reason, AI draft.","Here's every answer."],voice:["Voice","How Wingman talks, and when its mark moves. One person on every screen.","How I talk."],pay:["Checkout","Prototype only. In the app this is the payment page; the price and renewal are said before paying.","₹100 a month. Cancel anytime."],welcome:["Pro, welcome","Once per purchase: the pass, from 12 a day to 120, and the job that was waiting goes first.","Thank you. Let's go."]};
+
+
+function MK(c){const E=x=>'<g class="e"><circle class="ew" cx="'+x+'" cy="24" r="12"/><circle class="pp" cx="'+x+'" cy="25" r="6"/><rect class="lid" x="'+(x-14)+'" y="10" width="28" height="28"/><path class="arc" d="M'+(x-10)+' 28 q10 -13 20 0"/></g>';return '<svg class="mk '+(c||'')+'" viewBox="0 0 100 100" aria-hidden="true"><g class="eL">'+E(31)+'</g><g class="eR">'+E(69)+'</g><path class="brow" d="M19 11 L41 6 M81 11 L59 6"/><text class="zz" x="86" y="8">z</text><g transform="translate(19 45) scale(.62)" fill="none" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"><path class="wl" d="M 11 44 L 31 83 L 50 34" style="stroke:currentColor"/><path class="wr" d="M 48 40 L 69 83 L 89 11" style="stroke:var(--wing)"/></g></svg>'}
+$$('.face svg.w,.big svg.w').forEach(sv=>{const x=sv.parentElement.dataset.x;sv.outerHTML=MK(x?'fix '+x:'')});
+setInterval(()=>{const m=document.querySelector('.moves .mk.flap');if(!m)return;m.classList.remove('flap');void m.offsetWidth;m.classList.add('flap')},2600);
+let lastP=0;setInterval(()=>{if(Date.now()-lastP<5000)return;const d=document.documentElement.style;d.setProperty('--px',(Math.random()*8-4).toFixed(1)+'px');d.setProperty('--py',(Math.random()*5-2.5).toFixed(1)+'px')},2600);
+addEventListener('pointermove',e=>{lastP=Date.now();const d=document.documentElement.style;d.setProperty('--px',((e.clientX/innerWidth-.5)*9).toFixed(1)+'px');d.setProperty('--py',((e.clientY/innerHeight-.5)*7).toFixed(1)+'px')},{passive:true});
+function mood(m,root){(root||document.querySelector('.v.on')||document).querySelectorAll('.mk:not(.fix)').forEach(k=>{k.classList.remove('lift','bob','flap','idle','meh','wow','wink','sleepy','sad','think');if(m){void k.getBoundingClientRect();k.classList.add(m)}})}
+function go(v){
+  if(v==="landing"){$("#app").classList.remove("on");$("#landing").style.display="";S.view=v;jb("landing");scrollTo(0,0);return}
+  $("#landing").style.display="none";$("#app").classList.add("on");
+  const order=["hello","resume","reading","you","reveal"];
+  $$(".v").forEach(e=>{const on=e.dataset.v===v;e.classList.toggle("on",on);e.classList.toggle("past",!on&&order.indexOf(e.dataset.v)>-1&&order.indexOf(e.dataset.v)<order.indexOf(v))});
+  const oi=order.indexOf(v);$("#pg").style.display=oi>-1?"":"none";$("#pg i").style.width=((oi+1)/order.length*100)+"%";
+  const sd=side[v]||side.feed;$("#sideT").textContent=sd[0];$("#sideP").textContent=sd[1];$("#sideS").innerHTML=`<b>Wingman says</b>${sd[2]}`;
+  if(v==="welcome"){S.pro=true;$("#mpn").textContent="Wingman Pro";$("#mps").textContent="120 a day · renews 11 Jan"}closeAll();S.view=v;clearTimeout(S.t1);clearInterval(S.t2);
+  if(v==="reading")S.t1=setTimeout(()=>go("you"),3000);
+  setTimeout(()=>mood({hello:"idle",reading:"bob",applying:"bob",reveal:"wow",sent:"flap",welcome:"wink",you:"idle",voice:null}[v]||null),60);
+  if(v==="reveal")reveal();
+  if(v==="feed")deck();
+  if(v==="applying")applying();
+  if(v==="apps")apps();
+  if(v==="resume"){$("#vres").classList.remove("has");$("#read").disabled=true;$("#read").style.opacity=.4}
+  dUse();$("#dDisc").classList.toggle("cur",v==="feed");$("#dApps").classList.toggle("cur",v==="apps"||v==="detail");$("#dtop").classList.toggle("bare",["hello","resume","reading","you","reveal","two","voice"].includes(v));jb({voice:"voice",hello:"hello",resume:"hello",reading:"hello",you:"hello",reveal:"hello",feed:S.pro?"pro":"feed",two:"feed",applying:"feed",sent:"feed",apps:"apps",detail:"apps",pay:"ask",welcome:"pro"}[v]);
+  scrollTo(0,0);
+}
+function dUse(){const u=$("#dUse");$("#dN").textContent=S.sent.length||"";$("#dtop").classList.toggle("pro",S.pro);u.innerHTML=S.pro?`<b class="num">${S.sent.length}</b> sent today · <b>Pro</b>`:S.signed?`<b class="num">${S.used}</b> of 12 today`:"";$("#vfeed").classList.toggle("pro",S.pro)}
+function jb(k){$$(".jbar button").forEach(b=>b.classList.toggle("cur",b.dataset.j===k))}
+function reveal(){const c=$("#count");let n=0;S.t2=setInterval(()=>{n+=2;c.textContent=Math.min(n,38);if(n>=38)clearInterval(S.t2)},26);
+  $("#mini").innerHTML=jobs.slice(0,4).map((j,i)=>`<div class="mrow" style="animation-delay:${.6+i*.15}s"><span class="tile">${j[0]}</span><div><b>${j[3]}</b><small>${j[1]} · ${j[4]}</small></div><span class="sc num">${j[6]}</span></div>`).join("")}
+function FIELDS(j){return 20+(j[6]*7)%17}
+function SAY(j){const h=j[7].split(", ");return (h[1]?h[0]+" and "+h[1]+": you have both. ":h[0]+": you have it. ")+'<b>Their form is '+FIELDS(j)+' fields.</b> '+(FIELDS(j)>=30?'Ugh. ':'')+'I\'ll do them.'}
+function cardHTML(j,cls){return `<div class="card ${cls}"><span class="stamp y">APPLY</span><span class="stamp n">SKIP</span><div class="who"><span class="tile">${j[0]}</span><div><b>${j[1]}</b><small>via ${j[2]} · ${1+(j[6]%5)} days ago</small></div><div class="s"><b class="num">${j[6]}</b><small>match</small></div></div><h3>${j[3]}</h3><span class="meta">${j[4]} · ${j[5]}</span><div class="fit"><div><span>You have</span><b style="font-weight:500">${j[7]}</b></div><div><span>Missing</span><b style="font-weight:400;color:var(--mut)">${j[8]}, nice to have</b></div></div><div class="say"><span class="face${FIELDS(j)>=30?" ugh":""}">${MK()}</span><span class="sb">${SAY(j)}</span></div></div>`}
+function deck(){const d=$("#deck");const a=jobs.slice(S.i,S.i+3);
+  d.innerHTML=a.length?a.map((j,k)=>cardHTML(j,["f","b1","b2"][k])).reverse().join(""):`<div class="eod">${STK('sleepy','That\'s today\'s list.',S.sent.length+' sent today. New jobs land by 8 am, and I\'ll have them sorted.','Me after reading 43,181 jobs for you.')}</div>`;
+  const f=d.querySelector(".card.f");if(f)drag(f);$("#jpane").innerHTML=a.length?jHTML(a[0]):"";use();$("#vfeed").classList.toggle("pro",S.pro)}
+function use(){dUse();const t=$("#uset"),b=$("#useb");
+  if(S.pro){t.innerHTML=`<b class="num">${S.sent.length}</b> sent today · <b>Pro</b>`;return}
+  if(!S.signed){t.textContent="38 for you";b.style.width="0";return}
+  t.innerHTML=`<b class="num">${S.used}</b> of 12 today`;b.style.width=(S.used/12*100)+"%"}
+function drag(el){let x0=null,dx=0;
+  el.addEventListener("pointerdown",e=>{x0=e.clientX;el.classList.add("back");el.setPointerCapture(e.pointerId)});
+  el.addEventListener("pointermove",e=>{if(x0===null)return;dx=e.clientX-x0;el.style.transform=`translateX(${dx}px) rotate(${dx/18}deg)`;el.querySelector(".y").style.opacity=Math.max(0,dx/90);el.querySelector(".n").style.opacity=Math.max(0,-dx/90)});
+  el.addEventListener("pointerup",()=>{el.classList.remove("back");if(dx>90)swipe(true);else if(dx<-90)swipe(false);else{el.style.transform="";el.querySelectorAll(".stamp").forEach(s=>s.style.opacity=0)}x0=null;dx=0})}
+function swipe(yes){const f=$("#deck .card.f");if(!f)return;const j=jobs[S.i];
+  if(yes&&!S.signed){f.style.transform="";f.querySelectorAll(".stamp").forEach(s=>s.style.opacity=0);S.pend=S.i;open("#sIn");return}
+  if(yes&&!S.pro&&S.used>=12){f.style.transform="";f.querySelectorAll(".stamp").forEach(s=>s.style.opacity=0);ask(j);return}
+  f.querySelector(yes?".y":".n").style.opacity=1;f.classList.add(yes?"outR":"outL");
+  if(yes){S.used++;S.sent.push(j);
+    if(S.pro&&S.used===13&&!S.toldPro){S.toldPro=true;toast("The 13th went out today","On Free it would have waited until 5:30 am.")}
+    else react(yes,j)}
+  if(!yes)react(false,j);S.i++;setTimeout(deck,380)}
+
+function react(yes,j){const n=S.sent.length,sc=j[6];const t=!yes?"Skipped. I'll show fewer like this.":n>1&&n%5===0?`That's ${n} today. Nice pace.`:sc>=80?`${sc}. Good pick. On it.`:sc>=75?`${sc}. A solid fit. On it.`:`${sc}. A stretch, but I'll make the case.`;
+  $("#rT").textContent=t;const b=$("#react");b.classList.add("on");mood(!yes?"meh":sc>=85?"wow":sc>=80?"wink":"lift",b);clearTimeout(S.rt);S.rt=setTimeout(()=>{b.classList.remove("on");mood(null,b)},2200)}
+function ask(j){$("#askT").textContent=`${j[1]} can go now with Pro`;S.pend=S.i;
+  $("#wait").innerHTML=jobs.slice(S.i,S.i+3).map(k=>`<div><span class="tile">${k[0]}</span><div><b>${k[3]}</b><br><small>${k[1]} · ${k[4]}</small></div><span class="sc num">${k[6]}</span></div>`).join("");
+  $("#wjob").textContent=`${j[1]} goes out now`;$("#wtile").textContent=j[0];$("#sendWaiting").textContent=`Send it to ${j[1]} now`;open("#sPro");jb("ask")}
+function toast(a,b){$("#tT").textContent=a;$("#tS").textContent=b;$("#toast").classList.add("on");clearTimeout(S.tt);S.tt=setTimeout(()=>$("#toast").classList.remove("on"),3200)}
+function open(s){if(s==="#sIn")resetIn();$("#dim").classList.add("on");$(s).classList.add("on")}
+function closeAll(){$$(".sheet,.dim,.menu").forEach(e=>e.classList.remove("on"))}
+function applying(){const j=jobs[S.pend??0];
+    
+  $("#bpTo").textContent=j[1];$("#bpRef").textContent=REF(j);$("#bpRole").textContent=j[3];$("#bpB").textContent=j[2];$("#apT").textContent=`Applying to ${j[1]}`;$("#apS").textContent=`${j[3]} · on their ${j[2]} form`;$("#sentS").textContent=`${j[1]} has your application.`;$("#tF").textContent=FIELDS(j);$("#bpF").textContent=FIELDS(j);$("#quip").innerHTML=QUIPS[(S.sent.length+j[6])%QUIPS.length];
+  const li=$$("#live li");li.forEach(l=>l.className="");li.forEach((l,i)=>setTimeout(()=>{if(S.view!=="applying")return;if(i)li[i-1].className="dn";l.className="nw"},250+i*700));
+  S.t1=setTimeout(()=>{li.at(-1).className="dn";setTimeout(()=>S.view==="applying"&&go("sent"),400)},250+li.length*700);
+  $("#nextJob").textContent=`Next job · ${38-S.i} more`}
+const QUIPS=["Nobody:<br>Their form: please retype your resume. Done.","Expectation: one-click apply.<br>Reality: 31 fields. Done anyway.","Their form asked for your resume, then asked you to type your resume. I did both.","Their form wanted your address in three separate boxes. Done.","Their form asked for your name four times. I answered all four, politely.","Their form had a dropdown with 212 countries. I found India."];
+function STK(x,cap,line,meme){return '<div class="stk"><span class="face">'+MK('fix '+x)+'</span><div><b>'+cap+'</b><p>'+line+'</p>'+(meme?'<p class="meme">'+meme+'</p>':'')+'</div></div>'}
+function REF(j){return j[2].slice(0,2).toUpperCase()+"-"+(48000+j[6]*3+j[1].length)}
+function RC(j){return '<div class="bpass rc"><div class="bpm"><div class="bpr"><div><small>From</small><b>Priya Sharma</b></div><span class="arr" aria-hidden="true">→</span><div style="text-align:right"><small>To</small><b>'+j[1]+'</b></div></div><div class="bpg"><div><small>Role</small><b>'+j[3]+'</b></div><div><small>Form</small><b>'+j[2]+'</b></div><div><small>Fields</small><b>'+FIELDS(j)+'</b></div><div><small>You typed</small><b>0</b></div><div><small>Reference</small><b class="num">'+REF(j)+'</b></div></div></div><div class="bps"><span class="stamp2">Sent</span><small class="num">10:46</small><svg width="40" height="22" viewBox="0 0 40 22" aria-hidden="true">'+[0,3,5,9,11,14,18,20,23,27,29,32,36,38].map((x,i)=>'<rect x="'+x+'" width="'+(i%3?1.4:2.4)+'" height="22"/>').join('')+'</svg></div></div><p class="rch">Your receipt. Every answer below is exactly what the form got.</p>'}
+function dHTML(j,st){st=st||"sent";const city=j[4].split(',')[0];return `<div class="card" style="position:relative;inset:auto;box-shadow:none;padding:6px 0 0"><div class="who"><span class="tile">${j[0]}</span><div><b>${j[1]}</b><small>via ${j[2]}</small></div></div><h3 style="font-size:22px">${j[3]}</h3>${st==="sent"?'<span style="display:flex;gap:8px;align-items:center;font-size:14px"><span class="ok">✓</span>Sent today, 10:46</span>':st==="need"?'<span style="font-size:14px;color:var(--acct)">Needs you: one question I won\'t guess.</span>'+STK('think','One question for you.','They ask if you\'d join on a 6-month contract first. That\'s yours to answer, not mine.'):st==="fail"?STK('sad','Didn\'t go through.','Their Workday page crashed on step 6 of 9, three times. Not you, them. I\'ll try again tonight.','Expectation: Easy Apply.<br>Reality: Workday.'):'<span style="font-size:14px;color:var(--mut)">Filling their form now. The receipt shows here once it\'s sent.</span>'}</div>${st==="sent"?RC(j):""}<div class="det">
+<div class="r"><div><span>Full name</span><b>Priya Sharma</b></div><span class="src">Resume</span></div>
+<div class="r"><div><span>Phone</span><b>+91 98765 43210</b></div><span class="src">You</span></div>
+<div class="r"><div><span>Notice period</span><b>30 days</b></div><span class="src">You</span></div>
+<div class="r"><div><span>Expected pay</span><b>₹18 lakh a year</b></div><span class="src">You</span></div>
+<div class="r"><div><span>Willing to work from ${city}?</span><b>Yes</b><div class="why2">Why: ${city==='Bengaluru'?'you live in Bengaluru, where the job is':'your resume says you are open to moving'}.</div></div><span class="src">Best guess</span></div>
+<div class="r"><div><span>Why ${j[1]}?</span><b>Two years of ${j[7].split(',')[0]} on product dashboards at Kestrel Labs…</b><div class="why2">Drafted from your resume and the job.</div></div><span class="src ai">AI draft</span></div>
+<div class="r"><div><span>Gender</span><b>Decline to answer</b></div><span class="src">Default</span></div></div>`}
+function jHTML(j){const [exp,pay]=j[5].split(' · ');const have=j[7].split(', ');return `<p class="rs">${j[9]}</p><div class="facts"><div><span>Place</span><b>${j[4]}</b></div><div><span>Experience</span><b>${exp}</b></div><div><span>Pay</span><b>${pay} a year</b></div><div><span>Board</span><b>${j[2]}</b></div></div>
+<h4>What they ask for <small>${have.length} of ${have.length+1} on your resume</small></h4><div class="asks">${have.map(h=>`<span><i class="ok">✓</i>${h}</span>`).join('')}<span class="no">– ${j[8]}, nice to have</span></div>
+<h4>About the role</h4><p>You'll build the screens ${j[1]}'s customers use every day, with a small team that ships every week. You'll own features from design to release and work closely with product and design.</p><p>The full posting is on ${j[2]}. I'll read it again when I fill the form.</p>`}
+function apps(){const rows=S.sent.slice().reverse().map((j,i)=>{const st=i<2?`<span class="st"><span class="segp"><i class="f"></i><i class="f"></i><i class="n"></i><i></i></span>Filling</span>`:`<span class="st"><span class="ok">✓</span>Sent</span>`;return `<button class="arow"><span class="tile">${j[0]}</span><div><b>${j[3]}</b><small>${j[1]} · via ${j[2]}</small></div>${st}</button>`});
+  if(S.sent.length>3)rows.splice(2,0,`<button class="arow" data-k="1"><span class="tile">KA</span><div><b>Frontend Engineer</b><small>Kite Analytics · one question I won't guess</small></div><span class="st need">Needs you</span></button>`);
+  if(S.sent.length>2)rows.push(`<button class="arow" data-k="2"><span class="tile">NL</span><div><b>Platform Engineer</b><small>Northwind Labs · via Workday</small></div><span class="st fail">Didn't go through</span></button>`);
+  $("#alist").innerHTML=rows.join("")||`<p style="color:var(--mut);text-align:center;padding-top:80px">Nothing sent yet. Swipe right on a job and it shows here.</p>`;
+  const list=S.sent.slice().reverse();$$("#alist .arow").forEach((b,i)=>{const j=b.dataset.k==="2"?["NL","Northwind Labs","Workday","Platform Engineer","Pune","3–5 years · ₹24–32L",74,"Go, Kubernetes","Terraform","Your Go services match their platform team."]:b.dataset.k?jobs[1]:list[Math.max(0,i-(S.sent.length>3&&i>2?1:0))];const st=b.dataset.k==="2"?"fail":b.dataset.k?"need":b.textContent.includes("Sent")?"sent":"fill";b.onclick=()=>{$("#dbody").innerHTML=dHTML(j,st);if(lg()){$$("#alist .arow").forEach(x=>x.classList.toggle("sel",x===b));$("#apane").innerHTML=dHTML(j,st)}else go("detail")}});const f=$$("#alist .arow").find(x=>x.textContent.includes("Sent"))||$("#alist .arow");if(f&&lg())f.click();else $("#apane").innerHTML=""}
+function lg(){return matchMedia("(min-width:1024px)").matches}
+
+document.addEventListener("click",e=>{const g=e.target.closest("[data-go]");if(g&&!g.closest("#alist")){go(g.dataset.go)}
+  const s=e.target.closest("[data-start]");if(s)go("hello");
+  const j=e.target.closest("[data-j]");if(j)jump(j.dataset.j)});
+$("#seeSent").onclick=()=>{const j=jobs[S.pend??0];$("#dbody").innerHTML=dHTML(j);go("detail")};
+$("#drop").onclick=()=>{$("#vres").classList.add("has");$("#read").disabled=false;$("#read").style.opacity=1};
+$("#read").onclick=()=>go("reading");
+$("#yes").onclick=()=>swipe(true);$("#skip").onclick=()=>swipe(false);
+document.addEventListener("keydown",e=>{if(S.view!=="feed"||$(".sheet.on"))return;if(e.key==="ArrowRight")swipe(true);if(e.key==="ArrowLeft")swipe(false)});
+$("#sendCode").onclick=()=>{$("#inA").style.display="none";$("#inB").style.display="";let n=30;clearInterval(S.cd);S.cd=setInterval(()=>{n--;$("#again").textContent=n>0?`Send again in ${n} s`:"Send again";if(n<=0)clearInterval(S.cd)},1000);setTimeout(()=>$("#wa").classList.add("on"),900);setTimeout(()=>$("#otp input").focus(),550)};
+$("#wa").onclick=()=>{$("#wa").classList.remove("on");[..."482913"].forEach((d,i)=>setTimeout(()=>{const c=$$("#otp input")[i];c.value=d;c.classList.add("f");if(i===5)otpCheck()},i*90))};
+function otpCheck(){const v=$$("#otp input").map(x=>x.value).join("");const ok=/^\d{6}$/.test(v);$("#signIn").disabled=!ok;$("#signIn").style.opacity=ok?1:.4}
+$$("#otp input").forEach((el,i,all)=>{el.addEventListener("input",e=>{let d=el.value.replace(/\D/g,"");if(d.length===2&&(e.data||"").length===1)d=e.data.replace(/\D/g,"");if(d.length>1){[...d.slice(0,6-i)].forEach((c,k)=>{all[i+k].value=c;all[i+k].classList.add("f")});all[Math.min(5,i+d.length-1)].focus()}else{el.value=d;el.classList.toggle("f",!!d);if(d&&i<5)all[i+1].focus()}otpCheck()});el.addEventListener("keydown",e=>{if(e.key==="Backspace"&&!el.value&&i>0){all[i-1].value="";all[i-1].classList.remove("f");all[i-1].focus();otpCheck()}if(e.key==="Enter"&&!$("#signIn").disabled)$("#signIn").click()});el.addEventListener("paste",e=>{const d=(e.clipboardData.getData("text")||"").replace(/\D/g,"").slice(0,6);if(!d)return;e.preventDefault();[...d].forEach((c,k)=>{if(all[k]){all[k].value=c;all[k].classList.add("f")}});all[Math.min(5,d.length-1)].focus();otpCheck()})});
+$("#signIn").onclick=()=>{S.signed=true;closeAll();resetIn();go(S.two?"applying":"two");S.two=true};
+function resetIn(){$("#inA").style.display="";$("#inB").style.display="none";$$("#otp input").forEach(c=>{c.value="";c.classList.remove("f")});$("#signIn").disabled=true;$("#signIn").style.opacity=.4;$("#wa").classList.remove("on")}
+$("[data-v=two] [data-go=applying]").addEventListener("click",()=>{const j=jobs[S.pend];S.used=1;S.sent.push(j);S.i=S.pend+1});
+$("#dim").onclick=closeAll;$("#later").onclick=()=>{closeAll();toast("Saved for 5:30 am","It goes first when Free starts again.")};
+$$("#seg button").forEach(b=>b.onclick=()=>$$("#seg button").forEach(x=>x.classList.toggle("sel",x===b)));
+$$("#methods button").forEach(b=>b.onclick=()=>$$("#methods button").forEach(x=>x.classList.toggle("sel",x===b)));
+$("[data-v=welcome]").addEventListener("transitionend",()=>{});
+document.addEventListener("click",e=>{if(e.target.closest("[data-v=pay] [data-go=welcome]")){S.pro=true;$("#mpn").textContent="Wingman Pro";$("#mps").textContent="120 a day · renews 11 Jan"}});
+$("#sendWaiting").onclick=()=>{const j=jobs[S.pend];S.used++;S.sent.push(j);S.i=S.pend+1;go("feed");if(S.used===13&&!S.toldPro){S.toldPro=true;toast(`The 13th went out today: ${j[1]}`,"On Free it would have waited until 5:30 am.")}else toast(`On it. ${j[1]}`,"The job that was waiting goes first.")};
+$("#av").onclick=$("#dav").onclick=e=>{e.stopPropagation();$("#menu").classList.toggle("on")};
+$("#out").onclick=()=>{Object.assign(S,{i:0,signed:false,two:false,used:0,sent:[],pro:false,toldPro:false,pend:null});$("#mpn").textContent="Free";$("#mps").textContent="12 a day";go("landing")};
+document.addEventListener("click",e=>{if(!e.target.closest("#menu,#av,#dav"))$("#menu").classList.remove("on")});
+$("#snd").onclick=()=>{const v=$("#demo");v.muted=!v.muted;if(!v.muted){v.currentTime=0;v.play().catch(()=>{})}$("#snd").textContent=v.muted?"Sound on":"Sound off"};
+function jump(k){
+  if(k==="voice")return go("voice");
+  if(k==="landing")return go("landing");
+  if(k==="hello")return go("hello");
+  if(k==="feed"){S.signed=true;S.two=true;if(!S.sent.length){S.sent=[jobs[0]];S.used=1;S.i=1}return go("feed")}
+  if(k==="apps"){S.signed=true;S.two=true;if(S.sent.length<5){S.sent=jobs.slice(0,6);S.used=6;S.i=6}return go("apps")}
+  if(k==="ask"){S.signed=true;S.two=true;S.pro=false;S.sent=jobs.slice(0,12);S.used=12;S.i=12;go("feed");setTimeout(()=>ask(jobs[12]),450);return}
+  if(k==="pro"){S.signed=true;S.two=true;S.pro=true;S.sent=jobs.slice(0,12);S.used=12;S.i=12;S.toldPro=false;S.pend=12;$("#mpn").textContent="Wingman Pro";$("#mps").textContent="120 a day · renews 11 Jan";$("#wjob").textContent="Orbit Health goes out now";$("#sendWaiting").textContent="Send it to Orbit Health now";return go("welcome")}}
+}
+</script>
+</body>
+</html>

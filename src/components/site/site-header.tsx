@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { cn } from "cn";
-import { Logo } from "@/components/brand/logo";
+import { FaceLogo } from "@/components/brand/face";
 import { buttonVariants } from "@/components/ui/button";
 
 // The public site's header (L1): a bar that floats over the page. At the top it is as wide as the page's column; once
@@ -33,7 +33,7 @@ export function SiteHeader() {
         )}
       >
         <Link href="/" aria-label="Wingman, home" className="flex flex-1 items-center text-foreground">
-          <Logo height={26} />
+          <FaceLogo size={30} />
         </Link>
         <nav aria-label="Site" className="hidden items-center gap-8 type-body text-muted-foreground lg:flex">
           {NAV.map((item) => (

@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 import { cn } from "cn";
 import { Logo } from "@/components/brand/logo";
+import { FaceLogo } from "@/components/brand/face";
 import { Button } from "@/components/ui/button";
 
-/** The logo at the top of sign-in, the share page and the phone form: the winged initial, 28 px tall. */
+/** The logo at the top of sign-in, the share page, the phone form and the desktop bar: Wingman's face and its name (D2). */
 export function LogoMark() {
-  return <Logo height={28} className="block" />;
+  return <FaceLogo size={28} />;
 }
 
 const part = "transition-[translate,opacity] duration-500 ease-calm";

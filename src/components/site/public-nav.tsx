@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { cn } from "cn";
-import { Logo, Wings } from "@/components/brand/logo";
+import { FaceLogo } from "@/components/brand/face";
 import { companyPagesEnabled } from "@/lib/company-pages-gate";
 import { searchPagesEnabled } from "@/lib/search-pages-gate";
 import { PublicBack } from "./nav-trail";
@@ -36,8 +36,7 @@ export function PublicNav({
     <>
       <header className="relative flex h-14 flex-none items-center gap-3">
         <Link href={signedIn ? "/feed" : "/"} aria-label={signedIn ? "Wingman, your feed" : "Wingman, home"} className="-ml-1 flex min-h-11 flex-none items-center px-1">
-          <Wings size={28} className="lg:hidden" />
-          <Logo height={26} className="hidden lg:block" />
+          <FaceLogo size={28} />
         </Link>
         {sections.length > 1 ? (
           <nav aria-label="Browse" className="flex gap-0.5 rounded-control bg-sunk p-0.5 lg:ml-4">

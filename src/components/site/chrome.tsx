@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { cn } from "cn";
-import { Logo, Wings } from "@/components/brand/logo";
+import { Wings } from "@/components/brand/logo";
+import { FaceLogo } from "@/components/brand/face";
 import { buttonVariants } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icons";
 import { whatsappStartUrl } from "@/lib/site";
@@ -107,7 +108,7 @@ export function SiteFooter() {
       <footer className="grid grid-cols-2 gap-10 pt-14 pb-10 type-meta text-muted-foreground lg:grid-cols-[minmax(0,1fr)_repeat(3,9.5rem)]">
         <div className="col-span-2 flex flex-col gap-2.5 lg:col-span-1">
           <span className="text-foreground">
-            <Logo height={24} />
+            <FaceLogo size={26} />
           </span>
           <span className="max-w-70">Swipe right on a job. The application gets filled in and sent.</span>
         </div>

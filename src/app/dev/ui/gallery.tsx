@@ -28,6 +28,19 @@ import { StackCount, SwipeStage } from "@/components/patterns/swipe-stage";
 import { AgentToast } from "@/components/patterns/agent-toast";
 import { AgentStatus } from "@/components/patterns/agent-status";
 import { SignInStreamDemo } from "./sign-in-stream-demo";
+import { FaceLogo, WingmanFace, type Expression } from "@/components/brand/face";
+
+const EXPRESSIONS: [Expression, string][] = [
+  ["idle", "Waiting"],
+  ["read", "Reading"],
+  ["wow", "Great match"],
+  ["wink", "Good pick"],
+  ["happy", "Sent"],
+  ["side", "Long form"],
+  ["think", "Needs you"],
+  ["sad", "Didn't go through"],
+  ["sleepy", "Done for today"],
+];
 import { EmployerAccounts } from "@/app/(app)/account/employer-accounts";
 import { AnimatePresence } from "framer-motion";
 import { SentToast } from "@/components/sent-celebration";
@@ -74,6 +87,23 @@ function Primitives() {
   const [remember, setRemember] = useState(true);
   return (
     <div className="flex flex-col gap-8">
+      <Section title="Wingman's face">
+        <FaceLogo />
+        <div className="grid grid-cols-3 gap-4">
+          {EXPRESSIONS.map(([x, name]) => (
+            <div key={x} className="flex flex-col items-center gap-2">
+              <WingmanFace expression={x} size={64} />
+              <span className="type-meta text-muted-foreground">{name}</span>
+            </div>
+          ))}
+        </div>
+        <div className="flex items-end gap-4">
+          {[28, 32, 56, 64, 76].map((z) => (
+            <WingmanFace key={z} size={z} />
+          ))}
+        </div>
+      </Section>
+
       <Section title="Type">
         <p className="m-0 type-score">Swipe right.</p>
         <p className="m-0 type-heading">Backend Engineer, Payments</p>

@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wingman's face and voice · the app, light and dark</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Personality pass (owner, 12 Dec): Wingman gets a face with eight small expressions, speaks in its own voice
+     (fed up with job forms, on the user's side), stickers replace the plain failure and end states, and a sent
+     application gets a receipt (task L3). Built on look B (craft-b2.html): same tokens, type scale, radii, lift.
+     New tokens: --face, --face-eye, --face-ring. Everything else is look B as shipped. */
+  .t-light {
+    --bg:#f6f4ef; --surface:#fffefc; --sunk:#eeebe4; --text:#1a1814; --muted:#77726a; --faint:#a8a39a;
+    --line:rgb(26 24 20 / 10%); --line-strong:rgb(26 24 20 / 18%); --dash:#bdb7ad;
+    --accent:#c2410c; --on-accent:#fffaf5; --accent-text:#b23c0b;
+    --inverse:#1a1814; --on-inverse:#f6f4ef; --bar:#1a1814; --track:rgb(26 24 20 / 8%);
+    --lift: 0 0 0 0.5px rgb(26 24 20 / 8%), 0 1px 1px rgb(26 24 20 / 3%), 0 28px 56px -18px rgb(26 24 20 / 16%);
+    --scrim: rgb(26 24 20 / 40%);
+    --face:#1a1814; --face-eye:#fffaf5; --face-ring: none; --wing:#e2733f;
+  }
+  .t-dark {
+    --bg:#11100e; --surface:#1b1916; --sunk:#26231f; --text:#efebe5; --muted:#9d978e; --faint:#6a655e;
+    --line:rgb(239 235 229 / 9%); --line-strong:rgb(239 235 229 / 16%); --dash:#4a453e;
+    --accent:#e2733f; --on-accent:#1a1814; --accent-text:#ec8a5a;
+    --inverse:#efebe5; --on-inverse:#11100e; --bar:#efebe5; --track:rgb(239 235 229 / 9%);
+    --lift: 0 0 0 0.5px rgb(255 255 255 / 6%), 0 28px 56px -18px rgb(0 0 0 / 60%);
+    --scrim: rgb(0 0 0 / 55%);
+    --face:#1a1814; --face-eye:#fffaf5; --face-ring: inset 0 0 0 1px rgb(239 235 229 / 16%); --wing:#e2733f;
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: #e9e6df; font-family: 'Schibsted Grotesk', system-ui, sans-serif; color: #1a1814; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3, p { margin: 0; }
+  .intro { max-width: 1240px; margin: 0 auto; padding: 48px 32px 8px; }
+  .intro h1 { font-size: 32px; font-weight: 600; letter-spacing: -0.03em; }
+  .intro p { color: #77726a; font-size: 15px; max-width: 760px; margin-top: 8px; line-height: 1.5; }
+  .sec { max-width: 1240px; margin: 0 auto; padding: 40px 32px 0; }
+  .sec > h2 { font-size: 17px; font-weight: 600; }
+  .sec > p { color: #77726a; font-size: 15px; margin-top: 4px; max-width: 760px; line-height: 1.5; }
+  .pair { display: flex; gap: 24px; flex-wrap: wrap; margin-top: 16px; }
+  .pair > div > small { display: block; font-size: 13px; color: #77726a; margin-bottom: 8px; }
+
+  /* the phone */
+  .ph { width: 390px; min-height: 760px; border-radius: 16px; background: var(--bg); color: var(--text); overflow: hidden; position: relative; display: flex; flex-direction: column; box-shadow: 0 0 0 0.5px rgb(26 24 20 / 12%); font-size: 15px; line-height: 1.45; }
+  .sb { height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; font-size: 13px; font-weight: 600; flex: none; }
+  .bd { padding: 0 20px 24px; display: flex; flex-direction: column; flex: 1; }
+  .top { display: flex; align-items: center; gap: 10px; height: 52px; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 17px; }
+  .top .r { margin-left: auto; font-size: 13px; color: var(--muted); }
+  .meta { font-size: 13px; color: var(--muted); }
+  .h { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; }
+  .s { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+  .score { font-size: 40px; font-weight: 500; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .card { background: var(--surface); border-radius: 16px; box-shadow: var(--lift), var(--edge, none); padding: 20px; }
+  .tile { width: 40px; height: 40px; border-radius: 10px; background: var(--inverse); color: var(--on-inverse); display: grid; place-items: center; font-size: 13px; font-weight: 600; flex: none; }
+  .who { display: flex; gap: 12px; align-items: center; }
+  .who b { display: block; font-weight: 600; }
+  .btn { height: 52px; border-radius: 10px; border: 0; font: 600 15px 'Schibsted Grotesk', sans-serif; display: flex; align-items: center; justify-content: center; width: 100%; }
+  .btn.go { background: var(--accent); color: var(--on-accent); }
+  .btn.q { background: transparent; color: var(--text); box-shadow: inset 0 0 0 0.5px var(--line-strong); }
+  .acts { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-top: 16px; }
+  .link { font-size: 15px; color: var(--text); text-decoration: underline; text-underline-offset: 3px; text-align: center; margin-top: 14px; }
+  .ok { width: 18px; height: 18px; border-radius: 50%; background: var(--inverse); color: var(--on-inverse); display: inline-grid; place-items: center; font-size: 11px; flex: none; }
+  .hr { height: 0.5px; background: var(--line); margin: 16px 0; }
+
+  /* the face */
+  .fc { --z: 32px; width: var(--z); height: var(--z); border-radius: calc(var(--z) * 0.3); background: var(--face); box-shadow: var(--face-ring); display: grid; place-items: center; flex: none; }
+  .fc svg { width: 80%; height: 80%; overflow: visible; display: block; }
+  .ew { fill: var(--face-eye); transition: opacity .2s; }
+  .pp { fill: var(--face); transform: translate(var(--px, 0px), var(--py, 0px)); transition: transform .35s cubic-bezier(.2,.8,.2,1), r .3s, opacity .2s; }
+  .lid { fill: var(--face); transform-box: fill-box; transform-origin: 50% 0; transform: scaleY(0); transition: transform .3s cubic-bezier(.2,.8,.2,1); }
+  .arc { fill: none; stroke: var(--face-eye); stroke-width: 7; stroke-linecap: round; opacity: 0; }
+  .brow { fill: none; stroke: var(--face-eye); stroke-width: 6; stroke-linecap: round; opacity: 0; }
+  .zz { font: 600 18px 'Schibsted Grotesk', sans-serif; fill: var(--wing); opacity: 0; }
+  .e { transform-box: fill-box; transform-origin: 50% 50%; animation: blink 5.2s infinite; }
+  @keyframes blink { 0%, 93%, 100% { transform: none; } 96% { transform: scaleY(.08); } }
+  .x-read .pp { animation: scan 1.5s ease-in-out infinite; } @keyframes scan { 0%, 100% { transform: translate(-5px, 3px); } 50% { transform: translate(5px, 3px); } }
+  .x-happy .ew, .x-happy .pp { opacity: 0; } .x-happy .arc { opacity: 1; }
+  .x-wink .eR .ew, .x-wink .eR .pp { opacity: 0; } .x-wink .eR .arc { opacity: 1; }
+  .x-side .lid { transform: scaleY(.5); } .x-side .pp { transform: translate(4px, -3px); }
+  .x-think .pp { transform: translate(-4px, -5px); } .x-think .brow { opacity: 1; transform: translateY(-2px); }
+  .x-wow .e { transform: scale(1.14); animation: none; } .x-wow .pp { r: 4px; }
+  .x-sad .brow { opacity: 1; } .x-sad .lid { transform: scaleY(.38); } .x-sad .pp { transform: translate(0, 4px); }
+  .x-sleepy .lid { transform: scaleY(.74); } .x-sleepy .pp { transform: translate(0, 4px); } .x-sleepy .e { animation: none; }
+  .x-sleepy .zz { animation: zz 2.6s ease-in-out infinite; } @keyframes zz { 0% { opacity: 0; transform: translate(-4px, 8px); } 30%, 70% { opacity: 1; } 100% { opacity: 0; transform: translate(4px, -6px); } }
+  .x-happy .wl { animation: fl .34s 3 ease-in-out; } .x-happy .wr { animation: fr .34s 3 ease-in-out; }
+  .wl, .wr { transform-box: fill-box; transform-origin: 50% 100%; }
+  @keyframes fl { 50% { transform: rotate(-14deg); } } @keyframes fr { 50% { transform: rotate(12deg); } }
+
+  /* Wingman speaking */
+  .say { display: flex; gap: 8px; align-items: flex-end; }
+  .bub { background: var(--sunk); border-radius: 16px 16px 16px 6px; padding: 10px 12px; font-size: 15px; line-height: 1.4; }
+  .bub b { font-weight: 600; }
+  .stk { display: flex; gap: 14px; align-items: flex-start; background: var(--sunk); border-radius: 16px; padding: 16px; }
+  .stk.fail { background: transparent; border: 1px dashed var(--dash); }
+  .stk b { display: block; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+  .stk p { font-size: 15px; color: var(--muted); margin-top: 2px; }
+  .stk .meme { color: var(--text); margin-top: 10px; padding-top: 10px; border-top: 0.5px solid var(--line-strong); }
+
+  /* the receipt */
+  .rc { background: var(--surface); border-radius: 16px; box-shadow: var(--lift), var(--edge, none); display: grid; grid-template-columns: 1fr 84px; position: relative; }
+  .rc .m { padding: 16px; }
+  .rc small { display: block; font-size: 13px; color: var(--muted); line-height: 1.3; }
+  .rc .v { font-size: 15px; font-weight: 600; line-height: 1.3; }
+  .rc .ft { display: flex; justify-content: space-between; align-items: flex-end; padding-bottom: 12px; border-bottom: 0.5px solid var(--line); }
+  .rc .g { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 12px; }
+  .rc .g .w2 { grid-column: 1 / 3; }
+  .rc .num { font-variant-numeric: tabular-nums; }
+  .rc .st { border-left: 1px dashed var(--line-strong); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+  .rc::before, .rc::after { content: ""; position: absolute; right: 76px; width: 16px; height: 16px; border-radius: 50%; background: var(--bg); }
+  .rc::before { top: -8px; } .rc::after { bottom: -8px; }
+  .stamp { border: 1px solid var(--text); color: var(--text); font-weight: 600; font-size: 13px; padding: 1px 7px; border-radius: 6px; transform: rotate(-12deg); }
+  .bars { display: flex; gap: 2px; height: 22px; } .bars i { background: var(--text); width: 1.5px; } .bars i:nth-child(3n) { width: 3px; }
+
+  .tally { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tally div { background: var(--sunk); border-radius: 10px; padding: 12px 14px; }
+  .tally b { display: block; font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .tally small { font-size: 13px; color: var(--muted); }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; } .seg i { height: 4px; border-radius: 2px; background: var(--track); } .seg i.f { background: var(--bar); }
+  .seg i.n { position: relative; overflow: hidden; } .seg i.n::after { content: ""; position: absolute; inset: 0 50% 0 0; background: var(--bar); }
+  .live { list-style: none; margin: 16px 0 0; padding: 0; }
+  .live li { display: flex; gap: 10px; align-items: center; padding: 12px 0; border-bottom: 0.5px solid var(--line); font-size: 15px; }
+  .live li .src { margin-left: auto; font-size: 13px; color: var(--muted); }
+  .live li.now { color: var(--text); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bar); flex: none; }
+  .live li.wait .dot { background: var(--track); } .live li.wait { color: var(--muted); }
+  .badge { font-size: 13px; color: var(--muted); border: 0.5px solid var(--line-strong); border-radius: 6px; padding: 0 6px; }
+  .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 12px 0; border-bottom: 0.5px solid var(--line); }
+  .row small { display: block; font-size: 13px; color: var(--muted); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 6px; }
+  .pill.need { background: var(--accent); color: var(--on-accent); }
+  .pill.fail { border: 1px dashed var(--dash); color: var(--muted); font-weight: 500; }
+  .toast { position: absolute; left: 16px; right: 16px; bottom: 20px; background: var(--inverse); color: var(--on-inverse); border-radius: 16px; padding: 10px 14px 10px 10px; display: flex; gap: 10px; align-items: center; font-size: 15px; font-weight: 500; box-shadow: var(--lift); }
+  .choice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+  .choice span { height: 44px; border-radius: 999px; display: grid; place-items: center; box-shadow: inset 0 0 0 0.5px var(--line-strong); font-weight: 500; }
+  .choice span.on { background: var(--inverse); color: var(--on-inverse); box-shadow: none; }
+  .sheet { position: absolute; inset: 0; background: var(--scrim); display: flex; align-items: flex-end; }
+  .sheet > div { background: var(--surface); width: 100%; border-radius: 16px 16px 0 0; padding: 12px 20px 24px; }
+  .grab { width: 36px; height: 4px; border-radius: 2px; background: var(--line-strong); margin: 0 auto 16px; }
+
+  /* the face sheet */
+  .faces { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px 12px; padding: 24px; border-radius: 16px; background: var(--bg); color: var(--text); width: 560px; }
+  .faces div { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; }
+  .faces b { font-size: 15px; font-weight: 600; }
+  .faces small { font-size: 13px; color: var(--muted); line-height: 1.35; }
+  .sizes { display: flex; gap: 20px; align-items: flex-end; padding: 24px; border-radius: 16px; background: var(--bg); color: var(--text); margin-top: 16px; width: 560px; }
+  .sizes div { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .rules { max-width: 1240px; margin: 16px auto 0; padding: 0 32px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .rules div { background: #fffefc; border-radius: 16px; padding: 20px; box-shadow: 0 0 0 0.5px rgb(26 24 20 / 8%); }
+  .rules b { display: block; font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+  .rules p, .rules li { font-size: 15px; color: #4a4640; line-height: 1.5; }
+  .rules ul { margin: 0; padding-left: 18px; }
+  .end { height: 80px; }
+
+  /* onboarding */
+  .ttl { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; margin-top: 20px; }
+  .lede { color: var(--muted); margin-top: 6px; }
+  .foot { margin-top: auto; padding-top: 16px; }
+  .note { font-size: 13px; color: var(--muted); text-align: center; margin-top: 12px; }
+  .drop { margin-top: 20px; border: 1px dashed var(--line-strong); border-radius: 16px; padding: 16px; display: flex; gap: 12px; align-items: center; background: var(--surface); }
+  .pdf { width: 40px; height: 48px; border-radius: 6px; background: var(--sunk); display: grid; place-items: center; font-size: 11px; font-weight: 600; color: var(--muted); flex: none; }
+  .ticks { margin-top: 16px; display: grid; gap: 8px; font-size: 13px; color: var(--muted); }
+  .ticks span { display: flex; gap: 8px; align-items: flex-start; }
+  .chk { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 14px; }
+  .chk li { display: flex; gap: 10px; align-items: center; }
+  .chk li.wait { color: var(--muted); }
+  .chk li.wait .ok { background: var(--track); color: transparent; }
+  .lbl { font-size: 13px; font-weight: 500; margin-top: 20px; display: block; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .chips span { height: 44px; padding: 0 16px; border-radius: 999px; display: grid; place-items: center; box-shadow: inset 0 0 0 0.5px var(--line-strong); font-weight: 500; }
+  .chips span.on { background: var(--inverse); color: var(--on-inverse); box-shadow: none; }
+  .inp { margin-top: 8px; height: 52px; border-radius: 10px; background: var(--surface); box-shadow: inset 0 0 0 0.5px var(--line-strong); display: flex; align-items: center; padding: 0 14px; gap: 10px; font-size: 17px; }
+  .inp .pre { color: var(--muted); padding-right: 10px; border-right: 0.5px solid var(--line-strong); }
+  .codes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 20px; }
+  .codes span { height: 52px; border-radius: 10px; background: var(--surface); box-shadow: inset 0 0 0 0.5px var(--line-strong); display: grid; place-items: center; font-size: 22px; font-weight: 600; }
+  .codes span.at { box-shadow: inset 0 0 0 2px var(--text); }
+  .kept { margin-top: 16px; background: var(--sunk); border-radius: 10px; padding: 10px 12px; display: flex; gap: 8px; align-items: center; font-size: 15px; }
+  .fine { font-size: 13px; color: var(--muted); margin-top: 12px; }
+  .plans { margin-top: 16px; display: grid; gap: 8px; }
+  .plans div { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-radius: 10px; box-shadow: inset 0 0 0 0.5px var(--line-strong); }
+  .plans div.on { box-shadow: inset 0 0 0 1px var(--text); }
+  .plans small { display: block; font-size: 13px; color: var(--muted); }
+
+  /* landing */
+  .site { background: #f6f4ef; color: #1a1814; border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 0.5px rgb(26 24 20 / 12%); --surface:#fffefc; --sunk:#eeebe4; --muted:#77726a; --line:rgb(26 24 20 / 10%); --line-strong:rgb(26 24 20 / 18%); --accent:#c2410c; --on-accent:#fffaf5; --text:#1a1814; --inverse:#1a1814; --on-inverse:#f6f4ef; --face:#1a1814; --face-eye:#fffaf5; --face-ring:none; --wing:#e2733f; --lift: 0 0 0 0.5px rgb(26 24 20 / 8%), 0 1px 1px rgb(26 24 20 / 3%), 0 28px 56px -18px rgb(26 24 20 / 16%); font-size: 16px; line-height: 1.5; }
+  .site.d { width: 1176px; }
+  .site.m { width: 390px; font-size: 15px; }
+  .s-bar { display: flex; align-items: center; gap: 28px; height: 68px; padding: 0 40px; }
+  .site.m .s-bar { padding: 0 20px; height: 60px; }
+  .s-bar nav { display: flex; gap: 24px; font-size: 15px; color: var(--muted); }
+  .s-bar .r { margin-left: auto; display: flex; gap: 16px; align-items: center; font-size: 15px; }
+  .s-bar .btn { width: auto; height: 40px; padding: 0 16px; }
+  .site.m .s-bar nav, .site.m .s-bar .si { display: none; }
+  .s-sec { padding: 72px 40px 0; max-width: 1096px; margin: 0 auto; }
+  .site.m .s-sec { padding: 48px 20px 0; }
+  .kick { display: inline-flex; gap: 10px; align-items: center; font-size: 15px; font-weight: 600; margin-bottom: 14px; }
+  .s-h { font-size: 44px; font-weight: 600; letter-spacing: -0.04em; line-height: 1.05; }
+  .site.m .s-h { font-size: 30px; }
+  .s-p { color: var(--muted); font-size: 17px; margin-top: 10px; max-width: 560px; }
+  .hero { text-align: center; padding: 56px 40px 0; }
+  .site.m .hero { padding: 32px 20px 0; text-align: left; }
+  .hero .say { justify-content: center; align-items: center; }
+  .site.m .hero .say { justify-content: flex-start; }
+  .hero h1 { font-size: 72px; font-weight: 600; letter-spacing: -0.05em; line-height: 1; max-width: 900px; margin: 24px auto 0; }
+  .site.m .hero h1 { font-size: 40px; margin-top: 20px; }
+  .hero .s-p { margin: 18px auto 0; }
+  .cta { display: flex; gap: 10px; justify-content: center; margin-top: 28px; }
+  .site.m .cta { flex-direction: column; }
+  .cta .btn { width: auto; padding: 0 22px; }
+  .tk { display: flex; gap: 18px; justify-content: center; margin-top: 16px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+  .site.m .tk { justify-content: flex-start; }
+  .tk span { display: flex; gap: 6px; align-items: center; }
+  .scene { position: relative; margin: 48px auto 0; height: 520px; max-width: 1000px; overflow: hidden; }
+  .site.m .scene { height: 440px; margin-top: 36px; }
+  .scene .bg { position: absolute; inset: 120px 0 0; background: var(--sunk); border-radius: 16px 16px 0 0; }
+  .scene img { position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 300px; border-radius: 16px; box-shadow: var(--lift); }
+  .site.m .scene img { width: 260px; }
+  .tag { position: absolute; background: var(--surface); border-radius: 10px; box-shadow: var(--lift); padding: 8px 12px 8px 8px; display: flex; gap: 10px; align-items: center; font-size: 13px; }
+  .tag .tile { width: 32px; height: 32px; font-size: 11px; }
+  .tag b { display: block; font-weight: 600; font-size: 13px; }
+  .site.m .tag { display: none; }
+  .nums { display: grid; grid-template-columns: repeat(4, 1fr); border-block: 0.5px solid var(--line); background: var(--surface); }
+  .site.m .nums { grid-template-columns: 1fr 1fr; }
+  .nums div { padding: 24px 40px; }
+  .site.m .nums div { padding: 18px 20px; }
+  .nums b { display: block; font-size: 36px; font-weight: 600; letter-spacing: -0.04em; line-height: 1.1; }
+  .site.m .nums b { font-size: 26px; }
+  .nums span { font-size: 13px; color: var(--muted); }
+  .boards { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 16px; }
+  .boards span { height: 36px; padding: 0 14px; border-radius: 6px; background: var(--surface); box-shadow: 0 0 0 0.5px var(--line-strong); display: grid; place-items: center; font-size: 14px; font-weight: 500; }
+  .media { margin-top: 28px; border-radius: 16px; overflow: hidden; position: relative; box-shadow: var(--lift); }
+  .media img { display: block; width: 100%; }
+  .media .snd { position: absolute; right: 16px; bottom: 16px; background: var(--surface); border-radius: 10px; height: 40px; padding: 0 14px; display: grid; place-items: center; font-size: 14px; font-weight: 600; box-shadow: var(--lift); }
+  .g3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 28px; }
+  .site.m .g3 { grid-template-columns: 1fr; }
+  .g3 > div { background: var(--surface); border-radius: 16px; padding: 22px; box-shadow: var(--lift); }
+  .g3 small { font-size: 13px; color: var(--muted); }
+  .g3 b { display: block; font-size: 19px; font-weight: 600; letter-spacing: -0.02em; margin: 6px 0 6px; }
+  .g3 p { color: var(--muted); font-size: 15px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
+  .site.m .two { grid-template-columns: 1fr; gap: 24px; }
+  .two img { width: 280px; border-radius: 16px; box-shadow: var(--lift); justify-self: center; }
+  .never { margin-top: 24px; display: grid; gap: 0; background: var(--surface); border-radius: 16px; box-shadow: var(--lift); }
+  .never div { display: flex; gap: 14px; padding: 16px 20px; border-bottom: 0.5px solid var(--line); }
+  .never div:last-child { border: 0; }
+  .never b { display: block; font-weight: 600; }
+  .never span.i { width: 28px; height: 28px; border-radius: 8px; background: var(--sunk); display: grid; place-items: center; font-size: 13px; flex: none; }
+  .cos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 24px; }
+  .site.m .cos { grid-template-columns: 1fr; }
+  .cos div { display: flex; gap: 10px; align-items: center; background: var(--surface); border-radius: 10px; padding: 10px 12px; box-shadow: 0 0 0 0.5px var(--line); }
+  .cos b { display: block; font-weight: 600; font-size: 15px; }
+  .faq { margin-top: 24px; max-width: 720px; }
+  .faq div { border-bottom: 0.5px solid var(--line); padding: 16px 0; }
+  .faq b { font-weight: 600; display: flex; justify-content: space-between; }
+  .faq p { color: var(--muted); margin-top: 6px; }
+  .close { text-align: center; padding: 88px 40px 72px; }
+  .site.m .close { padding: 56px 20px; }
+  .close .say { justify-content: center; align-items: center; }
+  .sfoot { display: flex; justify-content: space-between; padding: 20px 40px; border-top: 0.5px solid var(--line); font-size: 13px; color: var(--muted); }
+  .site.m .sfoot { padding: 16px 20px; }
+  .wide { max-width: 1240px; margin: 16px auto 0; padding: 0 32px; display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+  .wide > div > small { display: block; font-size: 13px; color: #77726a; margin-bottom: 8px; }
+  @media (prefers-reduced-motion: reduce) { .fc *, .fc svg { animation: none !important; } }
+</style>
+</head>
+<body>
+<header class="intro">
+  <h1>Wingman's face and voice, in the app</h1>
+  <p>The personality pass from the journey prototype, drawn in the app's own look B. Wingman gets a face with eight small expressions, speaks in its own voice, stickers replace the plain failure and end states, and a sent application gets a receipt (task L3). Each screen in light and dark at 390 px. Move the pointer: the eyes follow it. Sample content.</p>
+</header>
+
+<section class="sec"><h2>1. The face</h2><p>The W mark on an ink tile, with two eyes above it. The tile is ink in both themes (a hairline ring in dark). Expressions are small changes to the eyes; the W only moves on Sent.</p>
+  <div class="pair" id="faces"></div>
+</section>
+<div class="rules">
+  <div><b>Small, never in the way</b><p>The face sits beside words, never on top of content. One face per moment on a screen. It never blocks a tap and never appears in a form we fill.</p></div>
+  <div><b>When it moves</b><ul><li>Always: blinks every few seconds; eyes follow the pointer, or glance around on a phone.</li><li>Reduced motion: no blink, scan or flap; expressions still change.</li></ul></div>
+  <div><b>The voice</b><ul><li>Fed up with job forms, on the user's side.</li><li>Jokes aim at job boards, never at the user or their search.</li><li>No jokes where a person might be hurt: never about a rejection, pay or a gap in a career.</li></ul></div>
+</div>
+
+<section class="sec"><h2>2. The landing page</h2><p>Light, top to bottom. Wingman says hello above the headline and introduces every section with its face. The copy is the journey prototype's. Desktop at 1176 px and the phone at 390 px; the public site is light only.</p></section>
+<div class="wide"><div><small>Desktop</small><div id="landD"></div></div><div><small>Phone</small><div id="landM"></div></div></div>
+<section class="sec"><h2>3. Onboarding: resume first, no sign-up until the first Apply</h2><p>Hello, the resume, Wingman reading it, "This is you?", the match count, then the feed. The first right swipe asks the two things every form needs and the WhatsApp number, once.</p>
+  <div class="pair" data-s="hello"></div><div class="pair" data-s="resume"></div><div class="pair" data-s="reading"></div><div class="pair" data-s="you"></div><div class="pair" data-s="reveal"></div><div class="pair" data-s="two"></div><div class="pair" data-s="signin"></div><div class="pair" data-s="code"></div>
+</section>
+<section class="sec"><h2>4. Feed: one line from Wingman on the card</h2><p>Under the fit, Wingman says what it will do, with the form's size. A form of 30 or more fields gets the side-eye. After a swipe, the toast reacts: wide eyes at 85+, a wink at 80 to 84, happy below, side-eye on Skip.</p><div class="pair" data-s="feed"></div></section>
+<section class="sec"><h2>5. Applying: Wingman reads the form</h2><p>The eyes scan while it fills. Each step says what it did, and where the answer came from.</p><div class="pair" data-s="applying"></div></section>
+<section class="sec"><h2>6. Sent: happy, the counts, a line about the form, the receipt</h2><p>The W flaps once. "Sent." uses the big number size. One dry line about the form, a different one each time.</p><div class="pair" data-s="sent"></div></section>
+<section class="sec"><h2>7. Application detail: the receipt replaces the screenshot (L3)</h2><p>Only for a sent application. The screenshots stay, behind "See the form as sent". Reference: the board's own confirmation number when its page shows one, else ours.</p><div class="pair" data-s="detail"></div></section>
+<section class="sec"><h2>8. Didn't go through: a sticker, not an error page</h2><p>Brows down. Dashed, as every "didn't go through" is. The reason is plain; the joke is about the board.</p><div class="pair" data-s="fail"></div></section>
+<section class="sec"><h2>9. Needs you: Wingman thinking</h2><p>Looks up, brows raised. It says why the question is the user's to answer.</p><div class="pair" data-s="need"></div></section>
+<section class="sec"><h2>10. End of the list and out of free applications: sleepy</h2><p>Lids down, a small z. Calm, never pushy: the free time is always shown first. Same safety rules on both plans; no "Apply to all".</p><div class="pair" data-s="eod"></div><div class="pair" data-s="pro"></div></section>
+<section class="sec"><h2>11. Pro: paying, then Pro is on</h2><p>₹100 a month. Free refills at 5:30 am. The job that hit the limit goes out right after.</p><div class="pair" data-s="pay"></div><div class="pair" data-s="welcome"></div></section>
+<div class="end"></div>
+
+<script>
+const F=(x,z)=>{const E=c=>'<g class="e"><circle class="ew" cx="'+c+'" cy="24" r="12"/><circle class="pp" cx="'+c+'" cy="25" r="6"/><rect class="lid" x="'+(c-14)+'" y="10" width="28" height="28"/><path class="arc" d="M'+(c-10)+' 28 q10 -13 20 0"/></g>';
+ return '<span class="fc x-'+(x||'idle')+'" style="--z:'+(z||32)+'px"><svg viewBox="0 0 100 100" aria-hidden="true"><g class="eL">'+E(31)+'</g><g class="eR">'+E(69)+'</g><path class="brow" d="M19 11 L41 6 M81 11 L59 6"/><text class="zz" x="86" y="8">z</text><g transform="translate(19 45) scale(.62)" fill="none" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"><path class="wl" d="M 11 44 L 31 83 L 50 34" style="stroke:var(--face-eye)"/><path class="wr" d="M 48 40 L 69 83 L 89 11" style="stroke:var(--wing)"/></g></svg></span>'};
+const SB='<div class="sb"><span>9:41</span><span>●●● ▮</span></div>';
+const TOP=(r)=>'<div class="top"><span class="brand">'+F('idle',28)+'Wingman</span><span class="r">'+(r||'')+'</span></div>';
+const RC=(co,role,form,n,ref,t)=>'<div class="rc"><div class="m"><div class="ft"><div><small>From</small><span class="v">Priya Sharma</span></div><span class="meta">→</span><div style="text-align:right"><small>To</small><span class="v">'+co+'</span></div></div><div class="g"><div class="w2"><small>Role</small><span class="v">'+role+'</span></div><div><small>Form</small><span class="v">'+form+'</span></div><div><small>Fields filled</small><span class="v num">'+n+'</span></div><div><small>You typed</small><span class="v num">0</span></div><div><small>Reference</small><span class="v num">'+ref+'</span></div></div></div><div class="st"><span class="stamp">Sent</span><span class="meta num">'+t+'</span><span class="bars">'+'<i></i>'.repeat(12)+'</span></div></div>';
+const S={
+ landing:()=>SB+'<div class="bd">'+TOP('Sign in')+'<div style="margin-top:40px" class="say">'+F('idle',64)+'<div class="bub">Hi, I\'m Wingman. I do the job forms. All of them.</div></div><h1 style="font-size:34px;font-weight:600;letter-spacing:-0.035em;line-height:1.08;margin-top:24px">You\'ve typed your name into enough job forms.</h1><p style="margin-top:12px;color:var(--muted)">Swipe right on a job. I fill the company\'s own form, every field, from your resume and your answers, and press Submit.</p><div style="margin-top:auto"><button class="btn go">See jobs that fit me</button><button class="btn q" style="margin-top:10px">Start on WhatsApp</button></div></div>',
+ feed:()=>SB+'<div class="bd">'+TOP('3 of 12 today')+'<div class="card" style="margin-top:8px;flex:1;display:flex;flex-direction:column"><div class="who"><span class="tile">LP</span><div><b>Lumen Pay</b><span class="meta">via Greenhouse · 2 days ago</span></div><div style="margin-left:auto;text-align:right"><div class="score" style="color:var(--accent-text)">86</div><span class="meta">match</span></div></div><h2 class="h" style="margin-top:20px">Software Engineer I, Frontend</h2><span class="meta" style="margin-top:4px">Bengaluru, hybrid · ₹16–24L</span><div class="hr"></div><div style="display:grid;grid-template-columns:72px 1fr;gap:6px 8px"><span class="meta">You have</span><span style="font-weight:500">React, TypeScript</span><span class="meta">Missing</span><span class="meta">GraphQL, nice to have</span></div><div class="say" style="margin-top:auto;padding-top:16px">'+F('side',32)+'<div class="bub">React and TypeScript: you have both. <b>Their form is 34 fields.</b> Ugh. I\'ll do them.</div></div></div><div class="acts"><button class="btn q">Skip</button><button class="btn go">Apply</button></div><div style="height:64px"></div></div><div class="toast">'+F('wink',32)+'<span>Kite Analytics, 84. Good pick. On it.</span></div>',
+ applying:()=>SB+'<div class="bd">'+TOP()+'<div class="say" style="margin-top:16px">'+F('read',32)+'<div class="bub">On it. You can close this.</div></div><h2 class="h" style="margin-top:20px">Applying to Lumen Pay</h2><span class="meta" style="margin-top:4px">Software Engineer I, Frontend · their Greenhouse form</span><div style="margin-top:20px"><div class="seg"><i class="f"></i><i class="n"></i><i></i></div><p style="margin-top:8px;font-size:13px;font-weight:500">Filling page 2 of 3</p></div><ul class="live"><li><span class="dot"></span>Opened their form<span class="src">34 fields</span></li><li><span class="dot"></span>Name, email, links<span class="src">Resume</span></li><li><span class="dot"></span>Notice period, pay<span class="src">Your answers</span></li><li class="now"><span class="dot"></span>Address, again<span class="src">They asked twice</span></li><li class="wait"><span class="dot"></span>Cover letter<span class="src">Next</span></li></ul></div>',
+ sent:()=>SB+'<div class="bd">'+TOP()+'<div style="margin-top:16px">'+F('happy',56)+'</div><div class="score" style="margin-top:16px;font-variant-numeric:normal">Sent.</div><p style="margin-top:6px;color:var(--muted)">Lumen Pay has your application.</p><div class="tally" style="margin-top:16px"><div><b>34</b><small>fields filled</small></div><div><b>0</b><small>typed by you</small></div></div><p class="bub" style="margin-top:12px;border-radius:10px">Their form asked for your resume, then asked you to type your resume. I did both.</p><div style="margin-top:16px">'+RC('Lumen Pay','Software Engineer I, Frontend','Greenhouse',34,'GR-48261','10:46')+'</div><div style="margin-top:auto;padding-top:16px"><button class="btn go">Next job</button><p class="link">See what I sent</p></div></div>',
+ detail:()=>SB+'<div class="bd"><div class="top"><span class="meta" style="font-size:15px;color:var(--text)">‹ Applications</span></div><div class="who" style="margin-top:8px"><span class="tile">LP</span><div><b>Lumen Pay</b><span class="meta">via Greenhouse</span></div></div><h2 class="h" style="margin-top:16px">Software Engineer I, Frontend</h2><p style="display:flex;gap:8px;align-items:center;margin-top:8px"><span class="ok">✓</span>Sent today, 10:46</p><div style="margin-top:16px">'+RC('Lumen Pay','Software Engineer I, Frontend','Greenhouse',34,'GR-48261','10:46')+'</div><p class="meta" style="margin-top:10px">Your receipt. Every answer below is what the form got.</p><p class="link" style="text-align:left;margin-top:8px">See the form as sent</p><h3 class="s" style="margin-top:24px">Answers</h3><div class="row"><div><small>Full name</small>Priya Sharma</div><span class="badge">Resume</span></div><div class="row"><div><small>Notice period</small>30 days</div><span class="badge">You</span></div><div class="row"><div><small>Willing to work from Bengaluru?</small>Yes<small>You live in Bengaluru.</small></div><span class="badge">Worked out</span></div></div>',
+ fail:()=>SB+'<div class="bd"><div class="top"><span class="meta" style="font-size:15px;color:var(--text)">‹ Applications</span></div><div class="who" style="margin-top:8px"><span class="tile" style="background:transparent;color:var(--muted);border:1px dashed var(--dash)">NL</span><div><b>Northwind Labs</b><span class="meta">via Workday</span></div></div><h2 class="h" style="margin-top:16px">Platform Engineer</h2><p style="margin-top:8px"><span class="pill fail">ⓘ Didn\'t go through</span></p><div class="stk fail" style="margin-top:16px">'+F('sad',64)+'<div><b>Didn\'t go through.</b><p>Their Workday page crashed on step 6 of 9, three times. Not you, them. I\'ll try again tonight.</p><p class="meme">Expectation: Easy Apply.<br>Reality: Workday.</p></div></div><div style="margin-top:auto"><button class="btn q">Try now instead</button><p class="link">See where it stopped</p></div></div>',
+ need:()=>SB+'<div class="bd"><div class="top"><span class="meta" style="font-size:15px;color:var(--text)">‹ Applications</span></div><div class="who" style="margin-top:8px"><span class="tile">KA</span><div><b>Kite Analytics</b><span class="meta">via Workday</span></div></div><h2 class="h" style="margin-top:16px">Frontend Engineer</h2><p style="margin-top:8px"><span class="pill need">Needs you</span></p><div class="stk" style="margin-top:16px">'+F('think',64)+'<div><b>One question for you.</b><p>They ask if you\'d join on a 6-month contract first. That\'s yours to answer, not mine.</p></div></div><p class="s" style="margin-top:20px">Would you start on a 6-month contract?</p><div class="choice"><span class="on">Yes</span><span>No</span></div><div style="margin-top:auto"><button class="btn go">Send my answer</button><p class="link">I\'ll answer later</p></div></div>',
+ eod:()=>SB+'<div class="bd">'+TOP('12 of 12 today')+'<div style="margin:auto 0;text-align:center;display:flex;flex-direction:column;align-items:center">'+F('sleepy',76)+'<h2 class="h" style="margin-top:20px">That\'s today\'s list.</h2><p style="color:var(--muted);margin-top:6px;max-width:280px">12 sent today. New jobs land by 8 am, and I\'ll have them sorted.</p><p class="bub" style="margin-top:16px;border-radius:10px">Me after reading 43,181 jobs for you.</p></div><button class="btn q">See my applications</button></div>',
+ pro:()=>SB+'<div class="bd">'+TOP('12 of 12 today')+'<div class="card" style="margin-top:8px;flex:1;opacity:.6"></div></div><div class="sheet"><div><div class="grab"></div><div class="say">'+F('sleepy',32)+'<div class="bub">I\'ve done today\'s 12. Pro lets me keep going.</div></div><h3 class="h" style="margin-top:16px">Orbit Health can go now with Pro</h3><p class="lede">You\'ve used today\'s 12. Free starts again at 5:30 am, in 6 h 12 m.</p><div class="plans"><div><span><b style="font-weight:600">Free</b><small>12 applications a day</small></span><span>₹0</span></div><div class="on"><span><b style="font-weight:600">Pro</b><small>120 applications a day</small></span><span>₹100 a month</span></div></div><p class="fine">On both: jobs matched to your resume, your answers, and the same safety rules (at most 3 to one company a week).</p><button class="btn go" style="margin-top:16px">Keep applying with Pro</button><button class="btn q" style="margin-top:10px">Wait for 5:30 am</button></div></div>',
+ hello:()=>SB+'<div class="bd"><div style="margin:auto 0;display:flex;flex-direction:column;align-items:flex-start">'+F('idle',76)+'<h2 class="ttl" style="font-size:32px;letter-spacing:-0.03em;margin-top:24px">Hi, I\'m Wingman.</h2><p class="lede" style="font-size:17px">I find jobs that fit you and do their forms. You\'ve typed enough.</p></div><div class="foot"><button class="btn go">Let\'s go</button><p class="note">Free. No sign-up to see your matches.</p></div></div>',
+ resume:()=>SB+'<div class="bd">'+'<div class="say" style="margin-top:16px">'+F('idle',32)+'<div class="bub">First, your resume.</div></div>'+'<h2 class="ttl">What\'s on your resume?</h2><p class="lede">I\'ll read it and show you the jobs that fit. Nothing goes to a company yet.</p><div class="drop"><span class="pdf">PDF</span><div style="flex:1"><b style="font-weight:600;display:block">Priya_Sharma_Resume.pdf</b><span class="meta">142 kB · 2 pages</span></div><span class="ok">✓</span></div><div class="ticks"><span><span class="ok">✓</span>No account yet. Your WhatsApp number, only when you send.</span><span><span class="ok">✓</span>Not signed in within a day? I delete the file.</span></div><div class="foot"><button class="btn go">Read it</button><p class="link">Or send it on WhatsApp</p></div></div>',
+ reading:()=>SB+'<div class="bd">'+'<div class="say" style="margin-top:16px">'+F('read',32)+'<div class="bub">Reading…</div></div>'+'<h2 class="ttl">Getting to know you</h2><ul class="chk"><li><span class="ok">✓</span>Frontend engineer</li><li><span class="ok">✓</span>2 years at Kestrel Labs</li><li><span class="ok">✓</span>React, TypeScript and 6 more</li><li class="wait"><span class="ok">✓</span>Where you live</li></ul></div>',
+ you:()=>SB+'<div class="bd">'+'<div class="say" style="margin-top:16px">'+F('idle',32)+'<div class="bub">Here’s what I read.</div></div>'+'<h2 class="ttl">This is you?</h2><p class="lede">I\'ll use this on every form. Fix anything I got wrong.</p><div class="card" style="margin-top:16px;padding:4px 16px"><div class="row"><div><small>Looking for</small>Frontend engineer</div></div><div class="row"><div><small>Experience</small>2 years<small>Kestrel Labs, 2023 to now</small></div></div><div class="row"><div><small>Top skills</small>React, TypeScript and 6 more</div></div><div class="row" style="border:0"><div><small>Where</small>Bengaluru or remote</div></div></div><div class="foot"><button class="btn go">That\'s me</button><button class="btn q" style="margin-top:10px">Fix something</button></div></div>',
+ reveal:()=>SB+'<div class="bd">'+'<div class="say" style="margin-top:16px">'+F('wow',32)+'<div class="bub">Checked 43,181 open jobs.</div></div>'+'<div style="margin:auto 0;text-align:center"><div class="score" style="font-size:40px">38</div><p class="s" style="margin-top:6px">jobs fit you today</p><p class="lede">Best match: Lumen Pay, 86.</p></div><div class="foot"><button class="btn go">Start swiping</button><p class="note">Swipe right and I\'ll ask for your WhatsApp number, once.</p></div></div>',
+ two:()=>SB+'<div class="bd">'+'<div class="say" style="margin-top:16px">'+F('idle',32)+'<div class="bub">Almost every form asks these.</div></div>'+'<h2 class="ttl">Two things, once</h2><p class="lede">Then Lumen Pay\'s application goes out.</p><span class="lbl">Notice period</span><div class="chips"><span>Now</span><span class="on">30 days</span><span>60 days</span><span>90 days</span></div><span class="lbl">Expected pay, a year</span><div class="inp"><span class="pre">₹</span>18<span class="meta" style="margin-left:auto">lakh</span></div><div class="kept"><span class="ok">₹</span>I never guess your pay or notice period. I reuse these.</div><div class="foot"><button class="btn go">Send it</button></div></div>',
+ signin:()=>SB+'<div class="bd">'+TOP('1 of 12 today')+'<div class="card" style="margin-top:8px;flex:1;opacity:.6"></div></div><div class="sheet"><div><div class="grab"></div><h3 class="h">Sign in with your WhatsApp number</h3><p class="lede">We send a 6-digit code to WhatsApp. No password. Then Lumen Pay\'s application goes out.</p><div class="kept"><span class="ok">✓</span>Your resume and your 38 matches come with you.</div><span class="lbl">Mobile number</span><div class="inp"><span class="pre">+91</span>98765 43210</div><button class="btn go" style="margin-top:16px">Send code</button><p class="fine">By continuing you agree to the Terms and Privacy Policy and to messages from Wingman on WhatsApp.</p></div></div>',
+ code:()=>SB+'<div class="bd">'+TOP('1 of 12 today')+'<div class="card" style="margin-top:8px;flex:1;opacity:.6"></div></div><div class="sheet"><div><div class="grab"></div><h3 class="h">Check WhatsApp</h3><p class="lede">Enter the 6-digit code we sent on WhatsApp to +91 98765 43210.</p><div class="codes"><span>4</span><span>8</span><span>2</span><span>0</span><span class="at"></span><span></span></div><p class="fine">Send again in 30 s</p><button class="btn go" style="margin-top:16px">Sign in</button></div></div>',
+ pay:()=>SB+'<div class="bd"><div class="top"><span style="font-size:15px">‹ Back</span></div><h2 class="ttl" style="margin-top:8px">Wingman Pro</h2><p class="lede">Up to 120 applications a day.</p><div class="card" style="margin-top:16px;padding:4px 16px"><div class="row"><span class="meta" style="font-size:15px">Plan</span><b style="font-weight:600">Pro, monthly</b></div><div class="row"><span class="meta" style="font-size:15px">Today</span><b style="font-weight:600">₹100</b></div><div class="row" style="border:0"><span class="meta" style="font-size:15px">Renews</span><b style="font-weight:600">11 Jan, ₹100</b></div></div><div class="chips" style="margin-top:16px"><span class="on">UPI</span><span>Card</span><span>Netbanking</span></div><div class="foot"><button class="btn go">Pay ₹100</button><p class="note">Cancel anytime; Pro stays until the date you paid for.</p></div></div>',
+ welcome:()=>SB+'<div class="bd">'+'<div class="say" style="margin-top:16px">'+F('wink',32)+'<div class="bub">Thank you. Let’s go.</div></div>'+'<h2 class="ttl">Pro is on</h2><p class="lede">The 12-a-day limit is off. Swipe right up to 120 times a day.</p><div class="card" style="margin-top:16px"><div class="who"><span class="tile">OH</span><div><b>Orbit Health goes out now</b><span class="meta">28 more jobs that match your resume are waiting</span></div></div></div><div class="foot"><button class="btn go">Send it now</button><p class="note">Your plan and invoices are in Account. Cancel anytime.</p></div></div>'
+};
+document.querySelectorAll('[data-s]').forEach(el=>{const k=el.dataset.s;el.innerHTML=['light','dark'].map(t=>'<div><small>'+(t==='light'?'Light':'Dark')+'</small><div class="ph t-'+t+'">'+S[k]()+'</div></div>').join('')});
+const K=t=>'<div class="kick">'+F('idle',28)+t+'</div>';
+const LAND=m=>{const tag=(x,y,i,n,s)=>'<div class="tag" style="left:'+x+';top:'+y+'"><span class="tile">'+i+'</span><div><b>'+n+'</b>'+s+'</div></div>';
+return '<div class="site '+(m?'m':'d')+'"><div class="s-bar"><span class="brand">'+F('idle',30)+'Wingman</span><nav><span>How it works</span><span>Companies hiring</span><span>Blog</span></nav><span class="r"><span class="si">Sign in</span><button class="btn go">See jobs that fit me</button></span></div>'
++'<div class="hero"><div class="say">'+F('idle',m?56:72)+'<div class="bub" style="font-size:'+(m?15:17)+'px">Hi, I’m <b>Wingman</b>. I do the job forms. All of them.</div></div><h1>You’ve typed your name into enough job forms.</h1><p class="s-p">Swipe right on a job. I fill the company’s own form, every field, from your resume and your answers, and press Submit. Job boards can keep their 40-field forms.</p><div class="cta"><button class="btn go">See jobs that fit me</button><button class="btn q">Start on WhatsApp</button></div><div class="tk"><span><span class="ok">✓</span>Free</span><span><span class="ok">✓</span>No sign-up to see your matches</span><span><span class="ok">✓</span>About a minute</span></div>'
++'<div class="scene"><div class="bg"></div><img src="media/still-feed-card.webp" alt="A job card in the feed">'+tag('8%','170px','LP','Lumen Pay','<span class="meta">✓ Sent 10:46</span>')+tag('4%','330px','KA','Kite Analytics','<span class="meta">Filling the form</span>')+tag('74%','150px','OH','Orbit Health','<span class="meta">79 match · up next</span>')+tag('78%','320px','NL','Nimbus Labs','<span class="meta">✓ Sent 09:58</span>')+'</div></div>'
++'<div class="nums"><div><b>1,054</b><span>applications sent</span></div><div><b>43,181</b><span>open jobs right now</span></div><div><b>3 min</b><span>for one application. My time, not yours.</span></div><div><b>19,265</b><span>companies hiring</span></div></div>'
++'<div class="s-sec" style="text-align:center;padding-top:40px"><p class="meta" style="font-size:15px">Nine job boards. Nine kinds of forms. I fill all of them.</p><div class="boards">'+['Greenhouse','Workday','Naukri','Ashby','SmartRecruiters','Keka','Workable','Zoho Recruit','Hirist'].map(b=>'<span>'+b+'</span>').join('')+'</div></div>'
++'<div class="s-sec">'+K('Watch me apply')+'<h2 class="s-h">From a job to Sent in 30 seconds. You type nothing.</h2><div class="media"><img src="media/demo.jpg" alt="The demo"><span class="snd">Sound on</span></div></div>'
++'<div class="s-sec">'+K('Here’s the deal')+'<h2 class="s-h">Three steps. Two are yours.</h2><div class="g3"><div><small>1 · About 2 minutes, once</small><b>Give me your resume</b><p>I read it and tell you what I found. Pay and notice period, you tell me once.</p></div><div><small>2 · 2 seconds a job</small><b>Swipe right on the ones you want</b><p>Every card says why it fits you. Nothing goes to a company you didn’t pick.</p></div><div><small>3 · About 4 minutes, without you</small><b>I fill the form and send it</b><p>On the company’s own careers page. If a question truly needs you, I ask.</p></div></div><p class="s-p">20 applications by hand is about 7 hours. With me it is 20 swipes.</p></div>'
++'<div class="s-sec"><div class="two"><div>'+K('Or just text me')+'<h2 class="s-h">The whole thing works on WhatsApp.</h2><p class="s-p">Say hi, send your resume, answer three questions. Jobs arrive as cards; tap Apply.</p><button class="btn q" style="width:auto;padding:0 20px;margin-top:20px">Start on WhatsApp</button><p class="meta" style="margin-top:10px">+91 94664 44175. No app, no sign-up.</p></div><img src="media/phone-whatsapp.jpg" alt="Wingman on WhatsApp"></div></div>'
++'<div class="s-sec">'+K('What I do for you')+'<h2 class="s-h">Type it once. Never again.</h2><div class="g3"><div><b>Jobs that fit, with the reason</b><p>A match number and one line on why. Roles that aren’t yours are kept out.</p></div><div><b>Answer a question once</b><p>Reused when another form asks the same thing. Every answer shows where it came from.</p></div><div><b>One list of everything sent</b><p>Each application with its answers and a receipt of what was sent.</p></div></div></div>'
++'<div class="s-sec">'+K('You stay in charge')+'<h2 class="s-h">You see every answer I give.</h2><p class="s-p">And there are things I never do.</p><div class="never"><div><span class="i">✓</span><span><b>Only jobs you swiped right on</b><span class="meta">No swipe, no application.</span></span></div><div><span class="i">₹</span><span><b>Your pay comes from you</b><span class="meta">Pay and notice period are never guessed.</span></span></div><div><span class="i">–</span><span><b>Gender, caste, disability</b><span class="meta">“Decline to answer”, every time.</span></span></div></div></div>'
++'<div class="s-sec">'+K('Who’s hiring')+'<h2 class="s-h">43,181 open jobs in India</h2><div class="cos">'+[['Lumen Pay','LP',42],['Kite Analytics','KA',18],['Tessera','TE',27],['Orbit Health','OH',33],['Nimbus Labs','NL',12],['Harbor AI','HA',21]].map(([n,i,c])=>'<div><span class="tile">'+i+'</span><div><b>'+n+'</b><span class="meta">'+c+' open jobs</span></div></div>').join('')+'</div></div>'
++'<div class="s-sec"><h2 class="s-h">Questions</h2><div class="faq"><div><b>Why the attitude about job boards? <span>–</span></b><p>I don’t mind the jobs. I mind the forms: the same name, email and resume, typed again on every one. So I type them, and you don’t.</p></div><div><b>Is it free? <span>+</span></b></div><div><b>Does it apply without asking me? <span>+</span></b></div><div><b>What if a form asks something it doesn’t know? <span>+</span></b></div><div><b>Which job boards? <span>+</span></b></div></div></div>'
++'<div class="close"><div class="say">'+F('happy',m?56:72)+'<div class="bub" style="font-size:'+(m?15:17)+'px">You find the job. I’ll do the forms.</div></div><div class="cta"><button class="btn go">See jobs that fit me</button><button class="btn q">Start on WhatsApp</button></div></div>'
++'<div class="sfoot"><span>Wingman</span><span>Blog · Privacy · Terms</span></div></div>'};
+document.getElementById('landD').innerHTML=LAND(false);document.getElementById('landM').innerHTML=LAND(true);
+const X=[['read','Reading','Resume, a form: eyes scan'],['wow','Great match','85 or more: eyes go wide'],['wink','Good pick','80 to 84: a wink'],['happy','Sent','Happy eyes, one flap'],['side','Long form','30+ fields, or Skip: side-eye'],['think','Needs you','Looks up, brows raised'],['sad','Didn\'t go through','Brows down'],['sleepy','Done for today','Lids down, a small z']];
+document.getElementById('faces').innerHTML=['light','dark'].map(t=>'<div><small>'+(t==='light'?'Light':'Dark')+'</small><div class="t-'+t+'"><div class="faces">'+X.map(([x,b,m])=>'<div>'+F(x,64)+'<b>'+b+'</b><small>'+m+'</small></div>').join('')+'</div><div class="sizes">'+[[28,'Top bar'],[32,'Beside a line'],[56,'Sent'],[64,'Sticker'],[76,'Hello, empty']].map(([z,l])=>'<div>'+F('idle',z)+z+' px · '+l+'</div>').join('')+'</div></div></div>').join('');
+addEventListener('pointermove',e=>{const d=document.documentElement.style;d.setProperty('--px',((e.clientX/innerWidth-.5)*9).toFixed(1)+'px');d.setProperty('--py',((e.clientY/innerHeight-.5)*7).toFixed(1)+'px')},{passive:true});
+</script>
+</body>
+</html>

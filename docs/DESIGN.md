@@ -4,6 +4,13 @@ The look comes from the owner's design in `design/` (exported from Claude Design
 
 Rules from CLAUDE.md still apply: mobile first at 390 px, centred at 480 px on desktop, shadcn/ui, one brand accent, no gradients, no emoji.
 
+**The journey (owner, 12 Dec; Phase D, `docs/tasks/12-journey.md`): `design/journey.html` is the spec, and wins over everything below where they differ.** "There is a reason it's made like this." What it changes in look `b`:
+- **Page and fills:** light page white (`#ffffff`), cards white, the sunk fill `#f5f4f1`, muted text `#6f6a62`; dark unchanged.
+- **Type:** heavy display. `type-banner` 44 to 90 / 900 / -0.06em, `type-headline` 36 to 58 / 900, `type-heading` 32 / 800 / -0.05em, `type-score` 40 / 900; the rest as below.
+- **Shapes:** `rounded-card` 24, `rounded-control` 12; `shadow-lift` deeper (0 40px 80px -30px at 28 %).
+- **Orange:** also on Wingman's lines (the bold part of a speech bubble, `brand-text`) and the "0 typed by you" tile, as the journey draws them; still never on status, gaps or icons.
+- **Wingman's face** (`components/brand/face.tsx`): the W on an ink tile with two eyes; nine expressions (idle, read, wow, wink, happy, side, think, sad, sleepy), one per moment, never two on a screen; eyes follow the pointer and blink; still under reduced motion. The top bars show it with the word Wingman. Failure, needs-you and end states get a sticker: the face with a one-line caption, meme-shaped copy, no GIFs.
+
 **Phase O direction (owner, 18 Nov; `docs/ui-craft/AUDIT.md`): Direction B, `design/craft-b.html`, replaces the lime-and-ink look.** Warm paper and ink with one orange accent (Apply and the match number only), one family (Schibsted Grotesk) at 13 / 15 / 17 / 24 / 32, radii 10 and 16, meaning by form rather than tints, open job-page sections divided by rules. Until O3–O4 rebuild components and screens, the rest of this file describes the shipped look; where they conflict on a screen already rebuilt, Direction B holds. The premium pass, `design/craft-b2.html`, is the target (owner, 18 Nov).
 
 **Direction B foundations (Phase O2).** The app runs in one of two looks: `b` (the default since O6, 18 Nov) or `classic` (the old lime look, kept one release as a fallback, then removed). `layout.tsx` sets `<html data-look>` from `NEXT_PUBLIC_LOOK`; `?look=b` or `?look=classic` on any page saves a cookie that wins (a head script, before paint), so the owner can preview B in the real app. `globals.css` keeps every token name and gives `[data-look="b"]` (and `.dark[data-look="b"]`) Direction B's values, so components change look without code changes; O3–O4 then fix structure. `NEXT_PUBLIC_LOOK=classic` sets the default back without a deploy of code.

@@ -11,6 +11,8 @@ The owner's complaint (18 Nov): the app "feels vibe-coded… the AI-generated UI
 1. Find the screen's mockup in `design/` and its row in DESIGN.md Screens. If the change alters the visual language (a new size, radius, colour, shadow, motion curve), it changes DESIGN.md in the same change, and a new look goes through a static mockup the owner approves first (as Phase M1 did).
 2. Reuse `components/ui` and `components/patterns`. A new primitive is a last resort and goes into `/dev/ui` (`src/app/dev/ui/gallery.tsx`) with all its states.
 
+**Phase D (owner, 12 Dec):** `design/journey.html` is the spec and wins over the rules below where they differ: white page, heavy display weights (800 to 900 on the type utilities), radii 12 and 24, orange also on Wingman's lines, and Wingman's face (`components/brand/face.tsx`). See DESIGN.md "The journey".
+
 ## Rules (each one is a thing the audit counted)
 - **Type:** Direction B's five utilities only: `type-score` (40/500), `type-heading` (24/600), `type-section` (17/600), `type-body` (15), `type-meta` (13); one family (Schibsted Grotesk). Never `text-[13px]` or any arbitrary size, never `font-display` / `font-extrabold` / `type-display-*` / `type-eyebrow` in rebuilt code. Tabular figures (`tabular-nums`) only on numbers that line up in a column or count up, never on a line with words: in Schibsted Grotesk it also widens commas and full stops.
 - **Labels:** sentence case. No uppercase letter-spaced eyebrow over a block whose first line already says what it is. No "·"-joined strings of three or more parts; pick the one or two facts that matter.
