@@ -1,0 +1,10 @@
+/**
+ * D5a (docs/journey/TDD.md): a signed-out visitor's resume (a User with createdVia "guest"), its limits, the claim at
+ * sign-in and the 24 h deletion. Imported by web routes and the worker; never imports modules/apply. The cookie itself is
+ * web only (lib/guest.ts).
+ */
+export { createGuest, isGuest, GUEST_HOURS, type NewGuest } from "./store";
+export { allowGuestSave, allowGuestUpload, countFirstUpload, guestAddressKey, type UploadVerdict } from "./limits";
+export { claimGuest, SHEET_KEYS, type ClaimResult, type ClaimTarget } from "./claim";
+export { deleteGuest, expiredGuests, sweepGuests, type DeleteGuestResult } from "./sweep";
+export { guestTag, guestTokenHash, newGuestToken } from "./token";
