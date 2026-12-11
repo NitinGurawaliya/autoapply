@@ -55,10 +55,14 @@ export function PhoneLoop({ name, label, peek = false, className }: { name: stri
   );
 }
 
-/** "Watch it apply": the demo, playing muted while in view, with a button to pause it. */
-export function DemoVideo() {
+/**
+ * "Watch it apply": the demo. Browsers only start a video by itself with the sound off, so it plays muted while in
+ * view, words on screen; "Sound on" starts it again from the top with its music. `name` is the file in public/landing.
+ */
+export function DemoVideo({ name = "demo" }: { name?: string }) {
   const [ref, visible] = useOnScreen<HTMLVideoElement>(0.5);
   const [paused, setPaused] = useState(true);
+  const [muted, setMuted] = useState(true);
   const [held, setHeld] = useState(false);
   useEffect(() => {
     const video = ref.current;
@@ -77,30 +81,37 @@ export function DemoVideo() {
       video.pause();
     }
   };
+  const sound = () => {
+    const video = ref.current;
+    if (!video) return;
+    const on = video.muted;
+    video.muted = !on;
+    setMuted(!on);
+    if (on) {
+      // Sound on: from the top, so the music is heard from its first beat.
+      video.currentTime = 0;
+      setHeld(false);
+      video.play().catch(() => undefined);
+    }
+  };
+  const control = "absolute flex items-center justify-center rounded-card bg-surface text-foreground shadow-lift transition-opacity duration-120 ease-calm focus-visible:outline-2 focus-visible:outline-offset-2";
   return (
-    <div className="relative mt-8 overflow-hidden rounded-card bg-inverse shadow-lift lg:mt-10">
+    <div className="relative mt-8 overflow-hidden rounded-card border border-line bg-sunk shadow-lift lg:mt-10">
       <video
         ref={ref}
-        src="/landing/demo.mp4"
-        poster="/landing/demo.jpg"
+        src={`/landing/${name}.mp4`}
+        poster={`/landing/${name}.jpg`}
         muted
         loop
         playsInline
         preload="none"
         onPlay={() => setPaused(false)}
         onPause={() => setPaused(true)}
+        onVolumeChange={(event) => setMuted(event.currentTarget.muted)}
         aria-label="Wingman applying to a job: it reads the boards, matches a job, opens the recruiter's own form, fills it in and presses Submit"
         className="block aspect-video w-full object-cover"
       />
-      <button
-        type="button"
-        onClick={toggle}
-        aria-label={paused ? "Play the demo" : "Pause the demo"}
-        className={cn(
-          "absolute flex items-center justify-center rounded-card bg-surface text-foreground shadow-lift transition-opacity duration-120 ease-calm focus-visible:outline-2 focus-visible:outline-offset-2",
-          paused ? "top-1/2 left-1/2 size-16 -translate-x-1/2 -translate-y-1/2 lg:size-20" : "right-3 bottom-3 size-10 opacity-80 hover:opacity-100",
-        )}
-      >
+      <button type="button" onClick={toggle} aria-label={paused ? "Play the demo" : "Pause the demo"} className={cn(control, paused ? "top-1/2 left-1/2 size-16 -translate-x-1/2 -translate-y-1/2 lg:size-20" : "right-3 bottom-3 size-10 opacity-80 hover:opacity-100")}>
         {paused ? (
           <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
             <path d="M8 5v14l11-7z" fill="currentColor" />
@@ -110,6 +121,13 @@ export function DemoVideo() {
             <path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor" />
           </svg>
         )}
+      </button>
+      <button type="button" onClick={sound} aria-pressed={!muted} className={cn(control, "bottom-3 left-3 h-10 gap-2 px-3.5 type-meta font-semibold")}>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 9v6h4l5 4V5L8 9H4z" />
+          {muted ? <path d="M17 9l4 6M21 9l-4 6" /> : <path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />}
+        </svg>
+        {muted ? "Sound on" : "Sound off"}
       </button>
     </div>
   );
