@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { DEPARTMENTS, departmentOf, isDepartment, type DepartmentId } from "@/lib/department";
+import { cityLabel } from "./cities";
 import { APPLY_BOARDS } from "./pool";
 import type { ProfileFit } from "./profile-fit";
 import { PRIVATE_SOURCES, SIGNED_IN_LISTED } from "./private-sources";
@@ -228,6 +229,77 @@ export async function suggestCompanies(term: string): Promise<DirectoryRow[]> {
     WHERE "openJobs" + "privateJobs" > 0 AND (lower(name) % ${typed} OR lower(name) LIKE ${prefix})
     ORDER BY (lower(name) LIKE ${prefix}) DESC, similarity(lower(name), ${typed}) DESC, "openJobs" + "privateJobs" DESC, name
     LIMIT 6`;
+}
+
+/** How a company hires (C5, docs/companies/TDD.md 4.3): counts over its open jobs on every listed source, never text. */
+export type CompanyStats = {
+  /** Roles posted in the last 7 days (the last of `pace`). */
+  week: number;
+  /** The middle half of the years the open jobs ask for, or null when too few say. */
+  years: { low: number; high: number } | null;
+  /** Roles posted in each 7 days back from now, oldest first, as far back as every one of its sources was read; at most 8. */
+  pace: Array<{ week: string; n: number }>;
+  cities: Array<{ key: string; label: string; n: number }>;
+  cityCount: number;
+  skills: Array<{ name: string; n: number }>;
+};
+
+const statsCache = new Map<string, { at: number; value: Promise<CompanyStats> }>();
+
+export function companyStats(employerId: string): Promise<CompanyStats> {
+  // Kept an hour per instance: these move by the day. A bounded map, oldest dropped first.
+  const hit = statsCache.get(employerId);
+  if (hit && Date.now() - hit.at < DIRECTORY_TTL_MS) return hit.value;
+  const value = readStats(employerId);
+  statsCache.delete(employerId);
+  statsCache.set(employerId, { at: Date.now(), value });
+  if (statsCache.size > 2000) statsCache.delete(statsCache.keys().next().value!);
+  value.catch(() => statsCache.delete(employerId));
+  return value;
+}
+
+async function readStats(employerId: string): Promise<CompanyStats> {
+  const listed = Prisma.sql`((j.source <> ALL(${PRIVATE}::text[]) AND c."lastFetchedAt" > now() - interval '3 days') OR j.source = ANY(${LISTED}::text[]))`;
+  const open = Prisma.sql`c."employerId" = ${employerId} AND j."closedAt" IS NULL AND ${listed}`;
+  const [[head], pace, cities, skills] = await Promise.all([
+    db.$queryRaw<Array<{ low: number | null; high: number | null; asked: number; cities: number }>>`
+      SELECT percentile_disc(0.25) WITHIN GROUP (ORDER BY j."experienceMin") AS low,
+             percentile_disc(0.75) WITHIN GROUP (ORDER BY j."experienceMin") AS high,
+             count(j."experienceMin")::int AS asked,
+             (SELECT count(DISTINCT k)::int FROM "Company" c JOIN "Job" j ON j."companyId" = c.id, unnest(j.cities) k WHERE ${open} AND k <> 'remote') AS cities
+      FROM "Company" c JOIN "Job" j ON j."companyId" = c.id WHERE ${open}`,
+    // Postings in each 7 days back from now, open or closed since, as far back as every one of its sources was being
+    // read: before a source's first week its closed postings were never seen, so those weeks would look quieter than
+    // they were. The last 7 days always count; they are the header's "this week".
+    db.$queryRaw<Array<{ week: string; n: number }>>`
+      WITH mine AS (
+        SELECT j.source, j."postedAt", j."firstSeenAt" FROM "Company" c JOIN "Job" j ON j."companyId" = c.id
+        WHERE c."employerId" = ${employerId} AND (j.source <> ALL(${PRIVATE}::text[]) OR j.source = ANY(${LISTED}::text[]))
+          AND j."firstSeenAt" > now() - interval '400 days'
+      ), since AS (
+        SELECT max(first) AS at FROM (SELECT min("firstSeenAt") + interval '7 days' AS first FROM mine GROUP BY source) s
+      )
+      SELECT to_char(now() - (i + 1) * interval '7 days', 'YYYY-MM-DD') AS week,
+             (SELECT count(*)::int FROM mine WHERE "postedAt" > now() - (i + 1) * interval '7 days' AND "postedAt" <= now() - i * interval '7 days') AS n
+      FROM since, generate_series(0, 7) i
+      WHERE i = 0 OR now() - (i + 1) * interval '7 days' >= coalesce(since.at, now())
+      ORDER BY i DESC`,
+    db.$queryRaw<Array<{ key: string; n: number }>>`
+      SELECT k AS key, count(*)::int AS n FROM "Company" c JOIN "Job" j ON j."companyId" = c.id, unnest(j.cities) k
+      WHERE ${open} AND k <> 'remote' GROUP BY k ORDER BY n DESC, k LIMIT 4`,
+    db.$queryRaw<Array<{ name: string; n: number }>>`
+      SELECT s AS name, count(*)::int AS n FROM "Company" c JOIN "Job" j ON j."companyId" = c.id, unnest(j.skills) s
+      WHERE ${open} GROUP BY s ORDER BY n DESC, s LIMIT 8`,
+  ]);
+  const enough = head && head.asked >= 5 && head.low != null && head.high != null;
+  return {
+    week: pace[pace.length - 1]?.n ?? 0,
+    years: enough ? { low: Math.round(head.low!), high: Math.round(head.high!) } : null,
+    pace,
+    cities: cities.map((row) => ({ key: row.key, label: cityLabel(row.key) ?? row.key, n: row.n })),
+    cityCount: head?.cities ?? 0,
+    skills,
+  };
 }
 
 /**

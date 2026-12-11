@@ -1,29 +1,32 @@
 import type { Metadata } from "next";
-import { cache } from "react";
+import { cache, Suspense } from "react";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { after } from "next/server";
 import { Screen } from "@/components/patterns/layout";
 import { applyFromShare } from "@/app/j/[slug]/actions";
 import { ShareNotice, ShareTopBar } from "@/app/j/[slug]/share-sections";
-import { CompanyMark } from "@/components/ui/marks";
 import { getCurrentUser } from "@/lib/auth";
 import { cachedFeedScore } from "@/lib/feed-cache";
 import { statusMeta } from "@/lib/status-meta";
-import { boardLabel } from "@/lib/board-label";
 import { departmentLabel, isDepartment } from "@/lib/department";
 import { daysSince, postedLabel } from "@/lib/job-facts";
 import { absoluteUrl, jobPath } from "@/lib/job-slug";
 import { shareLinksEnabled } from "@/lib/share-gate";
-import { employerPage, myApplicationsAt, publicEmployerPage, parseEmployerFilters, type EmployerJobRow, type MyApplication } from "@/modules/jobs/employer-pages";
+import { db } from "@/lib/db";
+import { companyProfile, type CompanyProfile } from "@/modules/jobs/company-profile";
+import { companyStats, employerPage, myApplicationsAt, publicEmployerPage, parseEmployerFilters, type CompanyStats, type EmployerJobRow, type MyApplication } from "@/modules/jobs/employer-pages";
+import { candidateSkills, withImplied } from "@/modules/jobs/skills";
 import { employerFits } from "@/modules/jobs/browse";
 import { heldHistory, heldReason } from "@/modules/jobs/held";
 import { loadRules } from "@/modules/governance";
 import { SignInCard } from "@/app/search/parts";
 import { applyToMatching, signInToCompany } from "../actions";
 import { ApplyAll } from "../apply-all";
-import { companyHref, CountHeading, Crumbs, Filters, JsonLd, Pager } from "../parts";
-import { JobCard, JobCards, type JobStatus } from "../job-cards";
+import { companyHref, Filters, JsonLd, Pager } from "../parts";
+import { type JobStatus } from "../job-cards";
+import { CompanyTabs } from "../company-tabs";
+import { AboutPanel, AboutPanelLoading, CompanyHead, RoleCard, StatsCard, StatsCardLoading, tagOf } from "../company-view";
 
 type Query = Record<string, string | string[] | undefined>;
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Query> };
@@ -44,11 +47,6 @@ function withinBudget<T>(promise: Promise<T>): Promise<T | null> {
   return Promise.race([promise.catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), FITS_BUDGET_MS))]);
 }
 const filtersOf = (query: Query) => parseEmployerFilters({ q: query.q, f: query.f });
-
-/** "Greenhouse", "Greenhouse and Workday", "Greenhouse, Workday and Keka". */
-function listed(items: string[]) {
-  return items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
-}
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const [{ slug }, query] = await Promise.all([params, searchParams]);
@@ -80,7 +78,7 @@ function factsOf(job: EmployerJobRow): string[] {
   return [where, job.experience, postedLabel(daysSince(job.postedAt))].filter((fact): fact is string => Boolean(fact));
 }
 
-/** /companies/<slug> (design/companies.html 3 to 5): one employer, its open jobs from every board, India first. */
+/** /companies/<slug> (design/companies-v2.html 1-4, C5): one employer, who it is and how it hires, its open jobs. */
 export default async function CompanyPage({ params, searchParams }: Props) {
   const [{ slug }, query] = await Promise.all([params, searchParams]);
   const filters = filtersOf(query);
@@ -100,14 +98,17 @@ export default async function CompanyPage({ params, searchParams }: Props) {
   if (found.kind === "redirect") permanentRedirect(`/companies/${found.slug}`);
   const fits = fitsOf ? found.matched.length > 0 || [...found.india, ...found.abroad].some((job) => job.fit) : false;
   if (found.kind !== "page") notFound();
-  const { employer, matched, india, abroad, page, pages, total, indiaTotal, all, newThisWeek, departments, hidden } = found;
+  const { employer, matched, india, abroad, page, pages, total, all, departments, hidden } = found;
+  // Who the company is and how it hires (C3, C5): read beside the rest and streamed in, so the roles never wait on them.
+  const facts = Promise.all([companyProfile(employer.id).catch(() => null), companyStats(employer.id)]);
+  const you = user?.hasProfile ? yourSkills(user.id) : Promise.resolve(null);
   // Signed in: what they have already done at this employer.
   const mine = user ? await myApplicationsAt(user.id, employer.id, [...matched, ...india, ...abroad].map((job) => job.id)) : null;
   // What the swipe check would refuse before Apply is tapped: the role already applied to under another listing, or this
   // employer at its weekly limit. Said on the card up front, not after a tap (28 Nov).
   const held = user ? await heldHistory(user.id) : null;
   const heldOf = (job: EmployerJobRow) => (held ? heldReason(held, { employerId: employer.id, companyId: "", title: job.title }, employer.name) : null);
-  // The matching jobs they haven't applied to and can: what "Apply to all that fit" sends (X5).
+  // The matching jobs they haven't applied to and can: what "Apply to the N that fit" sends (X5).
   const open = matched.filter((job) => !mine?.byJob.has(job.id) && !heldOf(job));
   const statusOf = (application: MyApplication | undefined): JobStatus | null => {
     if (!application) return null;
@@ -115,31 +116,116 @@ export default async function CompanyPage({ params, searchParams }: Props) {
     return { label: meta.label, group: meta.group, href: `/applications/${application.applicationId}` };
   };
   const linked = shareLinksEnabled();
-  const boards = listed(employer.boards.map((source) => boardLabel(source) ?? source));
   const url = absoluteUrl(`/companies/${employer.slug}`);
   const filtered = Boolean(filters.q || filters.department);
+  // Signed in with matches, the page opens on them ("For you"); All lists every role (C5, board 1).
+  const viewAll = query.view === "all";
+  const forYou = fits && matched.length > 0 && !filtered && !viewAll;
+  const keepAll = fits && matched.length > 0 && !filtered;
+  const pageHref = (n: number) => companyHref(employer.slug, filters, n) + (keepAll ? `${n > 1 ? "&" : "?"}view=all` : "");
   const cards = (jobs: EmployerJobRow[]) => (
-    <JobCards>
-      {jobs.map((job) => (
-        <JobCard
-          key={job.id}
-          id={job.id}
-          title={job.title}
-          department={job.department}
-          departmentLabel={departmentLabel(job.department)}
-          isNew={job.isNew}
-          facts={factsOf(job)}
-          salary={job.salary}
-          score={job.fit ? job.fit.score : user?.hasProfile ? cachedFeedScore(user.id, job.id) : null}
-          status={statusOf(mine?.byJob.get(job.id))}
-          href={linked ? `${jobPath({ id: job.id, title: job.title, company: { name: job.companyName } })}?s=co` : null}
-          // A job that doesn't match the profile has no Apply (owner, 27 Nov): its reason shows instead.
-          apply={linked && job.applyable && (!job.fit || job.fit.matches) && !heldOf(job) ? applyFromShare.bind(null, job.id) : null}
-          notMatching={job.fit && !job.fit.matches ? job.fit.reasons : null}
-          held={mine?.byJob.has(job.id) ? null : heldOf(job)}
-        />
-      ))}
-    </JobCards>
+    <ul className="m-0 mt-3 flex list-none flex-col gap-2.5 p-0 lg:mt-4">
+      {jobs.map((job) => {
+        const status = statusOf(mine?.byJob.get(job.id));
+        const why = status ? null : job.fit && !job.fit.matches ? (job.fit.reasons[0] ?? null) : mine?.byJob.has(job.id) ? null : heldOf(job);
+        return (
+          <RoleCard
+            key={job.id}
+            title={job.title}
+            href={linked ? `${jobPath({ id: job.id, title: job.title, company: { name: job.companyName } })}?s=co` : null}
+            facts={factsOf(job).join(" · ")}
+            isNew={job.isNew}
+            why={why}
+            // A ring only for a role that fits: one that doesn't says why instead of showing a low number.
+            score={job.fit ? (job.fit.matches ? job.fit.score : null) : user?.hasProfile ? cachedFeedScore(user.id, job.id) : null}
+            status={status}
+            // A job that doesn't match the profile has no Apply (owner, 27 Nov): its reason shows instead.
+            apply={job.applyable && (!job.fit || job.fit.matches) && !heldOf(job) ? applyFromShare.bind(null, job.id) : null}
+          />
+        );
+      })}
+    </ul>
+  );
+  const others = india.length + abroad.length;
+  const roles = (
+    <>
+      {all > 0 || filtered ? (
+        <Filters slug={employer.slug} name={employer.name} departments={departments} all={all} filters={filters} forYou={fits && matched.length > 0 ? { count: matched.length, selected: forYou } : null} />
+      ) : null}
+      {mine && mine.applied > 0 ? (
+        <p className="m-0 mt-4 type-meta text-muted-foreground">
+          You have applied to {mine.applied} {mine.applied === 1 ? "role" : "roles"} here{mine.sent > 0 ? `, ${mine.sent} sent` : ""}.{" "}
+          <Link href="/applications" className="text-foreground underline decoration-1 underline-offset-4">
+            See them
+          </Link>
+        </p>
+      ) : null}
+      {total === 0 && matched.length === 0 && hidden > 0 && !filtered ? (
+        // Every open job here is a signed-in one (Q7, docs/search/TDD.md 4.2): the count, no board named.
+        <SignInCard title={`${n(hidden)} ${hidden === 1 ? "role" : "roles"} inside`} action={signInToCompany.bind(null, employer.slug)}>
+          Sign in to see them, how well each fits you, and let Wingman apply.
+        </SignInCard>
+      ) : total === 0 && matched.length === 0 ? (
+        <ShareNotice title="No roles match">
+          {filters.q ? `Nothing here matches “${filters.q}”` : "Nothing here"}
+          {filters.department ? ` in ${departmentLabel(filters.department)}` : ""}.{" "}
+          <Link href={companyHref(employer.slug, { q: "", department: null })} className="underline decoration-1 underline-offset-4">
+            Show all {n(employer.openJobs)} roles
+          </Link>
+        </ShareNotice>
+      ) : (
+        <>
+          {filtered ? (
+            <p className="m-0 mt-4 type-meta text-muted-foreground">
+              {n(total + matched.length)} {total + matched.length === 1 ? "role" : "roles"}
+              {filters.department ? ` in ${departmentLabel(filters.department)}` : ""}
+              {filters.q ? ` matching “${filters.q}”` : ""}
+            </p>
+          ) : null}
+          {!filtered && employer.openIndia === 0 ? <ShareNotice title="None in India right now">Its open roles are in other countries.</ShareNotice> : null}
+          {fits && matched.length === 0 && !filtered ? (
+            <p className="m-0 mt-4 type-meta text-muted-foreground">None of these match your profile right now. Each says why.</p>
+          ) : null}
+          {matched.length > 0 && (forYou || page === 1) ? cards(matched) : null}
+          {forYou ? (
+            others > 0 ? (
+              <Link href={`/companies/${employer.slug}?view=all`} className="mt-4 flex min-h-11 items-center justify-center type-body text-muted-foreground underline decoration-1 underline-offset-4">
+                Show all {n(all)} roles
+              </Link>
+            ) : null
+          ) : (
+            <>
+              {fits && matched.length > 0 && others > 0 ? <h2 className="m-0 mt-7 type-section">Other roles here</h2> : null}
+              {india.length > 0 ? cards(india) : null}
+              {abroad.length > 0 ? (
+                <>
+                  <h2 className="m-0 mt-7 type-section">Outside India</h2>
+                  {cards(abroad)}
+                </>
+              ) : null}
+              <Pager href={pageHref} page={page} pages={pages} />
+            </>
+          )}
+          {hidden > 0 ? (
+            <SignInCard title={`${n(hidden)} more ${hidden === 1 ? "role" : "roles"} inside`} action={signInToCompany.bind(null, employer.slug)}>
+              Sign in to see them all, how well each fits you, and let Wingman apply.
+            </SignInCard>
+          ) : null}
+          {open.length > 0 ? (
+            // One action, held at the bottom on a phone (board 1); under the list on a large screen.
+            <div className="sticky bottom-0 z-10 -mx-5 mt-4 bg-background/90 px-5 pt-3 pb-[max(20px,env(safe-area-inset-bottom))] backdrop-blur-sm lg:static lg:mx-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+              <ApplyAll
+                className="w-full lg:w-auto"
+                company={employer.name}
+                jobs={open.map((job) => ({ id: job.id, title: job.title, score: job.fit?.score ?? null }))}
+                perWeek={loadRules().max_per_company_per_week}
+                action={applyToMatching.bind(null, employer.slug)}
+              />
+            </div>
+          ) : null}
+        </>
+      )}
+    </>
   );
   return (
     <Screen className="px-5 pb-10 lg:max-w-270 lg:pb-16">
@@ -163,125 +249,57 @@ export default async function CompanyPage({ params, searchParams }: Props) {
         }}
       />
       <ShareTopBar right={user ? "feed" : "sign-in"} />
-      <Crumbs />
-      <header className="flex items-center gap-4 pt-2 lg:gap-6">
-        <CompanyMark name={employer.name} logoUrl={employer.logoUrl} size={56} />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <h1 className="m-0 type-heading break-words lg:type-hero">{employer.name}</h1>
-          {employer.domain ? (
-            <a href={`https://${employer.domain}`} target="_blank" rel="noopener nofollow" className="truncate type-meta text-muted-foreground underline decoration-1 underline-offset-4">
-              {employer.domain}
-            </a>
-          ) : null}
-        </div>
-      </header>
-      {/* Large screens (design/desktop-company.html): the numbers and the line about your applications share one band. */}
-      <div className="lg:mt-6 lg:flex lg:items-center lg:justify-between lg:gap-12 lg:border-y lg:border-line">
-      <dl className="m-0 mt-6 flex gap-8 border-y border-line py-4 lg:mt-0 lg:gap-12 lg:border-0">
-        {[
-          { n: employer.openJobs, label: employer.openJobs === 1 ? "Open role" : "Open roles" },
-          // Nothing listed to this viewer (Naukri only, signed out): no departments to count.
-          ...(departments.length > 0 ? [{ n: departments.length, label: departments.length === 1 ? "Department" : "Departments" }] : []),
-          ...(newThisWeek > 0 ? [{ n: newThisWeek, label: "New this week" }] : []),
-        ].map((stat) => (
-          <div key={stat.label} className="flex flex-col gap-1">
-            <dt className="order-2 type-label text-muted-foreground">{stat.label}</dt>
-            <dd className="m-0 type-heading tabular-nums">{stat.n.toLocaleString("en-IN")}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className="lg:flex lg:max-w-96 lg:flex-col-reverse lg:gap-1 lg:text-right">
-      {boards ? <p className="m-0 mt-3 type-meta text-muted-foreground lg:mt-0">Hires through {boards}</p> : null}
-      {user ? (
-        <div className="mt-4 rounded-card bg-surface p-4 ring-1 ring-line lg:mt-0 lg:rounded-none lg:bg-transparent lg:p-0 lg:ring-0">
-          {mine && mine.applied > 0 ? (
-            <p className="m-0 type-body">
-              <span className="font-semibold">
-                You have applied to {mine.applied} {mine.applied === 1 ? "job" : "jobs"} here
-              </span>
-              {mine.sent > 0 ? `, ${mine.sent} sent` : ""}.{" "}
-              <Link href="/applications" className="underline decoration-1 underline-offset-4">
-                See your applications
-              </Link>
-            </p>
-          ) : user.hasProfile ? (
-            <p className="m-0 type-body">Your agent fills in the form and sends it. Tap Apply on any role.</p>
-          ) : (
-            <p className="m-0 type-body">Upload your resume once and your agent can apply to any of these. Tap Apply to start.</p>
-          )}
-        </div>
-      ) : (
-        <p className="m-0 mt-3 type-meta text-muted-foreground lg:mt-0">Upload your resume once. Your agent fills in the forms and sends them.</p>
-      )}
-      </div>
-      </div>
-
-      {all > 0 || filtered ? <Filters slug={employer.slug} name={employer.name} departments={departments} all={all} filters={filters} /> : null}
-
-      {total === 0 && hidden > 0 && !filtered ? (
-        // Every open job here is a signed-in one (Q7, docs/search/TDD.md 4.2): the count, no board named.
-        <SignInCard title={`${hidden.toLocaleString("en-IN")} ${hidden === 1 ? "job" : "jobs"} at ${employer.name}`} action={signInToCompany.bind(null, employer.slug)}>
-          They are shown to people who sign in.
-        </SignInCard>
-      ) : total === 0 ? (
-        <ShareNotice title="No jobs match">
-          {filters.q ? `Nothing here matches “${filters.q}”` : "Nothing here"}
-          {filters.department ? ` in ${departmentLabel(filters.department)}` : ""}.{" "}
-          <Link href={companyHref(employer.slug, { q: "", department: null })} className="underline decoration-1 underline-offset-4">
-            Show all {employer.openJobs.toLocaleString("en-IN")} jobs
-          </Link>
-        </ShareNotice>
-      ) : (
-        <>
-          {filtered ? (
-            <p className="m-0 mt-4 type-meta text-muted-foreground">
-              {total.toLocaleString("en-IN")} {total === 1 ? "job" : "jobs"}
-              {filters.department ? ` in ${departmentLabel(filters.department)}` : ""}
-              {filters.q ? ` matching “${filters.q}”` : ""}
-            </p>
-          ) : null}
-          {!filtered && employer.openIndia === 0 ? <ShareNotice title="None in India right now">Its open jobs are in other countries.</ShareNotice> : null}
-          {fits ? (
-            <section className="mt-6">
-              <CountHeading count={matched.length}>Matches your profile</CountHeading>
-              {open.length >= 2 ? (
-                <ApplyAll
-                  company={employer.name}
-                  jobs={open.map((job) => ({ id: job.id, title: job.title, score: job.fit?.score ?? null }))}
-                  perWeek={loadRules().max_per_company_per_week}
-                  action={applyToMatching.bind(null, employer.slug)}
-                />
-              ) : null}
-              {matched.length > 0 ? (
-                cards(matched)
-              ) : (
-                <p className="m-0 mt-2 type-meta text-muted-foreground">
-                  None of {employer.name}&apos;s open roles{filtered ? " here" : ""} match your profile right now. Each role below says why.
-                </p>
-              )}
-            </section>
-          ) : null}
-          {fits && india.length + abroad.length > 0 ? <h2 className="m-0 mt-8 type-section">Other roles here</h2> : null}
-          {india.length > 0 ? (
-            <section className="mt-6">
-              <CountHeading count={indiaTotal}>In India</CountHeading>
-              {cards(india)}
-            </section>
-          ) : null}
-          {abroad.length > 0 ? (
-            <section className="mt-6">
-              <CountHeading count={total - indiaTotal}>Outside India</CountHeading>
-              {cards(abroad)}
-            </section>
-          ) : null}
-          <Pager href={(n) => companyHref(employer.slug, filters, n)} page={page} pages={pages} />
-          {hidden > 0 ? (
-            <SignInCard title={`${hidden.toLocaleString("en-IN")} more ${hidden === 1 ? "job" : "jobs"} at ${employer.name}`} action={signInToCompany.bind(null, employer.slug)}>
-              They are shown to people who sign in.
-            </SignInCard>
-          ) : null}
-        </>
-      )}
+      <CompanyHead
+        name={employer.name}
+        logoUrl={employer.logoUrl}
+        domain={employer.domain}
+        tag={
+          <Suspense fallback={null}>
+            <Tag facts={facts} />
+          </Suspense>
+        }
+        stats={
+          <Suspense fallback={<StatsCardLoading open={employer.openJobs} />}>
+            <Stats facts={facts} open={employer.openJobs} />
+          </Suspense>
+        }
+      />
+      <CompanyTabs
+        initial={query.tab === "about" ? "about" : "roles"}
+        roles={roles}
+        about={
+          <Suspense fallback={<AboutPanelLoading />}>
+            <About facts={facts} you={you} slug={employer.slug} name={employer.name} />
+          </Suspense>
+        }
+      />
     </Screen>
   );
 }
+
+type Facts = Promise<[CompanyProfile | null, CompanyStats]>;
+
+async function Tag({ facts }: { facts: Facts }) {
+  const [profile] = await facts.catch(() => [null] as const);
+  return tagOf(profile);
+}
+
+async function Stats({ facts, open }: { facts: Facts; open: number }) {
+  const read = await facts.catch(() => null);
+  return <StatsCard open={open} week={read?.[1].week ?? null} years={read?.[1].years ?? null} />;
+}
+
+async function About({ facts, you, slug, name }: { facts: Facts; you: Promise<{ skills: Set<string>; years: number | null } | null>; slug: string; name: string }) {
+  const [read, mine] = await Promise.all([facts.catch(() => null), you.catch(() => null)]);
+  if (!read) return <p className="m-0 mt-5 type-body text-muted-foreground lg:mt-0">This didn&apos;t load. Reload the page to try again.</p>;
+  return <AboutPanel slug={slug} name={name} profile={read[0]} stats={read[1]} mine={mine} />;
+}
+
+/** The signed-in person's skills, in the vocabulary's names (with what they imply), and their years. */
+async function yourSkills(userId: string): Promise<{ skills: Set<string>; years: number | null } | null> {
+  const profile = await db.profile.findUnique({ where: { userId }, select: { skills: true, resumeText: true, yearsExperience: true } });
+  if (!profile) return null;
+  return { skills: withImplied(candidateSkills(profile)), years: profile.yearsExperience };
+}
+
+const n = (count: number) => count.toLocaleString("en-IN");

@@ -162,16 +162,20 @@ const COMPANY_CLASSES = new Set(["Q4830453", "Q783794", "Q891723", "Q6881511", "
 const WELL_KNOWN_LINKS = 25;
 
 /**
- * By exact name (or the name without its legal ending): only items that are companies, with India in their country or
+ * By exact name or alias (or the name without its legal ending): only items that are companies, with India in their country or
  * HQ unless they are well known. When several answer to a name, the best known wins only if it is far better known
  * (three times the links of the next); otherwise the name is not a match.
  */
 export async function factsByName(names: string[]): Promise<Map<string, Facts>> {
   if (names.length === 0) return new Map();
   const asked = new Map<string, string>();
-  for (const name of names) for (const variant of new Set([name, bareName(name)])) if (variant.length >= 3) asked.set(variant, name);
+  // Wikidata often labels a company with its legal ending ("Infosys limited", Q26989): ask for those spellings too.
+  for (const name of names) {
+    const bare = bareName(name);
+    for (const variant of new Set([name, bare, `${bare} Limited`, `${bare} limited`, `${bare} Ltd`, `${bare} Inc.`])) if (bare.length >= 3 && !asked.has(variant)) asked.set(variant, name);
+  }
   const rows = await sparql(`SELECT ?item ?name ?type ?india ?links ?desc ?indL ?indLinks ?hqL ?inc ?emp ?exL ?tick WHERE {
- VALUES ?name { ${[...asked.keys()].map(literal).join(" ")} } ?item rdfs:label ?name .
+ VALUES ?name { ${[...asked.keys()].map(literal).join(" ")} } ?item rdfs:label|skos:altLabel ?name .
  OPTIONAL { { ?item wdt:P17 wd:Q668 } UNION { ?item wdt:P159/wdt:P17 wd:Q668 } BIND(true AS ?india) }
  OPTIONAL { ?item wdt:P31 ?type }${DETAILS}
 }`);
@@ -268,7 +272,13 @@ If the facts do not say what the company does, answer {"about": null}.`;
 type Pending = { id: string; name: string; domain: string | null };
 
 /** Employers to read next: the ones with the most open jobs (any source) first, never read or due again. */
-export async function dueEmployers(limit: number, minJobs = 1): Promise<Pending[]> {
+export async function dueEmployers(limit: number, minJobs = 1, slugs: string[] = []): Promise<Pending[]> {
+  // Named companies (the run script's --slug): read now, due or not, unless the owner has set them.
+  if (slugs.length > 0) {
+    return db.$queryRaw<Pending[]>`
+      SELECT e.id, e.name, e.domain FROM "Employer" e LEFT JOIN "EmployerProfile" p ON p."employerId" = e.id
+      WHERE e.slug = ANY(${slugs}::text[]) AND coalesce((p.sources ->> 'owner')::boolean, false) = false LIMIT ${limit}`;
+  }
   return db.$queryRaw<Pending[]>`
     SELECT e.id, e.name, e.domain FROM "Employer" e LEFT JOIN "EmployerProfile" p ON p."employerId" = e.id
     WHERE e."openJobs" + e."privateJobs" >= ${minJobs}
@@ -295,9 +305,9 @@ async function mapLimit<T, R>(items: T[], limit: number, run: (item: T) => Promi
 export type FactsRun = { read: number; wikidata: number; byName: number; site: number; about: number; industry: number; hq: number; founded: number; size: number; listed: number };
 
 /** Read and write the facts of up to `limit` due employers, 50 at a time. Counts only in the result, never text. */
-export async function readCompanyFacts(options: { limit: number; minJobs?: number; log?: (line: string) => void }): Promise<FactsRun> {
+export async function readCompanyFacts(options: { limit: number; minJobs?: number; slugs?: string[]; log?: (line: string) => void }): Promise<FactsRun> {
   const run: FactsRun = { read: 0, wikidata: 0, byName: 0, site: 0, about: 0, industry: 0, hq: 0, founded: 0, size: 0, listed: 0 };
-  const due = await dueEmployers(options.limit, options.minJobs ?? 1);
+  const due = await dueEmployers(options.limit, options.minJobs ?? 1, options.slugs);
   for (let at = 0; at < due.length; at += BATCH) {
     const batch = due.slice(at, at + BATCH);
     const withDomain = batch.filter((employer) => employer.domain);

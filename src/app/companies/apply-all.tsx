@@ -14,7 +14,9 @@ export function ApplyAll({
   jobs,
   perWeek,
   action,
+  className,
 }: {
+  className?: string;
   company: string;
   jobs: Array<{ id: string; title: string; score: number | null }>;
   perWeek: number;
@@ -23,8 +25,8 @@ export function ApplyAll({
   const [state, submit, pending] = useActionState(action, null);
   return (
     <Sheet>
-      <SheetTrigger render={<Button variant="primary" size="lg" className="mt-3 w-full lg:w-auto" />}>
-        Apply to all {jobs.length} that fit
+      <SheetTrigger render={<Button variant="primary" size="xl" className={className ?? "mt-3 w-full lg:w-auto"} />}>
+        {jobs.length === 1 ? "Apply to the 1 that fits" : `Apply to the ${jobs.length} that fit`}
         <Icon name="arrowRight" size={16} />
       </SheetTrigger>
       <SheetContent aria-label="Apply to all that fit">

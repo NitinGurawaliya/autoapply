@@ -23,6 +23,17 @@
  "src/app/(auth)/sign-in/page.tsx": {
   "pill": 1
  },
+ "src/app/companies/[slug]/loading.tsx": {
+  "pill": 1
+ },
+ "src/app/companies/company-palette.tsx": {
+  "px": 1,
+  "pill": 1
+ },
+ "src/app/companies/company-view.tsx": {
+  "px": 1,
+  "pill": 8
+ },
  "src/app/companies/job-cards.tsx": {
   "pill": 4
  },
@@ -47,11 +58,11 @@
  "src/app/mock/submissions/page.tsx": {
   "px": 1
  },
- "src/app/search/client.tsx": {
-  "pill": 6
- },
  "src/app/search/(index)/loading.tsx": {
   "pill": 2
+ },
+ "src/app/search/client.tsx": {
+  "pill": 6
  },
  "src/app/search/list.tsx": {
   "pill": 1

@@ -152,21 +152,43 @@ export function companyHref(slug: string, filters: EmployerFilters, page = 1): s
  * The department chips with their counts (a filter, so they are pills, the selected one filled) and a search of this
  * company's jobs. Plain links and a GET form: they work without scripts and a filtered page has its own address.
  */
-export function Filters({ slug, name, departments, all, filters }: { slug: string; name: string; departments: Array<{ id: DepartmentId; label: string; count: number }>; all: number; filters: EmployerFilters }) {
+export function Filters({
+  slug,
+  name,
+  departments,
+  all,
+  filters,
+  forYou,
+}: {
+  slug: string;
+  name: string;
+  departments: Array<{ id: DepartmentId; label: string; count: number }>;
+  all: number;
+  filters: EmployerFilters;
+  /** Signed in with matches (C5): "For you" leads the chips and is the page's default view; All is then ?view=all. */
+  forYou?: { count: number; selected: boolean } | null;
+}) {
   const chip = (selected: boolean) =>
     cn(
-      "inline-flex h-10 flex-none items-center gap-1.5 rounded-full px-3.5 type-body font-medium whitespace-nowrap active:bg-line",
-      selected ? "bg-inverse text-inverse-foreground active:bg-inverse" : "bg-surface text-foreground ring-1 ring-input",
+      "inline-flex h-9 flex-none items-center gap-1.5 rounded-full px-3.5 type-body whitespace-nowrap transition-transform duration-120 ease-calm active:scale-[0.98]",
+      selected ? "bg-inverse text-inverse-foreground" : "bg-surface text-foreground shadow-lift",
     );
+  const allSelected = !filters.department && !forYou?.selected;
+  const allHref = companyHref(slug, { ...filters, department: null }) + (forYou && !filters.q ? "?view=all" : forYou ? "&view=all" : "");
   return (
-    <div className="mt-6 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-4">
-      <nav aria-label="Departments" className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] lg:mx-0 lg:min-w-0 lg:flex-1 lg:flex-wrap lg:overflow-visible lg:px-0 lg:pb-0">
-        <Link href={companyHref(slug, { ...filters, department: null })} className={chip(!filters.department)} aria-current={!filters.department ? "true" : undefined}>
-          All <span className={cn("font-mono type-meta", !filters.department ? "opacity-70" : "text-muted-foreground")}>{all.toLocaleString("en-IN")}</span>
+    <div className="mt-5 flex flex-col gap-3 lg:mt-0 lg:flex-row lg:items-start lg:justify-between lg:gap-4">
+      <nav aria-label="Departments" className="-mx-5 -my-2 flex gap-2 overflow-x-auto px-5 py-2 [scrollbar-width:none] lg:-mx-2 lg:min-w-0 lg:flex-1 lg:px-2">
+        {forYou ? (
+          <Link href={`/companies/${slug}`} className={chip(forYou.selected)} aria-current={forYou.selected ? "true" : undefined}>
+            For you <span className={cn("type-meta", forYou.selected ? "opacity-70" : "text-muted-foreground")}>{forYou.count.toLocaleString("en-IN")}</span>
+          </Link>
+        ) : null}
+        <Link href={allHref} className={chip(allSelected)} aria-current={allSelected ? "true" : undefined}>
+          All <span className={cn("type-meta", allSelected ? "opacity-70" : "text-muted-foreground")}>{all.toLocaleString("en-IN")}</span>
         </Link>
         {departments.map((department) => (
           <Link key={department.id} href={companyHref(slug, { ...filters, department: department.id })} className={chip(filters.department === department.id)} aria-current={filters.department === department.id ? "true" : undefined}>
-            {department.label} <span className={cn("font-mono type-meta", filters.department === department.id ? "opacity-70" : "text-muted-foreground")}>{department.count.toLocaleString("en-IN")}</span>
+            {department.label} <span className={cn("type-meta", filters.department === department.id ? "opacity-70" : "text-muted-foreground")}>{department.count.toLocaleString("en-IN")}</span>
           </Link>
         ))}
       </nav>
@@ -181,7 +203,7 @@ export function Filters({ slug, name, departments, all, filters }: { slug: strin
           placeholder={`Search ${name} jobs`}
           aria-label={`Search ${name} jobs`}
           enterKeyHint="search"
-          className="h-11 w-full rounded-full bg-surface pr-4 pl-11 type-body text-foreground ring-1 ring-input placeholder:text-faint focus-visible:outline-2 focus-visible:outline-ring"
+          className="h-11 w-full rounded-control bg-surface pr-4 pl-11 type-body text-foreground shadow-lift placeholder:text-faint focus-visible:outline-2 focus-visible:outline-ring"
         />
       </form>
     </div>

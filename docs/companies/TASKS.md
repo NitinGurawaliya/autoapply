@@ -38,10 +38,13 @@ Done 11 Dec: 12,929 hiring companies (10,363 with Naukri jobs, `privateJobs`) ac
 `companies/company-palette.tsx`, `(index)/page.tsx`, `browse/[letter]/page.tsx`, `parts.tsx`; migration `20261211040000_company_profiles`.
 
 <a id="c5"></a>
-## [ ] C5 — The company page, rebuilt
+## [x] C5 — The company page, rebuilt
 Do: `employer-pages.ts companyStats`, `app/companies/[slug]/page.tsx`, its parts.
 Design: [TDD 4.3](TDD.md#43-how-it-hires-employer-pagests-companystats), the C1 board.
 Done when: Infosys and Razorpay show facts, About, how they hire and where, as on the board, signed in and out.
+Done 12 Dec: Infosys (Wikidata Q26989: IT service management, Bengaluru, 1981, 10,000+, NSE: INFY; 1,242 roles, +673 in 7 days,
+3-6 years, 11 cities) and Razorpay (Payment system, 2014; 6 weeks of pace) as on the board, signed in (skills and years marked) and out.
+`companyStats` (1 h, 0.5-2.3 s cold), `company-view.tsx`, `company-tabs.tsx`, `[slug]/page.tsx`, `loading.tsx`; DESIGN.md row.
 
 <a id="c6"></a>
 ## [ ] C6 — One flow across feed, search and companies
