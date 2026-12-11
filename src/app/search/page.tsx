@@ -1,0 +1,269 @@
+import type { Metadata } from "next";
+import { createHash } from "node:crypto";
+import { headers } from "next/headers";
+import Link from "next/link";
+import { Screen } from "@/components/patterns/layout";
+import { ShareTopBar } from "@/app/j/[slug]/share-sections";
+import { applyFromShare } from "@/app/j/[slug]/actions";
+import { getCurrentUser } from "@/lib/auth";
+import { departmentLabel } from "@/lib/department";
+import { jobPath } from "@/lib/job-slug";
+import { rateLimit } from "@/lib/rate-limit";
+import { parseSearchParams, roleLabel, searchHref, withChange, type SearchParams } from "@/lib/search-url";
+import { shareLinksEnabled } from "@/lib/share-gate";
+import { cityLabel, REMOTE } from "@/modules/jobs/cities";
+import { searchJobs, searchOverview, type SearchPage, type SearchResult } from "@/modules/jobs/search";
+import { signInToSearch } from "./actions";
+import { SearchBox, SearchToggle } from "./client";
+import { Choices, CountList, EMPTY, FieldTiles, LinkList, Message, outlineButton, SearchCard, Section, SignInCard } from "./parts";
+
+type Query = Record<string, string | string[] | undefined>;
+type Props = { searchParams: Promise<Query> };
+
+// Limits (docs/search/TDD.md 4.6): typed searches signed out, per address (hashed); result pages signed in, per account.
+const OUT_PER_HOUR = 30;
+const IN_PER_DAY = 300;
+
+const n = (count: number) => count.toLocaleString("en-IN");
+const chosen = (params: SearchParams) =>
+  // "Browse all" is the list with nothing chosen but the order (sort=new).
+  Boolean(params.q || params.cities.length || params.exp || params.field || params.role || params.employer || params.days || params.pay || params.remote || params.sort === "new");
+
+/** "Python developer", "Infosys", "Engineering", or nothing: what a list is of. */
+function subjectOf(params: SearchParams, employer: string | null): string {
+  const text = params.q ? params.q.charAt(0).toUpperCase() + params.q.slice(1) : roleLabel(params.role) ?? employer ?? (params.field ? departmentLabel(params.field) : "");
+  return text;
+}
+
+/** "in Bengaluru", "in India", or ", remote". */
+function placeOf(params: SearchParams): string {
+  if (params.cities.length !== 1) return "in India";
+  return params.cities[0] === REMOTE.key ? "that are remote" : `in ${cityLabel(params.cities[0]) ?? "India"}`;
+}
+
+function titleOf(params: SearchParams, employer: string | null) {
+  const subject = subjectOf(params, employer);
+  return `${subject ? `${subject} jobs` : "Jobs"} ${placeOf(params)}`;
+}
+
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const params = parseSearchParams(await searchParams);
+  if (!chosen(params)) {
+    return {
+      title: "Jobs in India: open jobs from every company we read | Wingman",
+      description: "Every open job in India we read, by field, city and company. Upload your resume once and your agent applies for you.",
+      alternates: { canonical: "/search" },
+    };
+  }
+  // A search is a view, not a page to index; the landing pages (Q6) are the ones to index.
+  return { title: `${titleOf(params, null)} | Wingman`, robots: { index: false, follow: true } };
+}
+
+/** The time of day (India) so many seconds from now: when searching opens again. */
+function clockIn(seconds: number) {
+  return new Date(Date.now() + seconds * 1000).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+}
+
+/** The address to count a signed-out visitor's searches against: hashed, never stored as it is. */
+async function visitorKey() {
+  const list = await headers();
+  const address = (list.get("x-forwarded-for") ?? "").split(",")[0].trim() || list.get("x-real-ip") || "local";
+  return createHash("sha256").update(address).digest("hex").slice(0, 16);
+}
+
+/** /search (design/search.html, Phase Q4): the front page with nothing chosen, else the list. */
+export default async function SearchPageRoute({ searchParams }: Props) {
+  const [query, user] = await Promise.all([searchParams, getCurrentUser()]);
+  const params = parseSearchParams(query);
+  return (
+    <Screen className="px-5 pb-10 lg:max-w-270 lg:pb-16">
+      {chosen(params) ? <List params={params} user={user} /> : <Front signedIn={Boolean(user)} />}
+    </Screen>
+  );
+}
+
+async function Front({ signedIn }: { signedIn: boolean }) {
+  const overview = await searchOverview();
+  const roles = overview.roles.slice(0, 12).map((role) => ({ label: `${role.label} jobs`, count: role.count, href: searchHref({ ...EMPTY, role: role.key as SearchParams["role"] }) }));
+  const more = [
+    { label: "Fresher jobs", count: overview.fresher, href: searchHref({ ...EMPTY, exp: "0-1" }) },
+    { label: "Remote jobs", count: overview.remote, href: searchHref({ ...EMPTY, cities: [REMOTE.key] }) },
+  ];
+  const cities = overview.cities.slice(0, 6).map((city) => ({ label: city.label, count: city.count, href: searchHref({ ...EMPTY, cities: [city.key] }) }));
+  const employers = overview.employers.slice(0, 6).map((employer) => ({ label: employer.label, count: employer.count, href: searchHref({ ...EMPTY, employer: employer.key }) }));
+  return (
+    <>
+      <ShareTopBar right={signedIn ? "feed" : "sign-in"} />
+      <h1 className="m-0 mt-3 type-hero lg:mt-6">Jobs in India</h1>
+      <p className="m-0 mt-2 type-body text-muted-foreground">
+        {n(overview.total)} job openings at {n(overview.companies)} companies. {n(overview.newIn3Days)} new in the last 3 days.
+      </p>
+      <SearchBox className="mt-5 lg:max-w-140" />
+      <Section title="What do you work in?">
+        <FieldTiles fields={overview.fields.filter((field) => field.count > 0).sort((a, b) => b.count - a.count).slice(0, 8)} />
+        <Link href="/search?sort=new" className="mt-4 inline-flex min-h-11 items-center type-body underline decoration-line-strong decoration-1 underline-offset-4">
+          Browse all {n(overview.total)} jobs in India
+        </Link>
+      </Section>
+      <div className="lg:grid lg:grid-cols-2 lg:gap-12">
+        <Section title="Jobs by city">
+          <CountList rows={cities} />
+        </Section>
+        <Section title="Companies hiring this week">
+          <CountList rows={employers} />
+        </Section>
+      </div>
+      <div className="lg:grid lg:grid-cols-2 lg:gap-12">
+        <Section title="Tech jobs">
+          <LinkList rows={roles} />
+        </Section>
+        <Section title="By experience and work mode">
+          <LinkList rows={more} />
+        </Section>
+      </div>
+    </>
+  );
+}
+
+type User = Awaited<ReturnType<typeof getCurrentUser>>;
+
+async function List({ params, user }: { params: SearchParams; user: User }) {
+  const keep: Record<string, string> = {};
+  if (params.cities.length) keep.city = params.cities.join(",");
+  if (params.exp) keep.exp = params.exp;
+  const top = (
+    <div className="relative flex items-center justify-between gap-3">
+      <div className="flex-1">
+        <ShareTopBar right={null} />
+      </div>
+      <div className="flex items-center gap-4">
+        <SearchToggle q={params.q} keep={keep} />
+        <Link href={user ? "/feed" : "/sign-in"} className="flex min-h-11 items-center type-body underline decoration-1 underline-offset-4">
+          {user ? "Your feed" : "Sign in"}
+        </Link>
+      </div>
+    </div>
+  );
+
+  // Signed out, typed searches count against the visitor's hour; signed in, every result page against the day.
+  const limited = user ? await rateLimit(`search:user:${user.id}`, IN_PER_DAY, 24 * 3600) : params.q ? await rateLimit(`search:out:${await visitorKey()}`, OUT_PER_HOUR, 3600) : null;
+  if (limited && !limited.ok) {
+    const at = clockIn(limited.retryAfterSeconds);
+    return (
+      <>
+        {top}
+        {user ? (
+          <Message title={`That's ${IN_PER_DAY} pages today`}>More tomorrow. Your feed still has your matches.</Message>
+        ) : (
+          <>
+            <Message title={`That's ${OUT_PER_HOUR} searches this hour`}>Searching opens again at {at}, or sign in to keep going.</Message>
+            <SignInCard title="Keep searching" action={signInToSearch.bind(null, searchHref(params))}>
+              Signed in, you see every job on every page.
+            </SignInCard>
+          </>
+        )}
+      </>
+    );
+  }
+
+  const found = await searchJobs(params, user ? { userId: user.id } : null);
+  const total = found.facets?.total ?? null;
+  const title = titleOf(params, found.employer?.name ?? null);
+  const city = params.cities.length === 1 ? params.cities[0] : null;
+  return (
+    <>
+      {top}
+      <nav aria-label="Breadcrumb" className="mt-1 flex min-h-7 items-center gap-1.5 type-body text-muted-foreground">
+        <Link href="/search" className="underline decoration-1 underline-offset-4">
+          Jobs in India
+        </Link>
+        {city ? (
+          <>
+            <span aria-hidden="true">/</span>
+            <Link href={searchHref({ ...EMPTY, cities: [city] })} className="underline decoration-1 underline-offset-4">
+              {cityLabel(city)}
+            </Link>
+          </>
+        ) : null}
+      </nav>
+      <h1 className="m-0 mt-1 type-heading lg:type-hero">{title}</h1>
+      {total != null ? <p className="m-0 mt-1 type-body text-muted-foreground">{total === 0 ? "No open roles" : `${n(total)} open ${total === 1 ? "role" : "roles"}`}</p> : null}
+      <Choices params={params} />
+      <div className="mt-5 border-t border-line-strong pt-4" />
+      <Results found={found} params={params} user={user} title={title} />
+    </>
+  );
+}
+
+function Results({ found, params, user, title }: { found: SearchPage; params: SearchParams; user: User; title: string }) {
+  const total = found.facets?.total ?? found.results.length;
+  const here = searchHref(params);
+  const subject = subjectOf(params, found.employer?.name ?? null);
+
+  if (total === 0) {
+    const wider = found.facets?.wider;
+    const widen: { count: number; href: string; text: string } | null =
+      params.cities.length && wider?.cities
+        ? { count: wider.cities, href: searchHref(withChange(params, { cities: [] })), text: "in the rest of India" }
+        : params.exp && wider?.exp
+          ? { count: wider.exp, href: searchHref(withChange(params, { exp: "" })), text: "at any experience" }
+          : null;
+    return (
+      <Message
+        title={`No ${subject ? `${subject.toLowerCase()} ` : ""}jobs ${placeOf(params)}`}
+        action={widen ? <Link href={widen.href} className={outlineButton}>See all {n(widen.count)}</Link> : null}
+      >
+        {widen ? `There are ${n(widen.count)} ${widen.text}.` : "Try other words, or fewer of them."}
+      </Message>
+    );
+  }
+
+  // Signed out and every match is a signed-in job (TDD 4.2): the count and the sign-in card, no board named.
+  if (found.results.length === 0 && !user) {
+    return (
+      <SignInCard title={`${n(total)} ${total === 1 ? "job matches" : "jobs match"}`} action={signInToSearch.bind(null, here)}>
+        They are shown to people who sign in.
+      </SignInCard>
+    );
+  }
+
+  const linked = shareLinksEnabled();
+  const hrefOf = (job: SearchResult) => (user ? `/jobs/${job.id}` : linked ? `${jobPath({ id: job.id, title: job.title, company: { name: job.company } })}?s=sr` : null);
+  const applyOf = (job: SearchResult) => (linked ? applyFromShare.bind(null, job.id) : null);
+  return (
+    <>
+      <h2 className="sr-only">{title}</h2>
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
+        {found.results.map((job) => (
+          <SearchCard key={job.id} job={job} href={hrefOf(job)} apply={applyOf(job)} />
+        ))}
+      </div>
+      {!user && total > found.results.length ? (
+        <SignInCard title={`See all ${n(total)} jobs`} action={signInToSearch.bind(null, here)}>
+          Sign in to see every one, on every page.
+        </SignInCard>
+      ) : null}
+      {user && found.lastPage > 1 ? (
+        <div className="mt-4 flex min-h-11 items-center justify-between type-body">
+          {found.page > 1 ? (
+            <Link href={searchHref({ ...params, page: found.page - 1 })} className="underline decoration-1 underline-offset-4">
+              Previous
+            </Link>
+          ) : (
+            <span className="text-faint">Previous</span>
+          )}
+          <span className="text-muted-foreground">
+            {found.page} of {found.lastPage}
+          </span>
+          {found.page < found.lastPage ? (
+            <Link href={searchHref({ ...params, page: found.page + 1 })} className="underline decoration-1 underline-offset-4">
+              Next
+            </Link>
+          ) : (
+            <span className="text-faint">Next</span>
+          )}
+        </div>
+      ) : null}
+    </>
+  );
+}

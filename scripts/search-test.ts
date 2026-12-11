@@ -4,7 +4,7 @@
 //   npx tsx scripts/search-test.ts [--no-latency]
 import { db } from "../src/lib/db";
 import { DEFAULT_SEARCH, parseSearchParams, searchHref, toggleCity, type SearchParams } from "../src/lib/search-url";
-import { explainSearch, searchJobs, suggestEmployers } from "../src/modules/jobs/search";
+import { explainSearch, plainSnippet, searchJobs, suggestEmployers } from "../src/modules/jobs/search";
 
 let failed = 0;
 function ok(name: string, pass: boolean, detail = "") {
@@ -134,13 +134,14 @@ async function latency() {
 
 /** The address and back: every filter survives, defaults stay out, junk is dropped. Pure. */
 function addresses() {
-  const full = p({ q: "python developer", cities: ["bengaluru", "pune"], exp: "3-5", field: "data", employer: "infosys", days: 3, pay: true, remote: true, sort: "new", page: 4 });
+  const full = p({ q: "python developer", cities: ["bengaluru", "pune"], exp: "3-5", field: "data", role: "backend", employer: "infosys", days: 3, pay: true, remote: true, sort: "new", page: 4 });
   const href = searchHref(full);
   const back = parseSearchParams(Object.fromEntries(new URL(href, "https://x.test").searchParams));
   ok("address round trip", JSON.stringify(back) === JSON.stringify(full), href);
   ok("defaults stay out of the address", searchHref(DEFAULT_SEARCH) === "/search");
-  const junk = parseSearchParams({ q: `  ${"a".repeat(200)}  `, city: "bengaluru,atlantis,BENGALURU", exp: "7", field: "astrology", company: "Bad Slug!", days: "5", page: "999" });
-  ok("junk is dropped", junk.q.length === 80 && junk.cities.join() === "bengaluru" && !junk.exp && !junk.field && !junk.employer && junk.days === 0 && junk.page === 50);
+  const junk = parseSearchParams({ q: `  ${"a".repeat(200)}  `, city: "bengaluru,atlantis,BENGALURU", exp: "7", field: "astrology", role: "wizard", company: "Bad Slug!", days: "5", page: "999" });
+  ok("junk is dropped", junk.q.length === 80 && junk.cities.join() === "bengaluru" && !junk.exp && !junk.field && !junk.role && !junk.employer && junk.days === 0 && junk.page === 50);
+  ok("a post's snippet is plain text", plainSnippet("<p>Build&#xa0;APIs &amp; <b>ship</b>&#9999999; **fast**</p>") === "Build APIs & ship fast");
   const toggled = toggleCity(toggleCity(p({ page: 3 }), "pune"), "pune");
   ok("a city toggles off, back to page 1", toggled.cities.length === 0 && toggled.page === 1);
   ok("a landing page leaves its own filters out", searchHref(p({ q: "python developer", cities: ["bengaluru"], days: 7 }), "/search/python-developer-jobs-in-bengaluru", { q: true, cities: true }) === "/search/python-developer-jobs-in-bengaluru?days=7");

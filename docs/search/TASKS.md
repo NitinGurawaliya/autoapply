@@ -3,11 +3,13 @@
 Design: [TDD.md](TDD.md). Index: [docs/TASKS.md](../TASKS.md).
 
 <a id="q1"></a>
-## [~] Q1 — The search page, drawn for the owner's OK
+## [x] Q1 — The search page, drawn for the owner's OK
 Do: `design/search.html`: phone 390 px and desktop 1080 px, light and dark, in the company pages' public look: the box,
 filter chips with counts, result cards, paging, a landing page's title and intro; loading, no results, error.
 Design: [TDD 5](TDD.md#5-ui).
 Done when: the owner approves the board.
+Done 11 Dec: approved on the third drawing (owner: "make it simple like" jobsinblr.in): a front page of counts (fields,
+cities, companies, roles) and one list per search with a row of cities, a row of experience and cards. `design/search.html`.
 
 <a id="q2"></a>
 ## [x] Q2 — Search index: tsvector, city keys, company trigrams
@@ -30,10 +32,13 @@ one count statement: now an index-only read, migration `job_search_cover`, and f
 `modules/jobs/search.ts`, `lib/search-url.ts`, `scripts/search-test.ts`; ARCHITECTURE 6.29.
 
 <a id="q4"></a>
-## [ ] Q4 — /search, signed out
+## [x] Q4 — /search, signed out
 Do: `app/search/page.tsx` and its parts as drawn in Q1, behind `SEARCH_PAGES`; loading, empty, error states.
 Design: [TDD 5](TDD.md#5-ui).
 Done when: the page matches the board at 390 and 1080 px, light and dark, checked in the browser.
+Done 11 Dec: checked at 390 and 1280 px, light and dark: front page (78,108 jobs, 12,994 companies), lists by words, role,
+field, city, company; no results, only-private (Infosys: 1,209 counted, none listed), the limit at the 31st typed search.
+`app/search/*`, `searchOverview`, `role=` (`roleFamily`, migration `job_search_role`), `lib/search-pages-gate.ts`, proxy.
 
 <a id="q5"></a>
 ## [ ] Q5 — /search, signed in

@@ -68,7 +68,8 @@ model's reading of every job), without handing it to a scraper.
   total count, the counts beside every filter and the top 20 results; no page 2 (a "Sign in to see all N" card ends the
   list), no open API. Naukri and Hirist listings are never shown on a public page, but the counts include them (the
   database's size is the point). A search whose results are all private shows the count and the sign-in card.
-  A per-visitor limit: 30 searches an hour per visitor id (`lib/visitor.ts`), else per IP (`lib/rate-limit.ts`).
+  A per-visitor limit: 30 typed searches an hour per address, hashed (`lib/rate-limit.ts`; a visitor id would not do:
+  a client without cookies gets a new one on every request). Filter links are cached pages and not counted.
 - **Signed in: the full search**, every filter and page (to 50), Naukri listings included for every signed-in user
   whether or not they connected Naukri (owner: "for all users its ok to show all naukri jobs", kept behind sign-in so
   the database cannot be read whole); the user's match where the app has worked it out; "Apply with agent". A
@@ -116,9 +117,20 @@ A search that fails shows the error state with Try again; facets fail alone. Eac
 `app/search/[hub]/page.tsx`, `lib/search-url.ts`, `app/sitemap.ts`, `scripts/search-test.ts`, `scripts/cities-test.ts`.
 
 ## 5. UI
-Not drawn yet: Q1 draws `design/search.html` (phone 390 px and desktop 1080 px, light and dark) in the company pages'
-public look (their header, cards, chips, pills), for the owner's OK before any UI code (CLAUDE.md: the design is the spec).
-States: loading, no results (with the nearest wider search), error.
+`design/search.html`, approved 11 Dec on its third drawing (owner: "make it simple like" jobsinblr.in). Two kinds of page,
+in the company pages' public look (their top bar, tokens, pills for what is toggled):
+- **`/search` with nothing chosen:** "Jobs in India", one line of numbers (open jobs, companies, new in 3 days), the
+  box; "What do you work in?" as tiles of a field's name and count, "Browse all N jobs"; then plain lists with counts:
+  cities, the companies with the most jobs, tech roles, fresher and remote. Every row opens its list.
+- **A list (a search, a field, a city, a company, a landing page):** where you are, the title ("Python developer jobs
+  in Bengaluru") and "N open roles", one row of cities and one of experience (no counts on them), then cards: logo,
+  company, New or the match, the role, three tags (experience, work mode, city), two lines of the posting, skills and
+  age, "View details" and "Apply with agent". The search icon in the top bar opens the box. Signed out: the first 20,
+  then the sign-in card; signed in: a pager.
+- States: loading (the layout in grey), no results (the same search across India with its count), every match a
+  signed-in job (the count and the sign-in card), error with Try again, the limit.
+The counts beside every filter that Q3 computes stay in `searchJobs` (the "nearest wider search" uses them); this page
+does not show the other filters (company, days, pay, remote): their address parameters still work.
 
 ## 6. API
 None new: server components call `searchJobs` directly, as the company pages do.

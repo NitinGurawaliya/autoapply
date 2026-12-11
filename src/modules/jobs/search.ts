@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { DEPARTMENTS, type DepartmentId } from "@/lib/department";
-import { EXP_BANDS, SEARCH_MAX_PAGE, SEARCH_PAGE_SIZE, cleanQuery, type ExpBand, type SearchParams } from "@/lib/search-url";
+import { EXP_BANDS, ROLES, SEARCH_MAX_PAGE, SEARCH_PAGE_SIZE, cleanQuery, type ExpBand, type SearchParams } from "@/lib/search-url";
 import { CITIES, cityLabel, REMOTE } from "./cities";
 import { PRIVATE_SOURCES } from "./private-sources";
 
@@ -39,6 +39,8 @@ export type SearchResult = {
   salaryPeriod: string | null;
   source: string;
   remoteType: string;
+  /** The start of the posting as plain text, for two lines on a card. */
+  snippet: string;
 };
 
 export type FacetOption = { key: string; label: string; count: number };
@@ -89,12 +91,13 @@ function baseWhere({ query }: Filters): Prisma.Sql {
 const band = (key: ExpBand) => EXP_BANDS.find((item) => item.key === key)!;
 
 /** Each filter as a condition on the row (`j` columns); `null` when the filter is off. */
-function conditions({ params, companyIds }: Filters): Record<"cities" | "exp" | "field" | "employer" | "days" | "pay" | "remote", Prisma.Sql | null> {
+function conditions({ params, companyIds }: Filters): Record<"cities" | "exp" | "field" | "role" | "employer" | "days" | "pay" | "remote", Prisma.Sql | null> {
   const exp = params.exp ? band(params.exp) : null;
   return {
     cities: params.cities.length > 0 ? Prisma.sql`j.cities && ${params.cities}::text[]` : null,
     exp: exp ? Prisma.sql`j."experienceMin" BETWEEN ${exp.min} AND ${exp.max}` : null,
     field: params.field ? Prisma.sql`j.department = ${params.field}` : null,
+    role: params.role ? Prisma.sql`j."roleFamily" = ${params.role}` : null,
     employer: params.employer ? Prisma.sql`j."companyId" = ANY(${companyIds ?? []}::text[])` : null,
     days: params.days ? Prisma.sql`j."postedAt" > now() - make_interval(days => ${params.days}::int)` : null,
     pay: params.pay ? Prisma.sql`j."salaryMin" IS NOT NULL` : null,
@@ -121,9 +124,9 @@ function facetSqls(filters: Filters): Record<"plain" | "cities" | "groups" | "em
   const bands = Prisma.join(EXP_BANDS.map((item) => Prisma.sql`WHEN j."experienceMin" BETWEEN ${item.min} AND ${item.max} THEN ${item.key}`), " ");
   // The matched rows with a flag per filter. Without words every column comes from Job_search_open_idx alone.
   const f = Prisma.sql`f AS (
-      SELECT j.cities, j.department, j."postedAt", j."companyId", j.source,
+      SELECT j.cities, j.department, j."postedAt", j."companyId", j.source, j."roleFamily",
         CASE ${bands} END AS band,
-        ${flag("cities")} AS ok_cities, ${flag("exp")} AS ok_exp, ${flag("field")} AS ok_field, ${flag("employer")} AS ok_employer,
+        ${flag("cities")} AS ok_cities, ${flag("exp")} AS ok_exp, ${flag("field")} AS ok_field, ${flag("role")} AS ok_role, ${flag("employer")} AS ok_employer,
         ${flag("days")} AS ok_days, ${flag("pay")} AS ok_pay, ${flag("remote")} AS ok_remote,
         (j."salaryMin" IS NOT NULL) AS paid
       FROM "Job" j
@@ -213,15 +216,32 @@ function resultSql(filters: Filters, viewer: SearchViewer, page: number): Prisma
   return Prisma.sql`
     SELECT j.id, j.title, coalesce(e.name, c.name) AS company, e.slug AS "employerSlug", coalesce(e."logoUrl", c."logoUrl") AS "logoUrl",
       j.location, j.cities, j."experienceMin", j."postedAt", coalesce(j.department, 'other') AS department, j.skills[1:6] AS skills,
-      j."salaryMin", j."salaryMax", j."salaryCurrency", j."salaryPeriod", j.source, j."remoteType"
+      j."salaryMin", j."salaryMax", j."salaryCurrency", j."salaryPeriod", j.source, j."remoteType", left(j.description, 1200) AS snippet
     FROM "Job" j JOIN "Company" c ON c.id = j."companyId" LEFT JOIN "Employer" e ON e.id = c."employerId"
     WHERE ${baseWhere(filters)} AND ${all(c)} ${visible}
     ORDER BY ${order}
     LIMIT ${SEARCH_PAGE_SIZE} OFFSET ${(page - 1) * SEARCH_PAGE_SIZE}`;
 }
 
+const codePoint = (value: number) => (value > 0 && value <= 0x10ffff ? String.fromCodePoint(value) : " ");
+
+/** Plain text from the start of a posting (boards send HTML or markdown): tags, entities and markup out, one line. */
+export function plainSnippet(text: string, max = 240): string {
+  const plain = text
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&#x([0-9a-f]{1,6});/gi, (_, hex: string) => codePoint(parseInt(hex, 16)))
+    .replace(/&#(\d{1,7});/g, (_, dec: string) => codePoint(Number(dec)))
+    .replace(/&[a-z]+;/gi, " ")
+    .replace(/[*_#>`]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return plain.length > max ? `${plain.slice(0, max).replace(/\s+\S*$/, "")}…` : plain;
+}
+
 async function resultRows(filters: Filters, viewer: SearchViewer, page: number): Promise<SearchResult[]> {
-  return db.$queryRaw<SearchResult[]>(resultSql(filters, viewer, page));
+  const rows = await db.$queryRaw<SearchResult[]>(resultSql(filters, viewer, page));
+  return rows.map((row) => ({ ...row, snippet: plainSnippet(row.snippet ?? "") }));
 }
 
 /** The employer a company filter names, by its slug or an old slug (EmployerAlias), with its board accounts. */
@@ -274,6 +294,73 @@ export async function searchJobs(input: SearchParams, viewer: SearchViewer): Pro
     cache.set(key, { at: Date.now(), page });
   }
   return page;
+}
+
+export type SearchOverview = {
+  total: number;
+  companies: number;
+  newIn3Days: number;
+  fresher: number;
+  remote: number;
+  fields: FacetOption[];
+  cities: FacetOption[];
+  employers: FacetOption[];
+  roles: FacetOption[];
+};
+
+const OVERVIEW_MS = 60 * 60 * 1000;
+let overview: { at: number; value: Promise<SearchOverview> } | null = null;
+
+async function readOverview(): Promise<SearchOverview> {
+  const where = baseWhere({ query: null, companyIds: null, params: { q: "" } as SearchParams });
+  const [plain, fields, cities, employers, roles] = await Promise.all([
+    db.$queryRaw<Array<{ total: number; companies: number; fresh: number; fresher: number; remote: number }>>`
+      SELECT count(*)::int AS total, count(DISTINCT j."companyId")::int AS companies,
+        count(*) FILTER (WHERE j."postedAt" > now() - interval '3 days')::int AS fresh,
+        count(*) FILTER (WHERE j."experienceMin" <= 1)::int AS fresher,
+        count(*) FILTER (WHERE ${REMOTE.key} = ANY(j.cities))::int AS remote
+      FROM "Job" j WHERE ${where}`,
+    db.$queryRaw<Array<{ k: string; n: number }>>`SELECT j.department AS k, count(*)::int AS n FROM "Job" j WHERE ${where} AND j.department IS NOT NULL GROUP BY 1`,
+    db.$queryRaw<Array<{ k: string; n: number }>>`SELECT k, count(*)::int AS n FROM "Job" j, unnest(j.cities) AS k WHERE ${where} GROUP BY k ORDER BY n DESC LIMIT 12`,
+    db.$queryRaw<Array<{ k: string; l: string; n: number }>>`
+      SELECT e.slug AS k, e.name AS l, sum(x.n)::int AS n
+      FROM (SELECT j."companyId", count(*) AS n FROM "Job" j WHERE ${where} GROUP BY 1) x
+      JOIN "Company" c ON c.id = x."companyId" JOIN "Employer" e ON e.id = c."employerId"
+      GROUP BY e.id ORDER BY n DESC LIMIT 8`,
+    db.$queryRaw<Array<{ k: string; n: number }>>`SELECT j."roleFamily" AS k, count(*)::int AS n FROM "Job" j WHERE ${where} AND j."roleFamily" = ANY(${ROLES.map((role) => role.key)}::text[]) GROUP BY 1`,
+  ]);
+  const row = plain[0];
+  const count = (rows: Array<{ k: string; n: number }>, key: string) => rows.find((x) => x.k === key)?.n ?? 0;
+  return {
+    total: row.total,
+    companies: row.companies,
+    newIn3Days: row.fresh,
+    fresher: row.fresher,
+    remote: row.remote,
+    fields: DEPARTMENTS.filter((item) => item.id !== "other").map((item) => ({ key: item.id as string, label: item.label as string, count: count(fields, item.id) })),
+    cities: cities.filter(({ k }) => k !== REMOTE.key).map(({ k, n }) => ({ key: k, label: cityLabel(k) ?? k, count: n })),
+    employers: employers.map(({ k, l, n }) => ({ key: k, label: l, count: n })),
+    roles: ROLES.map((role) => ({ key: role.key as string, label: role.label as string, count: count(roles, role.key) })).filter((role) => role.count > 0).sort((a, b) => b.count - a.count),
+  };
+}
+
+/**
+ * The front page's numbers (design/search.html 1): open jobs, companies, new ones, and counts by field, city, employer
+ * and role. Every source counts, Naukri included (TDD 4.2). Read at most once an hour per instance; a stale copy is
+ * served while the next one is read.
+ */
+export async function searchOverview(): Promise<SearchOverview> {
+  const now = Date.now();
+  if (!overview || now - overview.at > OVERVIEW_MS) {
+    const previous = overview;
+    const value = readOverview();
+    overview = { at: now, value };
+    value.catch(() => {
+      if (overview?.value === value) overview = previous;
+    });
+    if (previous) return previous.value.catch(() => value);
+  }
+  return overview.value;
 }
 
 /** Companies for the company box: a typed name, misspelt or not ("infosis" finds Infosys), by trigram. */

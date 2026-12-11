@@ -47,6 +47,15 @@
  "src/app/mock/submissions/page.tsx": {
   "px": 1
  },
+ "src/app/search/client.tsx": {
+  "pill": 3
+ },
+ "src/app/search/loading.tsx": {
+  "pill": 2
+ },
+ "src/app/search/parts.tsx": {
+  "pill": 4
+ },
  "src/components/notifications.tsx": {
   "pill": 2
  },

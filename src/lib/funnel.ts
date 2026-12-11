@@ -18,8 +18,8 @@ export type FunnelStep = (typeof FUNNEL_STEPS)[number];
 // whatsapp_agent (Y6): one message the model answered (detail: the action, or why it fell back or was refused; never the text).
 export const WHATSAPP_STEPS = ["whatsapp_digest", "whatsapp_apply", "whatsapp_answer", "whatsapp_drop", "whatsapp_agent", "whatsapp_onboard_start", "whatsapp_onboard_done", "whatsapp_onboard_first_card"] as const;
 export type WhatsAppStep = (typeof WHATSAPP_STEPS)[number];
-// li, x, wa: the owner's posts (scripts/share-link.ts --s); app: shared from a job page in the app (U9); co: opened from a company page (Phase W6).
-export const SOURCES = ["li", "x", "wa", "copy", "app", "co"] as const;
+// li, x, wa: the owner's posts (scripts/share-link.ts --s); app: shared from a job page in the app (U9); co: opened from a company page (Phase W6); sr: from a search (Phase Q).
+export const SOURCES = ["li", "x", "wa", "copy", "app", "co", "sr"] as const;
 
 /** A link's ?s= as a known source, or null. */
 export function funnelSource(value: unknown): string | null {
