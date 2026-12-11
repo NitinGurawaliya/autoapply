@@ -413,7 +413,7 @@ Onboarding on WhatsApp and the phone number as the account (owner, 5 Dec): desig
 - [x] [D2 — Wingman's face: the mark with eyes, eight expressions](tasks/12-journey.md#d2)
 - [x] [D3 — The landing page as the journey draws it](tasks/12-journey.md#d3)
 - [x] [D4 — Onboarding screens as the journey draws them](tasks/12-journey.md#d4)
-- [ ] [D5a — The guest and the claim](tasks/12-journey.md#d5a)
+- [x] [D5a — The guest and the claim](tasks/12-journey.md#d5a)
 - [ ] [D5b — The screens signed out](tasks/12-journey.md#d5b)
 - [x] [D6 — The feed talks: Wingman's line, the reactions, the end of the list](tasks/12-journey.md#d6)
 - [x] [D7 — Applying and Sent: the scanning face, the counts, the line, the receipt](tasks/12-journey.md#d7)

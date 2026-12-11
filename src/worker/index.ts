@@ -1,6 +1,6 @@
 import { hostname } from "node:os";
 import { db } from "@/lib/db";
-import { APPLY_QUEUE, BILLING_SYNC_QUEUE, getBoss, INGEST_SOURCE_QUEUE, LEGACY_APPLY_QUEUES, READER_PLAN_QUEUE, READER_RUN_QUEUE, SITE_APPLY_QUEUE, SOURCE_CONNECT_QUEUE, SOURCE_INGEST_TICK, WHATSAPP_INBOUND_POLL_SECONDS, WHATSAPP_INBOUND_QUEUE, WHATSAPP_NUDGE_QUEUE, WHATSAPP_RESUME_QUEUE, WHATSAPP_SEND_QUEUE, WHATSAPP_WARM_QUEUE } from "@/lib/queue";
+import { APPLY_QUEUE, BILLING_SYNC_QUEUE, getBoss, GUEST_SWEEP_QUEUE, GUEST_WARM_QUEUE, INGEST_SOURCE_QUEUE, LEGACY_APPLY_QUEUES, READER_PLAN_QUEUE, READER_RUN_QUEUE, SITE_APPLY_QUEUE, SOURCE_CONNECT_QUEUE, SOURCE_INGEST_TICK, WHATSAPP_INBOUND_POLL_SECONDS, WHATSAPP_INBOUND_QUEUE, WHATSAPP_NUDGE_QUEUE, WHATSAPP_RESUME_QUEUE, WHATSAPP_SEND_QUEUE, WHATSAPP_WARM_QUEUE } from "@/lib/queue";
 import { billingConfigured, reconcileStale } from "@/modules/billing";
 import { guardUndiciParserAssertions } from "@/lib/undici-guard";
 import { sealKeyReady } from "@/lib/sealed";
@@ -23,6 +23,7 @@ import { handleReaderPlan, handleReaderRun } from "./handlers/reader";
 import { handleWhatsAppInbound } from "./handlers/whatsapp-inbound";
 import { handleWhatsAppResume } from "./handlers/whatsapp-resume";
 import { handleWhatsAppWarm } from "./handlers/whatsapp-warm";
+import { handleGuestSweep, handleGuestWarm } from "./handlers/guest";
 import { handleWhatsAppNudge } from "./handlers/whatsapp-nudge";
 import { handleWhatsAppSend } from "./handlers/whatsapp-send";
 import { expirePersonHandoffs, housekeeping, reapStaleRuns } from "./reaper";
@@ -142,6 +143,9 @@ async function main() {
   // Y13: a resume sent as a WhatsApp document (download, read, then an event into the user's inbound group).
   if (whatsappEnabled()) await boss.work(WHATSAPP_RESUME_QUEUE, { localConcurrency: 2 }, handleWhatsAppResume);
   if (whatsappEnabled()) await boss.work(WHATSAPP_WARM_QUEUE, { localConcurrency: 2 }, handleWhatsAppWarm);
+  // D5a (docs/journey/TDD.md 4.2): a guest's feed and the 24 h deletion; no screen needed, so every worker takes them.
+  await boss.work(GUEST_WARM_QUEUE, { localConcurrency: 2 }, handleGuestWarm);
+  await boss.work(GUEST_SWEEP_QUEUE, handleGuestSweep);
 
   // Phase B (docs/payments/TDD.md 4.7): the billing reconcile needs no screen; any worker with Dodo's key takes it.
   if (billingConfigured()) await boss.work(BILLING_SYNC_QUEUE, async () => console.log(`billing-sync: ${JSON.stringify(await reconcileStale())}`));

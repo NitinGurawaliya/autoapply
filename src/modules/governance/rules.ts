@@ -84,6 +84,14 @@ const rulesSchema = z.object({
   phone_codes_per_ip_per_hour: z.number().int().min(1).default(20),
   phone_code_attempts: z.number().int().min(1).default(5),
   phone_signin_countries: z.array(z.string().regex(/^\d{1,4}$/)).default(["91"]),
+  // D5a (docs/journey/TDD.md 4.8): a signed-out visitor's resume. Per address (hashed) an hour and a day, per guest, all
+  // guests a day (the model-cost ceiling); the jobs judged for one guest; the guest's profile and answer saves an hour.
+  guest_uploads_per_address_per_hour: z.number().int().min(1).default(5),
+  guest_uploads_per_address_per_day: z.number().int().min(1).default(15),
+  guest_uploads_per_guest: z.number().int().min(1).default(3),
+  guest_uploads_per_day: z.number().int().min(0).default(1000),
+  guest_fit_jobs: z.number().int().min(0).default(60),
+  guest_profile_saves_per_guest: z.number().int().min(1).default(30),
 });
 
 export type Rules = z.infer<typeof rulesSchema>;
@@ -159,6 +167,21 @@ export function phoneCodeRules(): PhoneCodeLimits {
     perIpPerHour: rules.phone_codes_per_ip_per_hour,
     attempts: rules.phone_code_attempts,
     countries: rules.phone_signin_countries,
+  };
+}
+
+/** D5a: the guest limits (modules/guest/limits.ts) and the jobs judged for one guest (worker guest-warm). */
+export type GuestLimits = { perAddressPerHour: number; perAddressPerDay: number; perGuest: number; perDay: number; fitJobs: number; savesPerHour: number };
+
+export function guestRules(): GuestLimits {
+  const rules = loadRules();
+  return {
+    perAddressPerHour: rules.guest_uploads_per_address_per_hour,
+    perAddressPerDay: rules.guest_uploads_per_address_per_day,
+    perGuest: rules.guest_uploads_per_guest,
+    perDay: rules.guest_uploads_per_day,
+    fitJobs: rules.guest_fit_jobs,
+    savesPerHour: rules.guest_profile_saves_per_guest,
   };
 }
 

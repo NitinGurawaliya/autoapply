@@ -1,4 +1,4 @@
-import { BILLING_SYNC_QUEUE, COMPANY_PROFILE_QUEUE, WHATSAPP_NUDGE_QUEUE } from "@/lib/queue";
+import { BILLING_SYNC_QUEUE, COMPANY_PROFILE_QUEUE, GUEST_SWEEP_QUEUE, WHATSAPP_NUDGE_QUEUE } from "@/lib/queue";
 import type { PgBoss } from "pg-boss";
 
 // Every 3 hours, keeping jobs posted in the last 60 days: an open job stays in the feed while it is listed (T79).
@@ -18,6 +18,8 @@ export const DEFAULT_WHATSAPP_NUDGE_CRON = "*/5 * * * *";
 export const DEFAULT_BILLING_SYNC_CRON = "17 * * * *";
 // Phase C (docs/companies/TDD.md 4.2): company facts, nightly between discovery and the 03:00 ingest.
 export const DEFAULT_COMPANY_PROFILE_CRON = "15 2 * * *";
+// D5a (docs/journey/TDD.md 4.7): guests past their 24 h, every 30 minutes; always on, so switching the journey off still deletes them.
+export const GUEST_SWEEP_CRON = "*/30 * * * *";
 
 type Env = Record<string, string | undefined>;
 
@@ -76,6 +78,7 @@ export async function registerSchedules(boss: PgBoss) {
   if (plan.billing) await set(BILLING_SYNC_QUEUE, plan.billing, {}, { expireInSeconds: 900, retryLimit: 0 });
   // Workers older than Phase C do not know this schedule; one switched off here is taken away like the others.
   await set(COMPANY_PROFILE_QUEUE, plan.companyProfile, {}, { expireInSeconds: 3 * 3600, retryLimit: 0 });
+  await set(GUEST_SWEEP_QUEUE, GUEST_SWEEP_CRON, {}, { expireInSeconds: 900, retryLimit: 0 });
   const off = "off (GitHub Actions)";
   return { mode: plan.mode, cron: plan.tick ?? plan.ingest ?? off, timezone: "UTC", days: plan.days, discoverCron: plan.discover ?? off, boardDayCron: plan.boardDay ?? off, sourceCron: plan.source ?? off };
 }

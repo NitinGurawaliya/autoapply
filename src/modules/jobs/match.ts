@@ -871,7 +871,11 @@ function jobSkillsFor(job: Pick<FeedRow, "skills" | "skillsRequired" | "skillsHa
 export type FeedView = "new" | "skipped";
 
 /** `warm`: built by warm or prescan (P6: the fit path then judges up to MAX_SHORTLIST in the background lane). */
-export type FeedBuild = { warm?: boolean };
+export type FeedBuild = {
+  warm?: boolean;
+  /** D5a (docs/journey/TDD.md 4.8): judge only the closest `judgeCap` jobs (a guest's `guest_fit_jobs`); read cached verdicts past it. */
+  judgeCap?: number;
+};
 
 export async function listFeed(userId: string, filters: FeedFilters, view: FeedView = "new", build: FeedBuild = {}): Promise<FeedJob[]> {
   return (await rankedFeed(userId, filters, view, build)).jobs.slice(0, FEED_SIZE);
@@ -1089,7 +1093,7 @@ async function scoreFeed(userId: string, filters: FeedFilters, view: FeedView, e
   let shortlist: FeedRow[] = [];
   for (let limit = SHORTLIST; ; limit += SHORTLIST) {
     shortlist = closest.slice(0, limit);
-    const missing = shortlist.filter((job) => !judgements.has(job.id)).map((job) => job.id);
+    const missing = shortlist.filter((job, at) => !judgements.has(job.id) && (build.judgeCap === undefined || at < build.judgeCap)).map((job) => job.id);
     if (fitWho && missing.length > 0) {
       // The request path judges the closest SHORTLIST at most (a cold feed stays fast), warm and prescan up to
       // MAX_SHORTLIST; past that only cached verdicts are read. The eval's dry run judges what it ranks.

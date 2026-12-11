@@ -24,6 +24,8 @@ model User {
   applicationSecretAt DateTime?
   // Y10 (docs/whatsapp-onboarding/TDD.md 4.3): google | whatsapp (Get started in the chat) | phone_web (a code on
   // /sign-in for a new number). A phone-made user's email is a placeholder in users.wingman.invalid (lib/placeholder-email.ts).
+  // D5a (docs/journey/TDD.md 4.3): guest, a signed-out visitor's resume, reached only by its GuestSession cookie, deleted
+  // within 24 h unless the code claims it (modules/guest).
   createdVia          String    @default("google")
   // Phase B (docs/payments/TDD.md 4.2): the user's Dodo Payments customer_id, set at the first subscription sync.
   billingCustomerId   String?   @unique
@@ -45,6 +47,23 @@ model User {
   // Phase B: Wingman Pro (modules/billing). Plan is derived from these rows, never stored as a flag.
   subscriptions    Subscription[]
   checkoutAttempts CheckoutAttempt[]
+  // D5a: the cookie that reaches a guest (createdVia "guest"); gone once claimed.
+  guestSession     GuestSession?
+}
+
+// D5a (docs/journey/TDD.md 4.3): a signed-out visitor's resume, as a User row marked "guest". Only the sha256 of the
+// wm_guest cookie is kept; addressKey is the hashed address, never the address. Deleted with the user (modules/guest).
+model GuestSession {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique
+  userId     String   @unique
+  addressKey String?
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
 }
 
 // Phase P, P5 (modules/profile/brief.ts): what the agent knows about the candidate for judging fit: tracks, nearby,
