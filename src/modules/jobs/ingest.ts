@@ -5,6 +5,8 @@ import { afterIngest, afterIngestDeadline } from "./after-ingest";
 import { boardOf } from "./boards";
 import { GENTLE_BOARDS, GENTLE_GROUP_TIER, GENTLE_PER_TICK, GENTLE_SCALE, nextFetchAt, REFUSED, tierOf, type Tier } from "./cadence";
 import type { SiteListing } from "./fetchers/siteListing";
+import { departmentOf } from "@/lib/department";
+import { cityKeys } from "./cities";
 import { classifyTitle } from "./functions";
 import type { BoardHttp, FetchedJob } from "./normalize";
 import { forgetJobVectors } from "./semantic";
@@ -160,7 +162,8 @@ export async function storeJobs(company: { id: string; source: string }, kept: F
     };
   };
   // A list-only posting is one we hold already; one we do not (deleted meanwhile) waits for a full read.
-  const fresh = kept.filter((job) => !job.listOnly && !byExternalId.has(job.externalId)).map((job) => ({ source: company.source, externalId: job.externalId, ...fields(job) }));
+  const freshJobs = kept.filter((job) => !job.listOnly && !byExternalId.has(job.externalId));
+  const fresh = freshJobs.map((job) => ({ source: company.source, externalId: job.externalId, ...fields(job) }));
   // A stored job is rewritten only when its content changed, it moved company, or it came back after being closed.
   // A list-only one carries no content: it is only reopened or moved, its stored text kept.
   const changed = kept.filter((job) => {
@@ -193,6 +196,9 @@ export async function storeJobs(company: { id: string; source: string }, kept: F
   for (let i = 0; i < repaid.length; i += 50) {
     await db.$transaction(repaid.slice(i, i + 50).map((job) => db.job.update({ where: { source_externalId: { source: company.source, externalId: job.externalId } }, data: payOf(job) })));
   }
+  // The city keys and department search filters on (Phase Q, cities.ts, department.ts), for every posting whose content
+  // was written. Raw SQL: the columns are the migrations', so a worker on an older generated client still writes them.
+  await writeCityKeys(company.source, [...freshJobs, ...changed.filter((job) => !job.listOnly)]);
   // A changed posting is embedded again (semantic.ts); new ones have no vector yet. List-only ones keep theirs.
   await forgetJobVectors(changed.filter((job) => !job.listOnly).map((job) => byExternalId.get(job.externalId)!.id));
   return {
@@ -200,6 +206,21 @@ export async function storeJobs(company: { id: string; source: string }, kept: F
     updated: changed.length,
     createdEligible: fresh.filter((job) => INDIA.has(job.eligibility)).length,
   };
+}
+
+/** Sets `Job.cities` (cities.ts cityKeys: the location line, the board's offices, remote) and `Job.department`. */
+async function writeCityKeys(source: string, jobs: FetchedJob[]) {
+  for (let i = 0; i < jobs.length; i += 500) {
+    const rows = jobs.slice(i, i + 500).map((job) => ({
+      e: job.externalId,
+      c: cityKeys(job.location, job.offices, tagPosting(job).remoteType === "remote"),
+      d: departmentOf({ title: job.title, function: classifyTitle(job.title).function }),
+    }));
+    await db.$executeRaw`
+      UPDATE "Job" AS j SET cities = ARRAY(SELECT jsonb_array_elements_text(v.c)), department = v.d
+      FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS v(e text, c jsonb, d text)
+      WHERE j.source = ${source} AND j."externalId" = v.e`;
+  }
 }
 
 // A signed-in site's job (Naukri) that no user's search has listed for this long is closed: a search is not the

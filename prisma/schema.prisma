@@ -477,6 +477,12 @@ model Job {
   readAttempts       Int      @default(0)
   readClaimedUntil   DateTime?
   raw           Json
+  // Phase Q (docs/search/TDD.md 4.1, migration job_search): the full-text search vector, kept by a trigger from the
+  // title, skills, company name and description (never written by the app; GIN index in the migration), and the city
+  // keys a job is in (modules/jobs/cities.ts), written by storeJobs.
+  search        Unsupported("tsvector")?
+  cities        String[] @default([])
+  department    String? // lib/department.ts departmentOf, written by storeJobs (migration job_department)
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
   evalPools      EvalPool[]
@@ -493,6 +499,8 @@ model Job {
   @@index([track])
   @@index([terms], type: Gin) // feedRows looks skills up here (migration job_terms_index)
   @@index([companyId, closedAt]) // a company page and the employer counts read jobs by company
+  @@index([cities], type: Gin) // the search's city filter (migration job_search)
+  @@index([department])
 }
 
 model Swipe {
