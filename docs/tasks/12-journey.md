@@ -3,7 +3,7 @@
 Owner, 12 Dec: the journey prototype is the spec, "make the app fit like the design". `design/journey.html` (the artifact "Wingman: the whole journey", copied with its media) wins where it differs from look B or DESIGN.md: white page, heavy display type, orange in Wingman's lines and the "0 typed by you" tile, the face with eight expressions, stickers for failure and end states, the receipt. `design/personality-app.html` adds the dark versions of the app screens and the face's rules. D1 records this in DESIGN.md and ui-craft. D2 and D1 come first; D3 to D9 then touch separate files and can run apart; D5 needs its TDD (D0) first.
 
 <a id="d0"></a>
-## D0 — TDD: resume first, sign in at the first Apply
+## D0 — TDD: resume first, sign in before the first swipe
 
 - **Do:** `docs/journey/TDD.md`: a guest session (cookie) that holds an uploaded resume, its parsed profile and today's matches without a `User`; the resume deleted when not signed in within a day; at the first right swipe, the two standing questions and WhatsApp OTP sign-in, then the guest's resume, profile, answers and the swiped job move to the new or existing user and the application is enqueued. Security (rate limits on guest uploads, no PII in logs), storage via `lib/storage.ts`, ARCHITECTURE sections to change.
 - **Design:** `design/journey.html` Onboarding; owner decisions of 5 Dec (WhatsApp number is the account).
