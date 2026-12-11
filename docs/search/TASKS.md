@@ -10,18 +10,24 @@ Design: [TDD 5](TDD.md#5-ui).
 Done when: the owner approves the board.
 
 <a id="q2"></a>
-## [ ] Q2 — Search index: tsvector, city keys, company trigrams
+## [x] Q2 — Search index: tsvector, city keys, company trigrams
 Do: migration `job_search` (`Job.search` and its trigger, `Job.cities`, GIN indexes, `pg_trgm` on `Employer.name`),
 `modules/jobs/cities.ts cityKeys`, set in `storeJobs`, a batched backfill script; `scripts/cities-test.ts`.
 Design: [TDD 4.1](TDD.md#41-data).
 Done when: every open job has `search` set; 95 % or more of open India jobs have a city; `cities-test` prints PASS.
+Done 11 Dec: migrations `job_search`, `job_department` (deploy); backfill 115,811 rows: all 103,443 open jobs have `search`,
+76,228 of 78,254 open India jobs a city (97.4 %); cities-test PASS. `cities.ts`, `storeJobs` writes `cities` and
+`department` by raw SQL (a worker on an older client still can), `scripts/search-backfill.ts`, `scripts/cities-test.ts`.
 
 <a id="q3"></a>
-## [ ] Q3 — searchJobs with counts
+## [x] Q3 — searchJobs with counts
 Do: `modules/jobs/search.ts` (params, visible sources by viewer, relevance and newest, facets each leaving out its own
 filter, per-facet timeout, cache), `lib/search-url.ts`; `scripts/search-test.ts`.
 Design: [TDD 4.3](TDD.md#43-search-module-modulesjobssearchts), [4.2](TDD.md#42-who-sees-what-owner-decision-11-dec).
 Done when: `search-test` prints PASS, and 50 production searches run at p95 under 300 ms.
+Done 11 Dec: search-test PASS (30 checks); 50 production searches, database time p50 34 ms, p95 128 ms (was 556 ms with
+one count statement: now an index-only read, migration `job_search_cover`, and four count statements side by side).
+`modules/jobs/search.ts`, `lib/search-url.ts`, `scripts/search-test.ts`; ARCHITECTURE 6.29.
 
 <a id="q4"></a>
 ## [ ] Q4 — /search, signed out

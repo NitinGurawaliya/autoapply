@@ -422,8 +422,8 @@ Design: [docs/payments/TDD.md](payments/TDD.md). Tasks: [docs/payments/TASKS.md]
 Design: [docs/search/TDD.md](search/TDD.md). Tasks: [docs/search/TASKS.md](search/TASKS.md), behind `SEARCH_PAGES`. Owner, 11 Dec (TDD 4.2): signed out a preview without Naukri listings; signed in everything.
 
 - [~] [Q1 — The search page, drawn for the owner's OK](search/TASKS.md#q1)
-- [ ] [Q2 — Search index: tsvector, city keys, company trigrams](search/TASKS.md#q2)
-- [ ] [Q3 — searchJobs with counts](search/TASKS.md#q3)
+- [x] [Q2 — Search index: tsvector, city keys, company trigrams](search/TASKS.md#q2)
+- [x] [Q3 — searchJobs with counts](search/TASKS.md#q3)
 - [ ] [Q4 — /search, signed out](search/TASKS.md#q4)
 - [ ] [Q5 — /search, signed in](search/TASKS.md#q5)
 - [ ] [Q6 — Landing pages and the sitemap](search/TASKS.md#q6)
