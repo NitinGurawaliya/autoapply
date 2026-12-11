@@ -43,11 +43,23 @@ Owner, 12 Dec: the journey prototype is the spec, "make the app fit like the des
 - Done 12 Dec: resume page: hello (face 92, only with no profile), upload with two promises, reading (scan band, 4 facts tick from GET /api/profile 0.6 s apart); confirm: "This is you?" 4 rows, That's me / Fix something (old editor), notice and pay kept as standing answers; daily-reveal: wow face, "Checked N open jobs", count 0→fits, best 4, Start swiping (arc removed). New `src/app/onboarding/journey.tsx`. Checked at 390 light and dark on the t12 test account (read mocked client-side; the count via a temp page: no daily set without the Vertex key); 0 ui-lint hits.
 
 <a id="d5"></a>
-## D5 — Resume first, sign in at the first Apply
+## D5 — Resume first, sign in before the first swipe
 
-- **Do:** as D0's TDD decides (guest session, the two questions and the WhatsApp sheet before the first swipe, the move to the user); splits into D5a and D5b (TDD §10) once approved.
-- **Design:** D0; `design/journey.html` Onboarding and the sign-in sheet.
-- **Done when:** as D0's TDD tests it (§7): signed out, a resume shows the count and the top cards; Start swiping asks the two things and the number, the code signs in and the deck opens; an unsigned guest's resume is gone after a day.
+Split in two (D0's TDD §10). D5a first; D5b builds on it.
+
+<a id="d5a"></a>
+## D5a — The guest and the claim
+
+- **Do:** `prisma/schema.prisma` + `prisma/migrations/20261212000000_guest/migration.sql` (`GuestSession`, `User.createdVia` `guest`; by hand, `prisma migrate deploy` only), `src/lib/guest.ts`, `src/modules/guest/{index,store,claim,sweep,limits}.ts`, `src/app/api/guest/{resume,profile,answers}/route.ts`, `src/app/api/guest/route.ts` (DELETE), `src/app/api/auth/phone/verify/route.ts` (the claim), `src/lib/auth.ts` (Google `signIn` claim), `src/worker/handlers/guest.ts`, `src/worker/index.ts`, `src/worker/schedule.ts` (`guest-warm`, `guest-sweep`), `src/modules/jobs/warm.ts` and every other loop over users skipping guests, `config/rules.json` + `src/modules/governance` (`guestRules()`), `scripts/guest-test.ts`, `scripts/guest-pii-test.ts`; ARCHITECTURE §3, §4, §6.26 Y11, §7, §9, §11 (TDD §4.14). No pages.
+- **Design:** `docs/journey/TDD.md` §3, §4.1–4.4, §4.6–4.13, §6, §7, §11.
+- **Done when:** `guest-test` and `guest-pii-test` print PASS (TDD §7: the cookie finds the guest, `getCurrentUser` null and `/api/swipes` 401 for a guest, claim into a new and an existing number, the 24 h sweep removes every row and the `FileBlob`, a claimed user is never swept, the upload limits refuse); the loops skipping guests listed in the Done line; one guest's token cost measured; typecheck and lint pass.
+
+<a id="d5b"></a>
+## D5b — The screens signed out
+
+- **Do:** `src/proxy.ts`, `src/app/onboarding/resume/*`, `src/app/onboarding/confirm/*` (a guest viewer, "Start over", the count and the top cards view only, the sheet), `src/components/patterns/sign-in-sheet.tsx`, `src/app/privacy/page.tsx` (the guest paragraph); ARCHITECTURE §6.1.
+- **Design:** `docs/journey/TDD.md` §4.5, §4.6, §5; `design/journey.html` Onboarding and the sign-in sheet.
+- **Done when:** the TDD §7 manual run on the dev server with a test number: signed out, upload → this is you → the count and cards → Start swiping → the two answers → the code → the deck signed in, a right swipe on the mock job applies; the same number in a second browser moves into the account; screenshots at 390 px light and dark; typecheck and lint pass.
 
 <a id="d6"></a>
 ## D6 — The feed talks: Wingman's line, the reactions, the end of the list
