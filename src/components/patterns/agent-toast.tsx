@@ -1,15 +1,49 @@
 import Link from "next/link";
 import { cn } from "cn";
 import { AccentPill } from "@/components/ui/chip";
+import { WingmanFace, type Expression } from "@/components/brand/face";
 import { AgentAvatar, AgentStatus } from "@/components/patterns/agent-status";
 import { explainOutcome } from "@/lib/explain";
 import { STAGES, statusMeta } from "@/lib/status-meta";
+
+/** Wingman's reaction to a swipe (D6, design/personality-app.html section 4): to an Apply by its score, or to a Skip. */
+export type Reaction = { kind: "apply"; score: number } | { kind: "skip" };
+
+/** Wide eyes at 85 and up, a wink at 80 to 84, happy below; the side-eye on a Skip. */
+export function reactionFace(reaction: Reaction): Expression {
+  if (reaction.kind === "skip") return "side";
+  return reaction.score >= 85 ? "wow" : reaction.score >= 80 ? "wink" : "happy";
+}
+
+/** The line that goes with the face (design/journey.html, react()). */
+export function reactionLine(reaction: Reaction, company: string) {
+  if (reaction.kind === "skip") return "Skipped. I'll show fewer like this.";
+  const { score } = reaction;
+  const words = score >= 80 ? "Good pick. On it." : score >= 75 ? "A solid fit. On it." : "A stretch, but I'll make the case.";
+  return `${company}, ${score}. ${words}`;
+}
+
+/** The face and its line: the toast's first moment after a swipe, before the agent's own words take over. */
+function ReactionBody({ reaction, company, detail }: { reaction: Reaction; company: string; detail?: string }) {
+  return (
+    <div role="status" aria-live="polite" className="flex min-w-0 flex-1 items-center gap-3" data-reaction={reactionFace(reaction)}>
+      {/* On the toast the face is flipped, a paper tile with ink eyes (design/journey.html .toast .face), so it shows on ink. */}
+      <WingmanFace expression={reactionFace(reaction)} size={32} className="[--face-eye:var(--inverse)] [--face-ring:none] [--face:var(--inverse-foreground)]" />
+      <span className="flex min-w-0 flex-col gap-px">
+        <span className="truncate type-body font-medium">{reactionLine(reaction, company)}</span>
+        {detail ? <span className="truncate type-meta opacity-75">{detail}</span> : null}
+      </span>
+    </div>
+  );
+}
 
 /**
  * The dark card that drops in after a right swipe: the agent at work on that application, in its own words, until the
  * outcome. In progress: "Applying to X" and the stage (`stage` 0 getting ready to 3 sent). Sent: "Sent to X". Needs you:
  * the lime "Needs you" and "Answer". Didn't go through (blocked, failed, cancelled): a dashed outline and why.
  * `href` is null until the swipe is saved (no application yet); the caller decides when it shows and hides.
+ * `reaction` (D6): while set, an application still in progress shows Wingman's face and line for the swipe instead; a
+ * Skip's reaction is the whole card, with nothing to open.
  */
 export function AgentToast({
   company,
@@ -19,6 +53,7 @@ export function AgentToast({
   detail,
   href,
   visible,
+  reaction = null,
   className,
 }: {
   company: string;
@@ -29,6 +64,7 @@ export function AgentToast({
   detail?: string;
   href: string | null;
   visible: boolean;
+  reaction?: Reaction | null;
   className?: string;
 }) {
   const group = statusMeta(status).group;
@@ -56,6 +92,9 @@ export function AgentToast({
         </span>
       </div>
     );
+  } else if (reaction) {
+    body = <ReactionBody reaction={reaction} company={company} detail={reaction.kind === "apply" ? STAGES[at] : undefined} />;
+    if (reaction.kind === "skip") action = null;
   } else {
     body = <AgentStatus className="min-w-0 flex-1" text={`Applying to ${company}`} detail={STAGES[at]} active onInverse />;
   }
@@ -67,7 +106,7 @@ export function AgentToast({
     className,
   );
 
-  if (!href) {
+  if (!href || reaction?.kind === "skip") {
     // The swipe is still being saved: nothing to open yet.
     return (
       <div aria-hidden={!visible} data-agent-toast="" data-status={status} className={classes}>

@@ -108,6 +108,8 @@ export type FeedJob = {
   learnedNote: string | null;
   /** The requirement line the fit verdict rests on (fit.ts, RELEVANCE_FIT, P6), shown on the job page; null otherwise. */
   quote: string | null;
+  /** The form's field count when its questions were read from the board (Job.questions); null when unknown (D6). */
+  formFields?: number | null;
 };
 
 /** One part of the match score, out of its maximum, with what it measured (Phase M4). */
@@ -697,6 +699,8 @@ export type FeedRow = {
   kind: string | null;
   flags: string[];
   readingCurrent: boolean;
+  /** The application form's field count, when its questions were read from the board (Job.questions); null otherwise. */
+  formFields?: number | null;
 };
 
 /** The SQL regex for mentions(): the skill as literal text between two non-word characters (or the text's ends). */
@@ -791,6 +795,7 @@ export async function feedRows(input: {
              j."companyId", c."employerId", c.name AS company, c.stage, c."logoUrl", j.track, j.seniority, j."firstSeenAt", coalesce(h.hits, '{}') AS hits,
              j.skills, j."skillsRequired", j."skillsHash", j."salaryMin", j."salaryMax", j."salaryCurrency", j."salaryPeriod",
              j."roleFamily", j.kind, j.flags, j."readingCurrent",
+             CASE WHEN jsonb_typeof(j.questions) = 'array' THEN jsonb_array_length(j.questions) END AS "formFields",
              CASE WHEN ${input.vector}::text IS NULL OR j.embedding IS NULL THEN NULL
                   ELSE (((1 - (j.embedding <=> ${input.vector}::halfvec)) - ${scale.b}::float8) / ${scale.a}::float8)::float8 END AS similarity
       FROM "Job" j
@@ -1068,6 +1073,7 @@ async function scoreFeed(userId: string, filters: FeedFilters, view: FeedView, e
         // The family a skip is counted in (trackOf, the swipe's own Swipe.family), so a line acts on the jobs it learned from.
         learnedNote: learnedNotes.size > 0 ? (learnedNotes.get(trackOf(job) ?? "") ?? (job.readingCurrent && job.kind ? learnedNotes.get(`kind:${job.kind}`) : undefined) ?? null) : null,
         quote: judgements.get(job.id)?.quote ?? null,
+        formFields: job.formFields ?? null,
       };
     })
     .filter((job) => job.mock || job.score >= minScore)
@@ -1143,6 +1149,7 @@ async function scoreFeed(userId: string, filters: FeedFilters, view: FeedView, e
       salary: job.salary,
       learnedNote: job.learnedNote,
       quote: job.quote,
+      formFields: job.formFields,
       // Ranking only: the number the user sees stays the honest match score. A learned line (P8) lowers the rank too.
       rank: job.score + job.verdict.nudge - (job.learnedNote ? LEARNED_RANK : 0),
     }))

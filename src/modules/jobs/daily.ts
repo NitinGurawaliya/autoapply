@@ -199,6 +199,8 @@ export type DailyView = {
   next: number;
   /** The day's reveal (Phase R) while it is unseen: what the agent did, and whether to play it in full. Null once seen. */
   reveal: DailyReveal | null;
+  /** How many open jobs the agent read to build the set (its stats), for the end of the list (D6); null without stats. */
+  read: number | null;
 };
 
 export type DailyReveal = { stats: DailyStats; full: boolean };
@@ -247,6 +249,7 @@ export async function dailyView(userId: string): Promise<DailyView | null> {
   const reveal = set.stats && !set.revealedAt && set.jobIds.filter(open).length >= 2 ? { stats: set.stats, full: await revealIsFull(userId) } : null;
   return {
     reveal,
+    read: set.stats?.read ?? null,
     jobs: set.jobIds.slice(0, released).filter(open).map((id) => byId.get(id)!),
     total: set.jobIds.length,
     released,

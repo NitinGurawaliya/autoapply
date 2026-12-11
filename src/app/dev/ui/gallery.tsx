@@ -374,7 +374,7 @@ function Patterns() {
         <Section title="Job card">
           <div className="relative mt-4.5 grid grid-cols-[minmax(0,1fr)]">
             <article className="relative h-115">
-              <JobCard job={JOB} />
+              <JobCard job={{ ...JOB, formFields: 23 }} />
             </article>
           </div>
           <div className="relative mt-4.5 grid grid-cols-[minmax(0,1fr)]">
@@ -389,6 +389,7 @@ function Patterns() {
                   isNew: true,
                   board: "Lever",
                   detailHref: "#",
+                  formFields: 34,
                 }}
               />
             </article>
@@ -403,6 +404,10 @@ function Patterns() {
           <DeckDemo />
         </Section>
         <Section title="After-swipe toast">
+          <AgentToast company="Lumen Pay" stage={0} href={null} visible reaction={{ kind: "apply", score: 88 }} />
+          <AgentToast company="Kite Analytics" stage={0} href={null} visible reaction={{ kind: "apply", score: 84 }} />
+          <AgentToast company="Tessera" stage={0} href={null} visible reaction={{ kind: "apply", score: 72 }} />
+          <AgentToast company="" stage={0} href={null} visible reaction={{ kind: "skip" }} />
           <AgentToast company="Lumen Pay" stage={0} href={null} visible />
           <AgentToast company="Lumen Pay" stage={1} status="inspecting" href="#" visible />
           <AgentToast company="Lumen Pay" stage={3} status="submitted" href="#" visible />

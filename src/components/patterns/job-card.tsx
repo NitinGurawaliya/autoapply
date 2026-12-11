@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { cn } from "cn";
 import { CompanyMark, type FitTier } from "@/components/ui/marks";
+import { WingmanFace } from "@/components/brand/face";
 
 /** One height for every card, whatever the job says: the deck keeps its shape from card to card (Phase M6). */
 export const CARD_HEIGHT = "h-[clamp(440px,calc(100dvh-330px),490px)]";
@@ -38,7 +39,12 @@ export type JobCardData = {
   detailHref?: string;
   /** What the feed learned from the user's skips about this job's family (P8): "You skip most Data engineering roles". */
   learned?: string | null;
+  /** The application form's field count, when its questions were read from the board; null when unknown (D6). */
+  formFields?: number | null;
 };
+
+/** A form this long gets Wingman's side-eye (design/personality-app.html section 4). */
+export const LONG_FORM_FIELDS = 30;
 
 // A skill line's room at 390 px: the card's 310 px of content less the widest label ("Not on resume", 102 px) and its
 // 12 px gap. The labels share one grid column sized to the longest (e2e finding 1, 18 Nov: a fixed 72 px column let
@@ -101,11 +107,11 @@ export function JobCardSkeleton({ className }: { className?: string }) {
 const More = ({ n }: { n: number }) => (n > 0 ? <span className="type-meta text-muted-foreground tabular-nums"> +{n}</span> : null);
 
 /**
- * The swipe card (design/craft-b2.html, Phase O4): the score large and light in the accent, the role, the place on its
- * own line with years and pay under it, the score's parts as one split bar, the job's skills against the candidate's
- * as plain text, and one reason. Meaning by form: a required skill the candidate lacks is underlined dashed, a
- * nice-to-have one is grey. Every card keeps the same frame: names and titles are cut, a skill line ends in "+n".
- * Stamps come from the deck, which animates them.
+ * The swipe card (design/journey.html Feed, D6): the company with its board and age, the score large in the accent, the
+ * role, one line of place, years and pay, the job's skills against the candidate's as plain text, and Wingman's line at
+ * the foot: why it fits and what it will do. Meaning by form: a required skill the candidate lacks is underlined
+ * dashed, a nice-to-have one is grey. Every card keeps the same frame: names and titles are cut, a skill line ends in
+ * "+n". Stamps come from the deck, which animates them.
  */
 export function JobCard({ job, stamps }: { job: JobCardData; stamps?: ReactNode }) {
   const why = /[.!?]$/.test(job.why) ? job.why : `${job.why}.`;
@@ -116,53 +122,42 @@ export function JobCard({ job, stamps }: { job: JobCardData; stamps?: ReactNode 
   const missing = skills ? fitLine([...skills.missing, ...(skills.mentioned ?? [])], 3) : null;
   const required = new Set(skills?.missing ?? []);
   const missingLabel = skills?.split && skills.missing.length > 0 ? "Missing" : "Not on resume";
-  const second = [job.experience.label, job.salary].filter(Boolean);
+  const posted = job.posted.replace(/^Posted /, "");
+  const fields = job.formFields && job.formFields > 0 ? job.formFields : null;
+  const long = fields !== null && fields >= LONG_FORM_FIELDS;
   return (
-    <div className="relative box-border flex h-full flex-col overflow-hidden rounded-card bg-surface p-6 shadow-lift">
-      <div className="flex items-start gap-3">
+    <div className="relative box-border flex h-full flex-col overflow-hidden rounded-card bg-surface p-5 shadow-lift">
+      <div className="flex items-center gap-3">
         <CompanyMark name={job.company} logoUrl={job.logoUrl} size={40} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate type-body font-semibold">{job.company}</span>
-          {job.board ? <span className="truncate type-meta text-muted-foreground">via {job.board}</span> : null}
+          <span className="truncate type-body leading-tight font-semibold">{job.company}</span>
+          <span className="flex min-w-0 items-center gap-1.5 type-meta text-muted-foreground">
+            <span className="truncate">{[job.board ? `via ${job.board}` : null, posted].filter(Boolean).join(" · ")}</span>
+            {job.isNew ? <span className="flex-none font-semibold text-foreground">New</span> : null}
+          </span>
         </div>
         <div className="flex flex-none flex-col items-end" aria-label={`${job.score} match`}>
           <span className="type-score text-brand-text">{job.score}</span>
-          <span className="mt-1.5 type-meta text-muted-foreground">match</span>
+          <span className="mt-1 type-meta text-muted-foreground">match</span>
         </div>
       </div>
 
-      <h2 className="m-0 mt-6 line-clamp-2 type-heading break-words" title={job.role}>
+      <h2 className="m-0 mt-4 line-clamp-2 text-2xl leading-[1.12] font-semibold tracking-tight break-words" title={job.role}>
         {job.role}
       </h2>
-      <p className="m-0 mt-2 flex items-center gap-2 type-meta text-muted-foreground">
-        {job.posted}
-        {job.isNew ? <span className="font-semibold text-foreground">New</span> : null}
+      <p className="m-0 mt-1.5 truncate type-body text-muted-foreground" title={[job.where, job.experience.label, job.salary].filter(Boolean).join(" · ")}>
+        {job.where}
+        {" · "}
+        <span className={cn(job.experience.over && "text-foreground underline decoration-dashed decoration-1 underline-offset-4")}>{job.experience.label}</span>
+        {job.salary ? ` · ${job.salary}` : null}
       </p>
 
-      <div className="mt-4 min-w-0">
-        <p className="m-0 truncate type-body font-medium" title={job.where}>{job.where}</p>
-        <p className="m-0 truncate type-body text-muted-foreground">
-          <span className={cn(job.experience.over && "text-foreground underline decoration-dashed decoration-1 underline-offset-4")}>{second[0]}</span>
-          {second[1] ? ` · ${second[1]}` : null}
-        </p>
-      </div>
-
-      {job.parts && job.parts.length > 0 ? (
-        <div className="mt-4 flex h-1 gap-1" title={job.parts.map((part) => `${part.label} ${part.points} of ${part.max}`).join(", ")}>
-          {job.parts.map((part) => (
-            <span key={part.label} className="relative overflow-hidden rounded-xs bg-track" style={{ flex: part.max }}>
-              <span className="absolute inset-y-0 left-0 rounded-xs bg-bar" style={{ width: `${Math.round((100 * part.points) / Math.max(1, part.max))}%` }} />
-            </span>
-          ))}
-        </div>
-      ) : null}
-
       {skills && have && missing ? (
-        <div className="mt-6 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-2 border-t border-line pt-4">
+        <div className="mt-4 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1.5 border-t border-line pt-3.5">
           <SkillLine label="You have">
             {have.shown.length > 0 ? (
               <>
-                {have.shown.join(", ")}
+                <span className="font-medium">{have.shown.join(", ")}</span>
                 <More n={have.more} />
               </>
             ) : (
@@ -187,30 +182,42 @@ export function JobCard({ job, stamps }: { job: JobCardData; stamps?: ReactNode 
         </div>
       ) : null}
 
-      {/* The link sits beside the reason, not inside it: in the clamped paragraph it fell on a hidden third line (e2e 18 Nov). */}
-      <div className="mt-auto flex items-end gap-3 pt-4">
-        {job.learned ? (
-          // The learned note under the reason (P8); the reason keeps one line so the card keeps its height.
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <p className="m-0 truncate type-body text-muted-foreground" title={why}>{why}</p>
-            <p className="m-0 truncate type-meta text-muted-foreground" title={job.learned}>{job.learned}</p>
+      {/* Wingman's line (D6, design/journey.html Feed): why it fits, then what it will do, with the form's size when the
+          board's questions were read. A form of 30 or more fields gets the side-eye. */}
+      <div className="mt-auto flex flex-col gap-2 pt-3">
+        {job.learned ? <p className="m-0 truncate type-meta text-muted-foreground" title={job.learned}>{job.learned}</p> : null}
+        <div className="flex items-end gap-2">
+          <WingmanFace expression={long ? "side" : "idle"} size={32} />
+          <div className="min-w-0 flex-1 rounded-control rounded-bl-xs bg-sunk px-3 py-2.5 text-sm leading-snug" data-wingman-line="">
+            <p className="m-0 line-clamp-3 text-pretty [@media(max-height:790px)]:line-clamp-2" title={why}>{why}</p>
+            <p className="m-0">
+              {fields !== null ? (
+                <>
+                  <b className="font-semibold text-brand-text">Their form is {fields} fields.</b>
+                  {long ? " Ugh." : null} I&apos;ll do them.
+                </>
+              ) : (
+                <>I&apos;ll do the form.</>
+              )}
+              {job.detailHref ? (
+                <>
+                  {" "}
+                  <Link
+                    href={job.detailHref}
+                    draggable={false}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    // The card itself opens the job on a tap: stop here so the page is not pushed twice.
+                    onClick={(event) => event.stopPropagation()}
+                    // From 1024 px up the job's page is beside the card (design/desktop.html), so the link is not shown.
+                    className="font-medium whitespace-nowrap text-foreground underline decoration-1 underline-offset-4 lg:hidden"
+                  >
+                    Details
+                  </Link>
+                </>
+              ) : null}
+            </p>
           </div>
-        ) : (
-          <p className="m-0 line-clamp-2 min-w-0 flex-1 type-body text-pretty text-muted-foreground [@media(max-height:790px)]:line-clamp-1">{why}</p>
-        )}
-        {job.detailHref ? (
-          <Link
-            href={job.detailHref}
-            draggable={false}
-            onPointerDown={(event) => event.stopPropagation()}
-            // The card itself opens the job on a tap: stop here so the page is not pushed twice.
-            onClick={(event) => event.stopPropagation()}
-            // From 1024 px up the job's page is beside the card (design/desktop.html), so the link is not shown.
-            className="flex-none type-body font-medium text-foreground underline decoration-1 underline-offset-4 lg:hidden"
-          >
-            Details
-          </Link>
-        ) : null}
+        </div>
       </div>
       {stamps}
     </div>
