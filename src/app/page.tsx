@@ -3,17 +3,16 @@ import { unstable_cache } from "next/cache";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { Wings } from "@/components/brand/logo";
-import { CompanyMark } from "@/components/ui/marks";
 import { JsonLd } from "@/components/patterns/json-ld";
 import { Reassurances, SiteFooter, SiteHeader, Starts, StickyStart, Wrap } from "@/components/site/chrome";
 import { HeroDeck, type DeckCard } from "@/components/site/hero-deck";
-import { Boards, Features, FromTheBlog, Hiring, HowItWorks, InCharge, Numbers, Questions, RecentlySent, TwoWays, WhatsAppSection } from "@/components/site/landing";
+import { Boards, Features, FromTheBlog, Hiring, HowItWorks, InCharge, Numbers, Questions, WhatsAppSection } from "@/components/site/landing";
 import { allPosts } from "@/lib/content";
 import { daysSince, postedLabel } from "@/lib/job-facts";
 import { absoluteUrl } from "@/lib/job-slug";
 import { WHATSAPP_QR_FOR, whatsappDisplay, whatsappStartUrl } from "@/lib/site";
 import { letterCounts, topEmployers } from "@/modules/jobs/employer-pages";
-import { deckJobs, landingStats, recentlySent } from "@/modules/landing";
+import { deckJobs, landingStats } from "@/modules/landing";
 
 // "/" for a signed-out visitor (design/landing.html, docs/tasks/11-landing.md L1). The proxy sends a signed-in user to
 // the feed or to onboarding before this renders. Everything counted here is read from our own tables and kept for
@@ -36,16 +35,16 @@ const experienceLabel = (years: number | null) => (years == null ? "Years not st
 
 const landingData = unstable_cache(
   async () => {
-    const [stats, deck, sent, letters, employers] = await Promise.all([landingStats(), deckJobs(4), recentlySent(5), letterCounts(), topEmployers(12)]);
+    const [stats, deck, letters, employers] = await Promise.all([landingStats(), deckJobs(4), letterCounts(), topEmployers(8)]);
     const cards: DeckCard[] = deck.map((job) => ({ id: job.id, title: job.title, company: job.company, logoUrl: job.logoUrl, location: job.location.charAt(0).toUpperCase() + job.location.slice(1), experience: experienceLabel(job.experienceMin), posted: postedLabel(daysSince(job.postedAt)) }));
-    return { stats, cards, sent, employers, companies: letters.reduce((sum, row) => sum + row.count, 0) };
+    return { stats, cards, employers, companies: letters.reduce((sum, row) => sum + row.count, 0) };
   },
-  ["landing-page-v2"],
+  ["landing-page-v3"],
   { revalidate: 600 },
 );
 
 export default async function LandingPage() {
-  const { stats, cards, sent, employers, companies } = await landingData();
+  const { stats, cards, employers, companies } = await landingData();
   const minutes = Math.max(1, Math.round((stats.medianSeconds ?? 180) / 60));
   const count = (n: number) => n.toLocaleString("en-IN");
   // The scan code is a file drawn for one link (lib/site.ts): shown only while it is there and still the right one.
@@ -78,16 +77,9 @@ export default async function LandingPage() {
               <Starts />
               <Reassurances className="mt-4" />
               {stats.sent > 0 ? (
-                <div className="mt-8 flex items-center gap-3.5 type-body text-muted-foreground">
-                  <span aria-hidden="true" className="flex">
-                    {sent.slice(0, 5).map((row, index) => (
-                      <CompanyMark key={`${row.company}-${index}`} name={row.company} logoUrl={row.logoUrl} size={36} tone="subtle" className={index ? "-ml-2 ring-2 ring-background" : "ring-2 ring-background"} />
-                    ))}
-                  </span>
-                  <span>
-                    <span className="font-semibold text-foreground">{count(stats.sent)} applications sent</span> to {count(stats.companies)} companies so far
-                  </span>
-                </div>
+                <p className="m-0 mt-8 type-body text-muted-foreground">
+                  <span className="font-semibold text-foreground">{count(stats.sent)} applications sent</span> to {count(stats.companies)} companies so far
+                </p>
               ) : null}
             </div>
             <div className="relative py-6">
@@ -103,7 +95,6 @@ export default async function LandingPage() {
             </div>
           </section>
 
-          <RecentlySent rows={sent} />
           <Numbers
             items={[
               { value: count(stats.sent), label: "applications sent" },
@@ -113,9 +104,8 @@ export default async function LandingPage() {
             ]}
           />
           <Boards />
-          <WhatsAppSection number={whatsappDisplay()} qr={qr} />
-          <TwoWays />
           <HowItWorks minutes={minutes} />
+          <WhatsAppSection number={whatsappDisplay()} qr={qr} />
           <Features />
         </Wrap>
         <InCharge />

@@ -1,12 +1,11 @@
 import { db } from "@/lib/db";
 
 // What the public landing page ("/", signed out) shows from our own data (docs/tasks/11-landing.md, L1): counts, the
-// jobs in the hero's deck and the last applications sent. Jobs and companies only: nothing here reads a person's
+// jobs in the hero's deck. Jobs and companies only: nothing here reads a person's
 // name, resume, answers or contact details, and test profiles (which only ever run on the mock forms) are left out.
 
 export type LandingStats = { sent: number; companies: number; questions: number; medianSeconds: number | null; openJobs: number; newToday: number };
 export type DeckJob = { id: string; title: string; location: string; experienceMin: number | null; postedAt: Date; company: string; logoUrl: string | null };
-export type SentRow = { title: string; company: string; logoUrl: string | null; submittedAt: Date };
 
 const OPEN_INDIA = `j."closedAt" IS NULL AND j.eligibility IN ('india', 'remote_india')`;
 
@@ -50,19 +49,4 @@ export async function deckJobs(n = 4): Promise<DeckJob[]> {
     ) picked ORDER BY "postedAt" DESC LIMIT $1`,
     n,
   );
-}
-
-/** The last applications sent, one per company: the job and the company, never who sent it. */
-export async function recentlySent(n = 5): Promise<SentRow[]> {
-  const rows = await db.$queryRawUnsafe<SentRow[]>(`
-    SELECT j.title, coalesce(e.name, c.name) AS company, coalesce(e."logoUrl", c."logoUrl") AS "logoUrl", a."submittedAt"
-    FROM "Application" a
-    JOIN "Profile" p ON p."userId" = a."userId" AND p."isTest" = false
-    JOIN "Job" j ON j.id = a."jobId"
-    JOIN "Company" c ON c.id = j."companyId"
-    LEFT JOIN "Employer" e ON e.id = c."employerId"
-    WHERE a.status = 'submitted' AND a."submittedAt" IS NOT NULL AND length(j.title) <= 44
-    ORDER BY a."submittedAt" DESC LIMIT 40`);
-  const seen = new Set<string>();
-  return rows.filter((row) => (seen.has(row.company) ? false : (seen.add(row.company), true))).slice(0, n);
 }

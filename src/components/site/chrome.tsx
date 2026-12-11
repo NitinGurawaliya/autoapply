@@ -73,7 +73,7 @@ export function Starts({ className }: { className?: string }) {
       <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-3.5">
         <WhatsAppStart lead className="lg:hidden" />
         <WhatsAppStart className="hidden lg:inline-flex" />
-        <span className="type-meta text-muted-foreground lg:max-w-72">Send your resume in a chat. No sign-up: your number is your account.</span>
+        <span className="type-meta text-muted-foreground lg:max-w-72">No sign-up. Send your resume in a chat.</span>
       </div>
     </div>
   );
