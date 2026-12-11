@@ -11,8 +11,9 @@ Goals
    through results, open a job's page. Fast: under 300 ms for a search on production data.
 2. Landing pages a search engine can index, one per common search ("Python developer jobs in Bengaluru",
    "Jobs in Pune"), the way jobsinblr's city hubs bring it visitors.
-3. Signed in: each result shows the user's match where the app has worked it out, and "Apply with agent".
-4. Naukri per company: a company's Naukri jobs counted and listed with its other jobs (needs the decision in 4.2).
+3. Signed in: every filter and page, Naukri listings too, each result with the user's match where the app has worked
+   it out, and "Apply with agent". Signed out: a preview (4.2).
+4. Naukri per company: a company's Naukri jobs counted on its page, and listed for signed-in users (4.2).
 
 Non-goals: a new job source; changing the feed, the daily set or matching; LinkedIn; an external search service.
 
@@ -60,20 +61,30 @@ the signed-in feed until Q5 makes `/search` its replacement.
   Gurugram counted in delhi-ncr). Set at store (`storeJobs`) and backfilled. GIN index.
 - `pg_trgm` index on `Employer.name` for the company box.
 
-### 4.2 Naukri on public pages (owner decision, open)
-- Option 1, signed-in only (as now, widened): `/search` shows Naukri jobs only to a signed-in user who connected Naukri,
-  as the feed does; company pages count and list them for that user only. Public pages stay ATS-only.
-- Option 2, public: drop Naukri from `PRIVATE_SOURCES` for listing (title, company, place, experience, posted, a link to
-  our `/j/[slug]`), as jobsinblr shows them. More pages to index and fuller company pages; the listings are Naukri's
-  content republished, and a public page that does so is more exposure than a signed-out read (ARCHITECTURE 6.20 keeps
-  Naukri to job listings read for users).
-- Recommendation: Option 1 now; Option 2 only on the owner's explicit decision.
+### 4.2 Who sees what (owner decision, 11 Dec)
+The page exists to show how big and how well read our database is (role family, level, skills, city and pay from the
+model's reading of every job), without handing it to a scraper.
+- **Signed out: a preview**, for Google and new visitors. `/search` and the landing pages (`/search/[hub]`) show the
+  total count, the counts beside every filter and the top 20 results; no page 2 (a "Sign in to see all N" card ends the
+  list), no open API. Naukri and Hirist listings are never shown on a public page, but the counts include them (the
+  database's size is the point). A search whose results are all private shows the count and the sign-in card.
+  A per-visitor limit: 30 searches an hour per visitor id (`lib/visitor.ts`), else per IP (`lib/rate-limit.ts`).
+- **Signed in: the full search**, every filter and page (to 50), Naukri listings included for every signed-in user
+  whether or not they connected Naukri (owner: "for all users its ok to show all naukri jobs", kept behind sign-in so
+  the database cannot be read whole); the user's match where the app has worked it out; "Apply with agent". A
+  per-account limit of 300 result pages a day.
+- Company pages follow the same rule (Q7): signed out, the counts include Naukri jobs and the list does not; signed in,
+  the list does too.
+- Not chosen: Naukri listings on public pages (republishing Naukri's content where anyone can read it, ARCHITECTURE
+  6.20), and Naukri only for users who connected it (hides most of the database from most users).
 
 ### 4.3 Search (module `modules/jobs/search.ts`)
 `searchJobs(params, viewer)`, no user needed:
 - `params`: `q`, `cities[]`, `exp` (0-1, 1-3, 3-5, 5-10, 10+), `field` (tracks), `employer`, `days`, `pay`, `remote`,
   `sort` (relevance, newest), `page` (20 a page).
-- Visible sources: the public boards; Naukri too when `viewer` connected it (4.2 option 1).
+- `viewer`: `null` (signed out) or the user's id. Listed sources: the public boards; every source for a signed-in
+  viewer (4.2). Counts and facets always cover every source.
+- Signed out: page 1 only, 20 results. Signed in: `page` up to 50.
 - Order: relevance = `ts_rank_cd(search, query)` with a small boost for recency and for India; newest = `postedAt`.
   Without `q`, newest.
 - Counts (facets): city, experience band, field and top 10 companies over the same filtered set, each leaving out its
@@ -91,8 +102,10 @@ For the visible page only, the match where the app has it (`FitJudgement`, the f
 sitemap; a hub with fewer than 5 jobs is `noindex`.
 
 ### 4.6 Security and abuse
-Read-only, public columns only (`public.ts`'s set). `q` at most 80 characters, parameterised SQL. 20 a page, at most
-page 50. No personal data. Vercel's own limits; a per-IP limit only if traffic shows a need.
+Read-only, public columns only (`public.ts`'s set). `q` at most 80 characters, parameterised SQL. 20 a page; signed
+out page 1 only, signed in at most page 50. No personal data. Limits (4.2): 30 searches an hour per visitor signed out,
+300 result pages a day per account signed in, by `lib/rate-limit.ts`; over the limit the page says so (drawn in Q1).
+Naukri listings reach only signed-in viewers, so the whole database is never one unauthenticated crawl away.
 
 ### 4.7 Failures and observability
 A search that fails shows the error state with Try again; facets fail alone. Each search logs its time and result count
@@ -120,12 +133,14 @@ Behind `SEARCH_PAGES` (off in production until the owner turns it on), like `COM
 first (no reader yet), then the page, then hubs and the sitemap.
 
 ## 9. Risks
-- Naukri content on public pages (4.2).
+- A signed-in account used as a scraper: the per-account page limit (4.6) and page 50 as the last page.
 - Facet counts on a broad search may be slow: capped per facet (4.3).
 - City keys from free-text places: a job in an unknown place has no city and shows under none (counted in the check).
 
 ## 10. Decisions closed with the owner
-- Open: 4.2 (Naukri public or signed-in only); the hub lists; the look (Q1).
+- 11 Dec: who sees what (4.2): signed out a preview (counts, top 20, no paging, per-visitor limit, no Naukri listings
+  but Naukri in the counts); signed in everything, Naukri for all signed-in users, per-account limit, match, Apply.
+- Open: the hub lists; the look (Q1).
 
 ## 11. Sources
 jobsinblr.in hub API (`/api/v1/jobs/hubs/jobs-in-<city>/jobs`, owner-permitted, 9 Dec); docs/feed/TDD.md 4.3-4.4;

@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job search</title>
+<meta name="claude:search" content="A design board for a job search page: phone and desktop mockups, light and dark, of a search box, filter chips with counts by city, experience and field, job result cards with skills and an Apply button, a landing page for one search, and its loading, empty, error and limit states. Like a job board search results page.">
+<!-- Phase Q1 mockup (docs/search/TDD.md §5): /search and its landing pages, in the public company pages' look
+     (design/companies.html, design/desktop-company.html): the same tokens, mono labels, a hue per field, pill chips
+     and search, ink Apply pills. Drawn 11 Dec for the owner's OK. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap">
+<style>
+  .light {
+    --bg:#f6f4ef; --card:#fffefc; --muted:#eeebe4; --text:#1a1814; --muted-text:#77726a; --faint:#a8a39a;
+    --line:rgb(26 24 20 / 10%); --line-strong:rgb(26 24 20 / 18%); --input:rgb(26 24 20 / 22%);
+    --inv:#1a1814; --on-inv:#f6f4ef; --primary:#c2410c; --on-primary:#fffaf5; --brand-text:#b23c0b;
+    --track:rgb(26 24 20 / 8%); --bar:#1a1814; --dash:#bdb7ad; --scrim:rgb(26 24 20 / 40%);
+    --lift:0 0 0 0.5px rgb(26 24 20 / 8%), 0 1px 1px rgb(26 24 20 / 3%), 0 28px 56px -18px rgb(26 24 20 / 16%);
+  }
+  .dark {
+    --bg:#11100e; --card:#1b1916; --muted:#26231f; --text:#efebe5; --muted-text:#9d978e; --faint:#6a655e;
+    --line:rgb(239 235 229 / 9%); --line-strong:rgb(239 235 229 / 16%); --input:rgb(239 235 229 / 20%);
+    --inv:#efebe5; --on-inv:#11100e; --primary:#e2733f; --on-primary:#1a1814; --brand-text:#ec8a5a;
+    --track:rgb(239 235 229 / 9%); --bar:#efebe5; --dash:#4a453e; --scrim:rgb(0 0 0 / 60%);
+    --lift:0 0 0 0.5px rgb(255 255 255 / 6%), 0 28px 56px -18px rgb(0 0 0 / 60%), inset 0 1px 0 rgb(255 255 255 / 6%);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Schibsted Grotesk', system-ui, sans-serif; background: #d9d6cf; color: #1a1814; }
+  .page-head { padding: 24px 24px 0; }
+  .page-head h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.025em; margin: 0 0 6px; }
+  .page-head p { margin: 0 0 8px; font-size: 14px; color: #4a453e; max-width: 900px; line-height: 1.5; }
+  .page-head ul { margin: 0; padding-left: 18px; font-size: 14px; color: #3d3a35; line-height: 1.6; max-width: 900px; }
+  .switch { margin-top: 14px; display: inline-flex; padding: 4px; border-radius: 999px; background: #fffefc; gap: 4px; }
+  .switch button { border: 0; background: none; padding: 8px 16px; border-radius: 999px; font: 500 14px 'Schibsted Grotesk', sans-serif; cursor: pointer; color: #1a1814; }
+  .switch button[aria-pressed="true"] { background: #1a1814; color: #f6f4ef; }
+  .row { display: flex; flex-wrap: wrap; gap: 32px; padding: 24px; align-items: flex-start; }
+  figure { margin: 0; }
+  figcaption { font-size: 13px; color: #4a453e; margin: 0 0 10px; max-width: 390px; line-height: 1.45; }
+  figcaption b { color: #1a1814; font-weight: 600; }
+  figure.w figcaption { max-width: 760px; }
+
+  .phone { width: 390px; min-height: 780px; background: var(--bg); color: var(--text); border-radius: 24px; overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  .scroll { flex: 1; padding: 0 20px 24px; }
+  .topbar { height: 52px; display: flex; align-items: center; justify-content: space-between; }
+  .wordmark { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
+  .mark { width: 22px; height: 22px; border-radius: 6px; background: var(--primary); }
+  .text-link { font-size: 15px; color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+
+  .type-heading { font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.025em; margin: 0; }
+  .type-section { font-size: 17px; line-height: 1.35; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+  .type-body { font-size: 15px; line-height: 1.5; margin: 0; }
+  .type-meta { font-size: 13px; line-height: 1.5; color: var(--muted-text); margin: 0; }
+  .num { font-variant-numeric: tabular-nums; }
+  .crumbs { display: flex; align-items: center; gap: 4px; min-height: 44px; }
+  .crumbs .text-link { font-size: 13px; color: var(--muted-text); }
+  .crumbs svg { width: 14px; height: 14px; stroke: var(--faint); fill: none; stroke-width: 2; }
+  .label { font-family: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 11px; line-height: 1.4; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; }
+  .mono { font-family: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace; }
+
+  .stats { display: flex; gap: 32px; margin: 20px 0 0; padding: 16px 0; border-top: 0.5px solid var(--line); border-bottom: 0.5px solid var(--line); }
+  .stats div { display: flex; flex-direction: column; gap: 4px; }
+  .stats b { font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.025em; }
+  .stats span { color: var(--muted-text); }
+
+  /* The box: the company page's search pill, the one place to type. */
+  .box { height: 48px; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--input); display: flex; align-items: center; gap: 10px; padding: 0 8px 0 16px; font-size: 15px; color: var(--faint); margin-top: 16px; }
+  .box.filled { color: var(--text); }
+  .box svg { width: 18px; height: 18px; stroke: var(--faint); fill: none; stroke-width: 2; flex: none; }
+  .box .clear { margin-left: auto; width: 32px; height: 32px; border-radius: 999px; display: grid; place-items: center; }
+  .box.focus { box-shadow: inset 0 0 0 1.5px var(--text); }
+
+  /* Facets: one row per filter, its own label, chips with counts; a picked chip is ink, first in its row. */
+  .facets { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .facet .label { color: var(--muted-text); display: block; margin-bottom: 6px; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -20px; padding: 0 20px; scrollbar-width: none; }
+  .chips.wrap { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; }
+  .dchip { flex: none; height: 40px; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--input); font-size: 15px; font-weight: 500; white-space: nowrap; }
+  .dchip i { font-style: normal; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 13px; color: var(--muted-text); }
+  .dchip.on { background: var(--inv); color: var(--on-inv); box-shadow: none; }
+  .dchip.on i { color: var(--on-inv); opacity: 0.7; }
+  .dchip svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; }
+  .dchip.zero { color: var(--faint); box-shadow: inset 0 0 0 1px var(--line); }
+
+  .reshead { margin-top: 28px; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .reshead .label { color: var(--muted-text); }
+  .seg { display: inline-flex; padding: 3px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--input); background: var(--card); }
+  .seg span { height: 32px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 500; color: var(--muted-text); }
+  .seg span.on { background: var(--inv); color: var(--on-inv); }
+
+  /* A result: the company page's job card, plus the company and what the model read (level, skills). */
+  .dept-eng { --dept: #3f6b3a; } .dept-data { --dept: #2f6485; } .dept-prod { --dept: #8a5a1b; } .dept-design { --dept: #9a3d68; }
+  .dept-sales { --dept: #a4491f; } .dept-mkt { --dept: #b13a3a; } .dept-fin { --dept: #6b6a1f; } .dept-ppl { --dept: #5d4a8c; }
+  .dept-ops { --dept: #2f6d66; } .dept-other { --dept: #6b665d; }
+  .dark .dept-eng { --dept: #9bc596; } .dark .dept-data { --dept: #8fbddb; } .dark .dept-prod { --dept: #dcb27a; } .dark .dept-design { --dept: #e2a0c0; }
+  .dark .dept-sales { --dept: #e8a27e; } .dark .dept-mkt { --dept: #eba0a0; } .dark .dept-fin { --dept: #cfcf86; } .dark .dept-ppl { --dept: #bba9e6; }
+  .dark .dept-ops { --dept: #8cc9c1; } .dark .dept-other { --dept: #b3ada2; }
+  .jobs { display: flex; flex-direction: column; gap: 12px; }
+  .jcard { position: relative; background: var(--card); border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+  .jcard.active { box-shadow: 0 0 0 1px var(--line-strong), var(--lift); }
+  .jcard.active::before { content: ""; position: absolute; left: 0; top: 16px; bottom: 16px; width: 3px; border-radius: 0 3px 3px 0; background: var(--dept); }
+  .jtop { display: flex; gap: 16px; min-width: 0; flex: 1; }
+  .jtile { width: 48px; height: 48px; flex: none; border-radius: 10px; background: color-mix(in srgb, var(--dept) 20%, transparent); display: flex; align-items: center; justify-content: center; }
+  .jtile svg { width: 24px; height: 24px; stroke: var(--dept); fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .jbody { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .jdept { display: flex; align-items: center; gap: 8px; color: var(--dept); }
+  .jdept .new { color: var(--brand-text); }
+  .jbody h3 { margin: 0; font-size: 17px; line-height: 1.35; font-weight: 600; letter-spacing: -0.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .jco { font-size: 15px; line-height: 1.4; font-weight: 500; }
+  .jmeta { font-size: 13px; line-height: 1.5; color: var(--muted-text); }
+  .jmeta .pay { white-space: nowrap; margin-left: 8px; color: var(--text); font-family: 'Geist Mono', ui-monospace, monospace; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+  .tag { height: 24px; display: inline-flex; align-items: center; padding: 0 8px; border-radius: 6px; background: var(--muted); font-size: 13px; color: var(--text); }
+  .tag.hit { box-shadow: inset 0 0 0 1px var(--line-strong); background: transparent; }
+  .jright { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .score { display: flex; align-items: baseline; gap: 6px; }
+  .score b { font-size: 24px; font-weight: 600; letter-spacing: -0.025em; color: var(--brand-text); }
+  .score span { font-size: 13px; color: var(--muted-text); }
+  .apply, .state { height: 44px; width: 100%; border: 0; border-radius: 999px; font: 600 15px 'Schibsted Grotesk', sans-serif; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; white-space: nowrap; }
+  .apply { background: var(--inv); color: var(--on-inv); }
+  .jcard.active .apply { box-shadow: var(--lift); }
+  .apply .more { display: none; align-items: center; gap: 8px; }
+  .jcard.active .apply .more { display: inline-flex; }
+  .state { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .state.needs { background: var(--primary); color: var(--on-primary); box-shadow: none; }
+  .state.failed { color: var(--muted-text); box-shadow: none; border: 1px dashed var(--dash); }
+  .apply svg, .state svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; }
+
+  /* The end of a signed-out list, and every one-action panel. */
+  .gate { margin-top: 12px; background: var(--card); border-radius: 16px; box-shadow: var(--lift); padding: 20px; display: flex; flex-direction: column; gap: 6px; }
+  .gate .type-body { color: var(--muted-text); }
+  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 52px; border-radius: 10px; border: 0; font: 600 17px 'Schibsted Grotesk', sans-serif; cursor: pointer; text-decoration: none; margin-top: 12px; }
+  .btn.primary { background: var(--primary); color: var(--on-primary); }
+  .btn.outline { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--input); }
+  .btn svg { width: 18px; height: 18px; }
+  .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; min-height: 44px; }
+  .pager .off { color: var(--faint); text-decoration: none; }
+
+  .section { margin-top: 28px; }
+  .section > .type-section { margin-bottom: 10px; display: flex; align-items: baseline; justify-content: space-between; }
+  .section > .type-section .label { color: var(--muted-text); font-weight: 500; }
+  .bars { display: flex; flex-direction: column; gap: 8px; }
+  .bars div { display: grid; grid-template-columns: 76px 1fr 44px; align-items: center; gap: 10px; font-size: 13px; }
+  .bars div span:first-child { color: var(--muted-text); }
+  .bars i { display: block; height: 8px; border-radius: 6px; background: var(--track); overflow: hidden; }
+  .bars i b { display: block; height: 100%; background: var(--bar); border-radius: 6px; }
+  .bars div span:last-child { text-align: right; font-family: 'Geist Mono', ui-monospace, monospace; }
+  .list { background: var(--card); border-radius: 16px; box-shadow: var(--lift); }
+  .item { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 12px 14px; font-size: 15px; }
+  .item + .item { border-top: 0.5px solid var(--line); }
+  .item span:first-child { flex: 1; }
+  .item i { font-style: normal; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 13px; color: var(--muted-text); }
+  .chev { width: 16px; height: 16px; stroke: var(--faint); fill: none; stroke-width: 2; flex: none; }
+
+  .empty { margin-top: 48px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .empty .type-heading { font-size: 20px; }
+  .empty .btn { width: auto; padding: 0 20px; }
+  .glyph { width: 44px; height: 44px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--dash); display: flex; align-items: center; justify-content: center; margin-bottom: 4px; }
+  .glyph svg { width: 20px; height: 20px; stroke: var(--muted-text); fill: none; stroke-width: 2; }
+  .skel { background: var(--muted); border-radius: 6px; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.45; } }
+  .skeleton-card { background: var(--card); border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); padding: 16px; display: flex; gap: 14px; }
+
+  /* The filters sheet (Company, Posted, Pay stated, Remote). */
+  .sheetwrap { position: absolute; inset: 0; background: var(--scrim); display: flex; align-items: flex-end; }
+  .sheet { width: 100%; background: var(--bg); border-radius: 16px 16px 0 0; padding: 8px 20px 20px; }
+  .grab { width: 36px; height: 4px; border-radius: 6px; background: var(--line-strong); margin: 0 auto 12px; }
+  .sheet .head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+  .sheet .grp { margin-top: 16px; }
+  .sheet .grp .label { color: var(--muted-text); display: block; margin-bottom: 8px; }
+  .sheet .box { margin-top: 0; height: 44px; }
+  .opt { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 15px; border-bottom: 0.5px solid var(--line); }
+  .opt span:nth-child(2) { flex: 1; }
+  .opt i { font-style: normal; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 13px; color: var(--muted-text); }
+  .check { width: 20px; height: 20px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--input); display: grid; place-items: center; flex: none; }
+  .check.on { background: var(--inv); box-shadow: none; }
+  .check svg { width: 14px; height: 14px; stroke: var(--on-inv); fill: none; stroke-width: 2.5; }
+  .toggle { width: 44px; height: 26px; border-radius: 999px; background: var(--track); position: relative; flex: none; }
+  .toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 999px; background: var(--card); box-shadow: 0 1px 2px rgb(0 0 0 / 20%); }
+  .toggle.on { background: var(--inv); }
+  .toggle.on::after { left: 21px; background: var(--on-inv); }
+  mark { background: none; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+
+  /* Desktop, 1080 wide: the filters in a rail on the left, one result a row. */
+  .wide { width: 1144px; background: var(--bg); color: var(--text); border-radius: 12px; overflow: hidden; display: flex; justify-content: center; padding: 0 32px 40px; }
+  .wide .col { width: 1080px; }
+  .wide .topbar { height: 64px; }
+  .wide .hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; margin-top: 8px; }
+  .wide .hero h1 { font-size: 32px; line-height: 1.15; letter-spacing: -0.03em; }
+  .wide .hero .box { width: 520px; flex: none; margin: 0; }
+  .wide .stats { gap: 48px; align-items: center; }
+  .wide .stats p { margin: 0 0 0 auto; max-width: 420px; text-align: right; }
+  .split { display: grid; grid-template-columns: 248px 1fr; gap: 40px; margin-top: 28px; align-items: start; }
+  .rail { display: flex; flex-direction: column; gap: 24px; }
+  .rail .label { color: var(--muted-text); display: block; margin-bottom: 4px; }
+  .rail .opt { min-height: 36px; border: 0; gap: 10px; font-size: 15px; }
+  .rail .opt.zero { color: var(--faint); }
+  .rail .more { font-size: 13px; color: var(--muted-text); text-decoration: underline; text-underline-offset: 3px; display: inline-block; margin-top: 4px; }
+  .rail .box { height: 40px; margin: 4px 0 4px; font-size: 13px; }
+  .wide .reshead { margin-top: 0; }
+  .wide .jcard { flex-direction: row; align-items: center; gap: 24px; padding: 20px; }
+  .wide .jright { flex: none; gap: 20px; }
+  .wide .apply, .wide .state { width: auto; padding: 0 20px; flex: none; }
+  .wide .gate { flex-direction: row; align-items: center; gap: 24px; }
+  .wide .gate .btn { width: auto; padding: 0 24px; margin: 0; flex: none; }
+  .wide .asks { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 28px; }
+</style>
+</head>
+<body>
+<div class="page-head">
+  <h1>Job search</h1>
+  <p>Phase Q (docs/search/TDD.md §4.2, §5). One page over every open job we hold in India, in the public company pages' look. Signed out it is a preview: the counts and the first 20 jobs, then a sign-in card; no page 2 and no Naukri listing (the counts include them). Signed in: every filter and page, Naukri jobs too, the match where the app has worked it out, and Apply. The headline numbers are today's (78,254 open jobs, 12,930 companies); the rest are examples.</p>
+  <ul>
+    <li>The empty search is the database's front page: how many jobs, and the counts by city, experience and field the model read from every posting</li>
+    <li>Each filter is a row of chips with what picking it would give; the one picked is ink and first in its row</li>
+    <li>A result is the company page's card plus the company, and the skills the model read (the ones you searched for outlined)</li>
+    <li>A landing page (/search/python-developer-jobs-in-bengaluru) is the same page with the filters set, a title, its numbers and what those jobs ask for</li>
+  </ul>
+  <div class="switch" role="group" aria-label="Theme">
+    <button type="button" aria-pressed="true" data-theme="light">Light</button>
+    <button type="button" aria-pressed="false" data-theme="dark">Dark</button>
+  </div>
+</div>
+<div id="root" class="light"><div class="row" id="phones"></div><div class="row" id="wides"></div></div>
+
+<script>
+  const I = {
+    eng: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>',
+    data: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
+    prod: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM12 12l8-4.5M12 12L4 7.5M12 12v9"/>',
+    sales: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="0.5"/>',
+    ops: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
+    fin: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
+    other: '<rect x="4" y="8" width="16" height="11" rx="2"/><path d="M9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>',
+  };
+  const NAME = { eng: 'Engineering', data: 'Data &amp; AI', prod: 'Product', sales: 'Sales &amp; Business', ops: 'Operations', fin: 'Finance', other: 'Other roles' };
+  const svg = (p, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}">${p}</svg>`;
+  const ARROW = '<path d="M5 12h14M13 6l6 6-6 6"/>', TICK = '<path d="M5 12.5l4.5 4.5L19 7.5"/>', X = '<path d="M6 6l12 12M18 6L6 18"/>';
+  const SEARCH = '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>', CHEV = '<path d="M9 6l6 6-6 6"/>', DOWN = '<path d="M6 9l6 6 6-6"/>';
+  const G = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="currentColor" opacity=".75" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path fill="currentColor" opacity=".55" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2L6.4 14z"/><path fill="currentColor" opacity=".9" d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.8-2.8A10 10 0 0 0 3.1 7.4L6.4 10c.8-2.3 3-4.1 5.6-4.1z"/></svg>';
+
+  const bar = (link = 'Sign in') => `<div class="topbar"><span class="wordmark"><span class="mark"></span>Wingman</span><a class="text-link">${link}</a></div>`;
+  const box = (q, focus) => `<div class="box ${q ? 'filled' : ''} ${focus ? 'focus' : ''}">${svg(SEARCH)}<span>${q || 'Role, skill or company'}</span>${q ? `<span class="clear">${svg(X)}</span>` : ''}</div>`;
+  const chip = ([n, c, on, zero]) => `<span class="dchip ${on ? 'on' : ''} ${zero ? 'zero' : ''}">${n} <i class="num">${c}</i>${on ? svg(X) : ''}</span>`;
+  const facet = (label, list) => `<div class="facet"><span class="label">${label}</span><div class="chips">${list.map(chip).join('')}</div></div>`;
+  const more = (list) => `<div class="facet"><span class="label">More</span><div class="chips">${list.map(([n, c, on]) => `<span class="dchip ${on ? 'on' : ''}">${n}${c ? ` <i class="num">${c}</i>` : ''}${c ? '' : svg(DOWN)}</span>`).join('')}</div></div>`;
+
+  // A result: [dept, title, company, place, exp, age, skills, hitSkills, isNew, pay]
+  const card = ([d, t, co, place, exp, age, skills, hits = [], isNew, pay], o = {}) => {
+    const right = o.state === 'sent' ? `<span class="state">${svg(TICK)} Sent</span>`
+      : o.state === 'needs' ? `<span class="state needs">Needs you ${svg(ARROW)}</span>`
+      : o.state === 'failed' ? `<span class="state failed">Didn&rsquo;t go through</span>`
+      : `<button class="apply">Apply<span class="more">with agent ${svg(ARROW)}</span></button>`;
+    return `<article class="jcard dept-${d} ${o.active ? 'active' : ''}"><div class="jtop"><span class="jtile">${svg(I[d])}</span><div class="jbody"><span class="label jdept"><span>${NAME[d]}</span>${isNew ? '<span class="new">New</span>' : ''}</span><h3 title="${t}">${t}</h3><span class="jco">${co}</span><div class="jmeta">${[place, exp, age].filter(Boolean).join(' &middot; ')}${pay ? `<span class="pay">${pay}</span>` : ''}</div><div class="tags">${skills.map((s) => `<span class="tag ${hits.includes(s) ? 'hit' : ''}">${s}</span>`).join('')}</div></div></div><div class="jright">${o.score ? `<span class="score"><b class="num">${o.score}</b><span>match</span></span>` : '<span></span>'}${right}</div></article>`;
+  };
+  const gate = (n, wide) => `<div class="gate"><div style="flex:1"><h2 class="type-section">See all ${n} jobs</h2><p class="type-body">Sign in to page through every one and filter by company, pay and date.</p></div><a class="btn primary">${G} Continue with Google</a></div>`;
+  const reshead = (count, sorted) => `<div class="reshead"><h2 class="type-section">${count}</h2>${sorted ? `<span class="seg"><span class="${sorted === 'best' ? 'on' : ''}">Best match</span><span class="${sorted === 'new' ? 'on' : ''}">Newest</span></span>` : '<span class="label">Newest first</span>'}</div>`;
+
+  const J = {
+    saarthee: ['eng', 'Senior Platform Engineer (Python)', 'Saarthee', 'Bengaluru', '6+ yrs', '3 days ago', ['Python', 'Kubernetes', 'AWS'], ['Python']],
+    cisco: ['eng', 'Software Engineer - Python, React/Angular, Docker, Kubernetes, AWS/GCP/Azure | 8 - 11 Years', 'Cisco', 'Bengaluru', '7+ yrs', '2 days ago', ['Python', 'React', 'Docker'], ['Python'], true],
+    visa: ['data', 'Data Engineer, Payments Platform', 'Visa', 'Bengaluru', '3+ yrs', 'Posted today', ['Python', 'Spark', 'Airflow'], ['Python'], true, '&#8377;24&ndash;32L a year'],
+    bosch: ['eng', 'BGSW_2026_React &amp; Python Stack', 'Bosch', 'Bengaluru', '4+ yrs', '3 days ago', ['React', 'Python', 'SQL'], ['Python']],
+    infosys: ['data', 'Snowflake DBT / Snowflake Python Professional', 'Infosys', 'Bengaluru', '5+ yrs', 'Posted today', ['Snowflake', 'dbt', 'Python'], ['Python'], true],
+    capgemini: ['eng', 'Python Fullstack Developer', 'Capgemini', 'Bengaluru', '4+ yrs', '1 day ago', ['Python', 'Django', 'React'], ['Python'], true],
+    zscaler: ['data', 'Machine Learning Engineer, GenAI', 'Zscaler', 'Bengaluru', '5+ yrs', 'Posted today', ['Python', 'PyTorch', 'RAG'], ['Python'], true],
+    razorpay: ['ops', 'Associate, Business Operations', 'Razorpay', 'Bengaluru', 'Fresher', 'Posted today', ['Excel', 'SQL'], [], true],
+    hdfc: ['sales', 'Relationship Manager, Business Banking', 'HDFC Bank', 'Mumbai', '3+ yrs', '1 day ago', ['Sales', 'Credit'], [], true],
+    phonepe: ['fin', 'Senior Analyst, Financial Planning', 'PhonePe', 'Pune', '2+ yrs', '2 days ago', ['Excel', 'SAP'], []],
+  };
+  const CITIES = [['Bengaluru', '21,632'], ['Mumbai', '12,991'], ['Delhi NCR', '11,287'], ['Hyderabad', '10,554'], ['Pune', '9,023'], ['Chennai', '6,074'], ['Remote', '3,560'], ['Ahmedabad', '1,813'], ['Kolkata', '1,381']];
+  const EXP = [['Fresher', '14,180'], ['1&ndash;3 yrs', '11,723'], ['3&ndash;5 yrs', '14,770'], ['5&ndash;10 yrs', '28,736'], ['10+ yrs', '4,001']];
+  const FIELDS = [['Engineering', '21,480'], ['Other roles', '14,300'], ['Sales &amp; Business', '9,870'], ['Operations', '8,450'], ['Data &amp; AI', '6,390'], ['Finance', '5,210'], ['Marketing', '3,060'], ['People', '2,140'], ['Product', '1,880'], ['Design', '940']];
+  const MORE = [['Company'], ['Any time'], ['Pay stated', '114'], ['Remote only', '3,560']];
+  const PY_CITIES = [['Bengaluru', '862', true], ['Hyderabad', '431'], ['Pune', '388'], ['Delhi NCR', '302'], ['Chennai', '296'], ['Mumbai', '214']];
+  const PY_EXP = [['Fresher', '41'], ['1&ndash;3 yrs', '152'], ['3&ndash;5 yrs', '268'], ['5&ndash;10 yrs', '344'], ['10+ yrs', '57']];
+  const PY_FIELDS = [['Engineering', '519'], ['Data &amp; AI', '301'], ['Other roles', '28'], ['Product', '9'], ['Operations', '5']];
+
+  const phones = [];
+  const P = (cap, body, extra = '') => phones.push(`<figure><figcaption>${cap}</figcaption><div class="phone"><div class="scroll">${body}</div>${extra}</div></figure>`);
+
+  // 1. The empty search: the database's front page.
+  P('<b>1. /search, signed out, nothing typed.</b> The number first: every open job we hold in India, and from how many companies. Under the box, the counts the model read from each posting, by city, experience and field. Newest first; 20 jobs, then the sign-in card.',
+    `${bar()}<h1 class="type-heading" style="margin-top:8px"><span class="num">78,254</span> open jobs in India</h1><p class="type-meta" style="margin-top:6px">From <span class="num">12,930</span> companies, updated today</p>${box()}
+     <div class="facets">${facet('City', CITIES)}${facet('Experience', EXP)}${facet('Field', FIELDS)}${more(MORE)}</div>
+     ${reshead('<span class="num">78,254</span> jobs')}<div class="jobs">${card(J.razorpay)}${card(J.visa, { active: 1 })}${card(J.hdfc)}</div>
+     <p class="type-meta" style="text-align:center;margin-top:12px">Showing 20 of <span class="num">78,254</span></p>${gate('78,254')}`);
+
+  // 2. A search.
+  P('<b>2. A search, signed out.</b> &ldquo;python developer&rdquo; in Bengaluru. Each chip says what picking it would give with the rest of the search kept. With words typed, the order can be the best match or the newest. Python is outlined on the cards because it was searched for.',
+    `${bar()}${box('python developer')}
+     <div class="facets">${facet('City', PY_CITIES)}${facet('Experience', PY_EXP)}${facet('Field', PY_FIELDS)}${more([['Company'], ['Any time'], ['Pay stated', '18'], ['Remote only', '31']])}</div>
+     ${reshead('<span class="num">862</span> jobs', 'best')}<div class="jobs">${card(J.saarthee)}${card(J.cisco, { active: 1 })}${card(J.visa)}${card(J.bosch)}</div>${gate('862')}`);
+
+  // 3. Landing page.
+  P('<b>3. A landing page, signed out.</b> /search/python-developer-jobs-in-bengaluru, for Google: the same page with the filters set, a title and its numbers, what these jobs ask for (from the skills the model read), by experience, then the top 20 and other searches nearby. Under 5 jobs it is not indexed.',
+    `${bar()}<div class="crumbs"><a class="text-link">Search</a>${svg(CHEV)}</div><h1 class="type-heading">Python developer jobs in Bengaluru</h1><p class="type-meta" style="margin-top:6px">Open now at <span class="num">318</span> companies, updated today</p>
+     <div class="stats"><div><b class="num">862</b><span class="label">Open roles</span></div><div><b class="num">318</b><span class="label">Companies</span></div><div><b class="num">147</b><span class="label">New this week</span></div></div>
+     <div class="section"><h2 class="type-section">What they ask for</h2><div class="chips wrap">${[['Python', '862'], ['SQL', '311'], ['AWS', '286'], ['Django', '204'], ['REST', '197'], ['Docker', '181'], ['React', '149'], ['Kubernetes', '122'], ['Spark', '97']].map(chip).join('')}</div></div>
+     <div class="section"><h2 class="type-section">By experience</h2><div class="bars">${[['Fresher', 41], ['1&ndash;3 yrs', 152], ['3&ndash;5 yrs', 268], ['5&ndash;10 yrs', 344], ['10+ yrs', 57]].map(([n, c]) => `<div><span>${n}</span><i><b style="width:${Math.round(c / 344 * 100)}%"></b></i><span>${c}</span></div>`).join('')}</div></div>
+     ${box('python developer')}<div class="facets">${facet('City', PY_CITIES)}</div>
+     ${reshead('<span class="num">862</span> jobs', 'best')}<div class="jobs">${card(J.zscaler, { active: 1 })}${card(J.saarthee)}</div>${gate('862')}
+     <div class="section"><h2 class="type-section">Nearby searches</h2><div class="list">${[['Python developer jobs in Hyderabad', '431'], ['Python developer jobs in Pune', '388'], ['Django developer jobs in Bengaluru', '204'], ['Data engineer jobs in Bengaluru', '1,106']].map(([n, c]) => `<div class="item"><span>${n}</span><i class="num">${c}</i>${svg(CHEV, 'chev')}</div>`).join('')}</div></div>`);
+
+  // 4. Signed in.
+  P('<b>4. Signed in.</b> &ldquo;Your feed&rdquo; replaces &ldquo;Sign in&rdquo;. Every job is listed, Naukri ones too (Infosys, Capgemini), with the match where the app has worked it out and the status of any job already applied to. Pages to 50, then the search has to be narrower.',
+    `${bar('Your feed')}${box('python developer')}
+     <div class="facets">${facet('City', [['Bengaluru', '1,941', true], ['Hyderabad', '1,012'], ['Pune', '934'], ['Delhi NCR', '702']])}${facet('Experience', [['3&ndash;5 yrs', '611', true], ['Fresher', '96'], ['1&ndash;3 yrs', '402'], ['5&ndash;10 yrs', '790']])}</div>
+     ${reshead('<span class="num">611</span> jobs', 'best')}<div class="jobs">${card(J.capgemini, { score: 84, active: 1 })}${card(J.infosys, { score: 71 })}${card(J.saarthee, { state: 'sent' })}${card(J.bosch, { state: 'needs' })}</div>
+     <div class="pager"><a class="text-link off">Previous</a><span class="type-meta num">1 of 31</span><a class="text-link">Next</a></div>`);
+
+  // 5. Filters sheet.
+  P('<b>5. More filters.</b> Company (typing &ldquo;infosis&rdquo; still finds Infosys), posted, pay stated and remote, each with its count. The sheet&rsquo;s one action says how many jobs it will show.',
+    `${bar()}${box('python developer')}<div class="facets">${facet('City', PY_CITIES)}</div>`,
+    `<div class="sheetwrap"><div class="sheet"><div class="grab"></div><div class="head"><h2 class="type-section">More filters</h2><a class="text-link" style="font-size:13px;color:var(--muted-text)">Clear</a></div>
+      <div class="grp"><span class="label">Company</span>${box('infosis', true)}<div>${[['Infosys', '19', 1], ['Infosys BPM', '3'], ['Infosys Finacle', '2']].map(([n, c, on]) => `<div class="opt"><span class="check ${on ? 'on' : ''}">${on ? svg(TICK) : ''}</span><span>${n}</span><i class="num">${c}</i></div>`).join('')}</div></div>
+      <div class="grp"><span class="label">Posted</span><span class="seg"><span>Any time</span><span>24 hours</span><span class="on">3 days</span><span>A week</span></span></div>
+      <div class="grp">${[['Pay stated', '18'], ['Remote only', '31']].map(([n, c]) => `<div class="opt"><span></span><span>${n}</span><i class="num">${c}</i><span class="toggle"></span></div>`).join('')}</div>
+      <a class="btn primary">Show <span class="num">14</span> jobs</a></div></div>`);
+
+  // 6. No results.
+  P('<b>6. No results.</b> Says what was searched, then the nearest wider search that has jobs (the city dropped first, then experience, then field), with its count.',
+    `${bar()}${box('golang')}<div class="facets">${facet('City', [['Coimbatore', '0', true], ['Bengaluru', '118'], ['Hyderabad', '41'], ['Pune', '33']])}</div>
+     <div class="empty"><div class="glyph">${svg(SEARCH)}</div><h2 class="type-heading">No golang jobs in Coimbatore</h2><p class="type-body" style="color:var(--muted-text)">There are <span class="num">214</span> in all cities.</p><a class="btn outline">Search all cities</a></div>`);
+
+  // 7. Only private results, signed out.
+  P('<b>7. Every match is one only signed-in people see, signed out.</b> Naukri listings are counted but not shown on a public page. The page does not name the board; it says the jobs are there and how to see them.',
+    `${bar()}${box('sap abap')}<div class="facets">${facet('City', [['Kolkata', '38', true], ['Bengaluru', '412'], ['Pune', '233']])}</div>
+     ${reshead('<span class="num">38</span> jobs')}<div class="gate" style="margin-top:0"><h2 class="type-section">38 jobs match</h2><p class="type-body">They are shown to signed-in people. It takes one tap with Google.</p><a class="btn primary">${G} Continue with Google</a></div>`);
+
+  // 8. Loading.
+  P('<b>8. Loading.</b> The box stays as typed; chips and cards in grey. A new filter keeps the old results dimmed under the new chips instead of blanking the page.',
+    `${bar()}${box('python developer')}<div class="facets">${[0, 1, 2].map(() => `<div><div class="skel" style="height:11px;width:64px;margin-bottom:8px"></div><div style="display:flex;gap:8px">${[96, 120, 88].map((w) => `<span class="skel" style="height:40px;width:${w}px;border-radius:999px"></span>`).join('')}</div></div>`).join('')}</div>
+     <div class="skel" style="height:20px;width:40%;margin-top:28px"></div><div class="jobs" style="margin-top:12px">${[0, 1].map(() => `<div class="skeleton-card"><span class="skel" style="width:48px;height:48px;border-radius:10px;flex:none"></span><div style="flex:1"><div class="skel" style="height:12px;width:30%"></div><div class="skel" style="height:18px;width:80%;margin-top:10px"></div><div class="skel" style="height:14px;width:50%;margin-top:10px"></div><div class="skel" style="height:24px;width:70%;margin-top:10px"></div></div></div>`).join('')}</div>`);
+
+  // 9. Error.
+  P('<b>9. Could not load.</b> One line and one way out; the box and the top bar stay. A count that fails on its own just leaves its row out.',
+    `${bar()}${box('python developer')}<div class="empty" style="margin-top:72px"><div class="glyph">${svg('<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.2v.1"/>')}</div><h2 class="type-heading">That didn&rsquo;t load</h2><p class="type-body" style="color:var(--muted-text)">Check your connection and try again.</p><a class="btn outline">Try again</a></div>`);
+
+  // 10. Limit.
+  P('<b>10. Too many searches.</b> Signed out, 30 searches an hour per visitor; the page says when it opens again and how to keep going. Signed in the limit is 300 pages a day: &ldquo;You have opened 300 pages today. More tomorrow.&rdquo; with no button.',
+    `${bar()}${box('python developer')}<div class="empty" style="margin-top:72px"><div class="glyph">${svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')}</div><h2 class="type-heading">That&rsquo;s 30 searches this hour</h2><p class="type-body" style="color:var(--muted-text)">Searching opens again at 4:20 pm, or sign in to keep going now.</p><a class="btn primary">${G} Continue with Google</a></div>`);
+
+  document.getElementById('phones').innerHTML = phones.join('');
+
+  // Desktop.
+  const rail = (groups) => `<aside class="rail">${groups.map(([label, opts, extra = '']) => `<div><span class="label">${label}</span>${extra}${opts.map(([n, c, on, zero]) => `<div class="opt ${zero ? 'zero' : ''}"><span class="check ${on ? 'on' : ''}">${on ? svg(TICK) : ''}</span><span>${n}</span><i class="num">${c}</i></div>`).join('')}</div>`).join('')}</aside>`;
+  const PY_RAIL = [
+    ['City', [...PY_CITIES, ['Remote', '31']].concat([]), ''],
+    ['Experience', PY_EXP],
+    ['Field', PY_FIELDS],
+    ['Company', [['Infosys', '19'], ['Visa', '10'], ['Zscaler', '7'], ['Bosch', '7']], `<div class="box">${svg(SEARCH)}<span>Find a company</span></div>`],
+    ['Posted', [['Last 24 hours', '96'], ['Last 3 days', '238'], ['Last week', '412']]],
+    ['Also', [['Pay stated', '18'], ['Remote only', '31']]],
+  ];
+  const wides = [];
+  wides.push(`<figure class="w"><figcaption><b>11. Desktop, a search, signed out.</b> 1080 wide like the company pages. The filters move to a rail on the left, each option with its count; one result a row, read left to right. The sign-in card ends the list.</figcaption><div class="wide"><div class="col">${bar()}
+    <div class="hero"><div><h1 class="type-heading"><span class="num">78,254</span> open jobs in India</h1><p class="type-meta" style="margin-top:6px">From <span class="num">12,930</span> companies, updated today</p></div>${box('python developer')}</div>
+    <div class="split">${rail(PY_RAIL.map((g, i) => i === 1 || i === 2 ? g : g))}<div>${reshead('<span class="num">862</span> python developer jobs in Bengaluru', 'best')}<div class="jobs">${card(J.zscaler)}${card(J.cisco, { active: 1 })}${card(J.visa)}${card(J.saarthee)}${card(J.bosch)}</div><p class="type-meta" style="text-align:center;margin-top:12px">Showing 20 of <span class="num">862</span></p>${gate('862', 1)}</div></div></div></div></figure>`);
+
+  wides.push(`<figure class="w"><figcaption><b>12. Desktop, a landing page, signed in.</b> The title, its numbers and what these jobs ask for in one band; then the same rail and results. Signed in: Naukri jobs listed, the match, statuses, and pages.</figcaption><div class="wide"><div class="col">${bar('Your feed')}
+    <div class="crumbs"><a class="text-link">Search</a>${svg(CHEV)}</div><div class="hero"><div><h1 class="type-heading">Python developer jobs in Bengaluru</h1><p class="type-meta" style="margin-top:6px">Open now at <span class="num">402</span> companies, updated today</p></div>${box('python developer')}</div>
+    <div class="stats"><div><b class="num">1,941</b><span class="label">Open roles</span></div><div><b class="num">402</b><span class="label">Companies</span></div><div><b class="num">288</b><span class="label">New this week</span></div><p class="type-meta">Asked for most: <span style="color:var(--text)">Python, SQL, AWS, Django, REST, Docker</span></p></div>
+    <div class="split">${rail([['City', [['Bengaluru', '1,941', true], ['Hyderabad', '1,012'], ['Pune', '934'], ['Delhi NCR', '702'], ['Chennai', '611']]], ['Experience', [['Fresher', '96'], ['1&ndash;3 yrs', '402'], ['3&ndash;5 yrs', '611'], ['5&ndash;10 yrs', '790'], ['10+ yrs', '133']]], ['Field', [['Engineering', '1,188'], ['Data &amp; AI', '642'], ['Other roles', '81']]], ['Also', [['Pay stated', '18'], ['Remote only', '44']]]])}
+      <div>${reshead('<span class="num">1,941</span> jobs', 'best')}<div class="jobs">${card(J.capgemini, { score: 84, active: 1 })}${card(J.infosys, { score: 71 })}${card(J.zscaler, { score: 66 })}${card(J.saarthee, { state: 'sent' })}${card(J.bosch, { state: 'failed' })}</div>
+      <div class="pager"><a class="text-link off">Previous</a><span class="type-meta num">1 of 50</span><a class="text-link">Next</a></div></div></div></div></div></figure>`);
+  document.getElementById('wides').innerHTML = wides.join('');
+
+  document.querySelectorAll('.switch button').forEach(function (button) {
+    button.addEventListener('click', function () {
+      document.getElementById('root').className = button.dataset.theme;
+      document.querySelectorAll('.switch button').forEach(function (b) { b.setAttribute('aria-pressed', String(b === button)); });
+    });
+  });
+</script>
+</body>
+</html>
