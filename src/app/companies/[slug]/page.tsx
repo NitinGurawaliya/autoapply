@@ -123,6 +123,7 @@ export default async function CompanyPage({ params, searchParams }: Props) {
   const forYou = fits && matched.length > 0 && !filtered && !viewAll;
   const keepAll = fits && matched.length > 0 && !filtered;
   const pageHref = (n: number) => companyHref(employer.slug, filters, n) + (keepAll ? `${n > 1 ? "&" : "?"}view=all` : "");
+  const here = forYou ? companyHref(employer.slug, filters) : pageHref(page);
   const cards = (jobs: EmployerJobRow[]) => (
     <ul className="m-0 mt-3 flex list-none flex-col gap-2.5 p-0 lg:mt-4">
       {jobs.map((job) => {
@@ -133,7 +134,8 @@ export default async function CompanyPage({ params, searchParams }: Props) {
           <RoleCard
             key={job.id}
             title={job.title}
-            href={linked ? `${jobPath({ id: job.id, title: job.title, company: { name: job.companyName } })}?s=co` : null}
+            // Signed in, the app's own job page (it has Naukri's jobs, and Apply returns here); signed out, the public one.
+            href={user ? `/jobs/${job.id}?back=${encodeURIComponent(here)}` : linked ? `${jobPath({ id: job.id, title: job.title, company: { name: job.companyName } })}?s=co` : null}
             facts={factsOf(job).join(" · ")}
             isNew={job.isNew}
             why={why}

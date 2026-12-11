@@ -70,7 +70,12 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const view: FeedView = one(query.view) === "skipped" ? "skipped" : "new";
   const withView = (href: string) => (view === "skipped" ? `${href}${href.includes("?") ? "&" : "?"}view=skipped` : href);
   // Written like the feed's own URL (lib/feed-url.ts), so Back lands on the exact page the user left.
-  const backHref = withView(feedHref(filters, { boards: FEED_BOARDS, places: DEFAULT_PLACES, days: DEFAULT_FEED_DAYS }));
+  // Opened from a company page or search (?back=, C6): Back and Apply return there, not to the feed. Only our own
+  // /companies and /search addresses are taken.
+  const backParam = one(query.back) ?? "";
+  const backTo = /^\/(companies|search)(\/|\?|$)/.test(backParam) ? backParam : null;
+  const backHref = backTo ?? withView(feedHref(filters, { boards: FEED_BOARDS, places: DEFAULT_PLACES, days: DEFAULT_FEED_DAYS }));
+  const backLabel = backTo ? (backTo.startsWith("/search") ? "Back to search" : "Back to the company") : "Back to the feed";
 
   const [job, swipe, application, feed, profile] = await Promise.all([
     db.job.findUnique({
@@ -106,14 +111,14 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   if (!job) {
     return (
       <>
-        <BackTopBar href={backHref} label="Job" backLabel="Back to the feed" />
+        <BackTopBar href={backHref} label="Job" backLabel={backLabel} />
         <EmptyState
           art={<DeckEmptyArt />}
           title="Job not found"
           text="It may have been taken down by the company."
           actions={
             <Link href={backHref} className={buttonVariants({ variant: "primary", size: "xl", className: "w-full" })}>
-              Back to the feed
+              {backLabel}
             </Link>
           }
         />
@@ -141,7 +146,8 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const here = feed.findIndex((item) => item.id === job.id);
   const following = (here >= 0 ? feed.slice(here + 1) : feed).find((item) => item.id !== job.id);
   const nextQuery = feedQuery(filters, { boards: FEED_BOARDS, places: DEFAULT_PLACES, days: DEFAULT_FEED_DAYS });
-  const next: NextJob | null = following
+  // From a company page or search there is no "next job of the feed": Apply returns to where they came from.
+  const next: NextJob | null = following && !backTo
     ? { id: following.id, href: withView(nextQuery ? `/jobs/${following.id}?${nextQuery}` : `/jobs/${following.id}`), company: following.company, title: following.title }
     : null;
 
@@ -149,10 +155,10 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     <>
       {/* BackTopBar's look; opened from the deck, Back goes through history (feed-back-link.tsx). */}
       <div className="flex h-11 flex-none items-center gap-1 px-3">
-        <FeedBackLink jobId={job.id} href={backHref} ariaLabel="Back to the feed" className="flex size-11 items-center justify-center rounded-control text-foreground active:bg-sunk">
+        <FeedBackLink jobId={job.id} href={backHref} ariaLabel={backLabel} className="flex size-11 items-center justify-center rounded-control text-foreground active:bg-sunk">
           <Icon name="back" size={22} />
         </FeedBackLink>
-        <span className="type-body font-medium">Feed</span>
+        <span className="type-body font-medium">{backTo ? (backTo.startsWith("/search") ? "Search" : "Company") : "Feed"}</span>
         <span className="flex-1" />
         {/* Share links (Phase U9): only for an open job the agent applies to (never a Naukri one: not republished), while share pages are switched on. */}
         {shareLinksEnabled() && !job.closedAt && APPLY_BOARDS.includes(job.source) && !(SITES as readonly string[]).includes(job.source) ? (
@@ -255,7 +261,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
                   </Link>
                 ) : (
                   <Link href={backHref} className={buttonVariants({ variant: "line", size: "lg", className: "flex-1" })}>
-                    Back to the feed
+                    {backLabel}
                   </Link>
                 )}
                 {next ? <NextJobLink jobId={job.id} next={next} className={buttonVariants({ variant: "primary", size: "lg", className: "flex-1" })} /> : null}
@@ -265,7 +271,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
             <>
               {/* Skipped before: it can still be applied to (lib: swipeRight turns the skip into the apply). */}
               {swipe?.direction === "left" ? <p className="m-0 mb-2 text-center type-meta text-muted-foreground">You skipped this job before. Apply if you&apos;ve changed your mind.</p> : null}
-              <JobActions jobId={job.id} company={job.company.name} backHref={backHref} next={next} />
+              <JobActions jobId={job.id} company={job.company.name} backHref={backHref} next={next} fromFeed={!backTo} />
             </>
           )}
         </div>

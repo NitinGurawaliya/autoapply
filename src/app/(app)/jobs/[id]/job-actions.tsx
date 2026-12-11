@@ -18,7 +18,7 @@ export type NextJob = { id: string; href: string; company: string; title: string
  * on to the next card (1 Nov, owner: applying from a job page must not drop the user back on the feed). The next page
  * replaces this one in the history, so Back still goes to the feed. With no job left, back to the feed, which says so.
  */
-export function JobActions({ jobId, company, backHref, next }: { jobId: string; company: string; backHref: string; next: NextJob | null }) {
+export function JobActions({ jobId, company, backHref, next, fromFeed = true }: { jobId: string; company: string; backHref: string; next: NextJob | null; fromFeed?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState<"left" | "right" | null>(null);
 
@@ -90,9 +90,9 @@ export function JobActions({ jobId, company, backHref, next }: { jobId: string; 
             {next.title}
           </Link>
         </>
-      ) : (
+      ) : fromFeed ? (
         <p className="m-0 type-meta text-muted-foreground">The last job in your feed for now</p>
-      )}
+      ) : null}
       <div className="flex gap-3">
         <Button variant="line" size="xl" className="flex-1" disabled={busy !== null} onClick={() => void send("left")}>
           <Icon name="close" size={20} />

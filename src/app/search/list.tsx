@@ -249,7 +249,7 @@ async function Results({ found, params, user, title }: { found: SearchPage; para
     : user
       ? await Promise.all([null, myApplicationsFor(user.id, ids), connectedSites(user.id)])
       : [null, null, null];
-  const hrefOf = (job: SearchResult) => (user ? `/jobs/${job.id}` : linked ? `${jobPath({ id: job.id, title: job.title, company: { name: job.company } })}?s=sr` : null);
+  const hrefOf = (job: SearchResult) => (user ? `/jobs/${job.id}?back=${encodeURIComponent(searchPath(params))}` : linked ? `${jobPath({ id: job.id, title: job.title, company: { name: job.company } })}?s=sr` : null);
   const applyOf = (job: SearchResult) => (linked ? applyFromShare.bind(null, job.id) : null);
   const statusOf = (job: SearchResult) => {
     const application = mine?.get(job.id);
