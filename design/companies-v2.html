@@ -3,370 +3,344 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Companies: the Wingman brief</title>
-<meta name="claude:search" content="A design board with personality for a company directory and company pages: the company page is a brief your wingman gives you before you apply, on an ink hero with a huge count and the Wings tick motif, tick-tally charts of hiring, numbered sections with mono labels, a plain-spoken take, your angle on the company, and its roles. The directory is a big-letter index with a leaderboard of the companies hiring most. Phone and desktop, light and dark.">
-<!-- Phase C1, second drawing (owner, 11 Dec: "our design looks dead ... myjobb has personality"). The personality comes
-     from Wingman's own brand (design/logo): the Wings W's two ticks as the chart mark, mono labels as on the brand
-     sheet, ink and accent grounds, and a wingman's voice: a brief before you go in. Content and flow from myjobb.ai;
-     its look is not copied. Real, read 11 Dec: Infosys's counts, cities, skills, experience, teams, the last two
-     months, its facts (Wikidata), the logos. Made up to show the layout: the weekly split, other companies' counts, the
-     job cards and matches. -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
+<title>Companies: calm company pages</title>
+<meta name="claude:search" content="A calm, smooth design board for a company directory and company pages: a soft header with the logo and three numbers, tabs (Roles, About) so each screen shows one thing, role cards with a match ring, one sticky Apply action, a swipeable carousel of companies hiring now, a command-palette company search, and a letter page. Phone and desktop, light and dark.">
+<!-- Phase C1, third drawing (owner, 11 Dec: "too much info ... make it smooth and nice ... good UI patterns, a bit of
+     cool components, does the job"). Less on each screen: tabs split the page into Roles and About, one sticky action,
+     soft surfaces. Real, read 11 Dec: Infosys's counts, cities, skills, experience, teams and facts (Wikidata).
+     Made up to show the layout: other companies' counts, the roles and matches. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
 <style>
   .light {
-    --bg:#f6f4ef; --card:#fffefc; --muted:#eeebe4; --text:#1a1814; --muted-text:#6f6a62; --faint:#a8a39a;
-    --line:rgb(26 24 20 / 10%); --line-strong:rgb(26 24 20 / 18%); --input:rgb(26 24 20 / 22%);
-    --ink:#1a1814; --on-ink:#efebe5; --on-ink-muted:#a39d94; --accent:#e2733f; --on-accent:#1a1814; --brand-text:#b23c0b;
+    --bg:#f7f5f1; --card:#ffffff; --soft:#f0ede7; --text:#1a1814; --muted:#77716a; --faint:#b0aaa1;
+    --line:rgb(26 24 20 / 8%); --line-2:rgb(26 24 20 / 14%);
+    --accent:#e2733f; --accent-soft:rgb(226 115 63 / 12%); --on-accent:#1a1814; --brand-text:#b23c0b;
+    --lift:0 1px 2px rgb(26 24 20 / 5%), 0 10px 28px -14px rgb(26 24 20 / 18%);
+    --float:0 2px 6px rgb(26 24 20 / 6%), 0 24px 48px -20px rgb(26 24 20 / 30%);
+    --cover:#ece7df;
   }
   .dark {
-    --bg:#11100e; --card:#1b1916; --muted:#26231f; --text:#efebe5; --muted-text:#9d978e; --faint:#6a655e;
-    --line:rgb(239 235 229 / 9%); --line-strong:rgb(239 235 229 / 16%); --input:rgb(239 235 229 / 20%);
-    --ink:#24211d; --on-ink:#efebe5; --on-ink-muted:#a39d94; --accent:#e2733f; --on-accent:#1a1814; --brand-text:#ec8a5a;
+    --bg:#11100e; --card:#1c1a17; --soft:#24221e; --text:#efebe5; --muted:#9c968d; --faint:#615c55;
+    --line:rgb(239 235 229 / 7%); --line-2:rgb(239 235 229 / 13%);
+    --accent:#e2733f; --accent-soft:rgb(226 115 63 / 16%); --on-accent:#1a1814; --brand-text:#ef9466;
+    --lift:0 0 0 1px rgb(239 235 229 / 6%); --float:0 0 0 1px rgb(239 235 229 / 9%), 0 24px 48px -20px rgb(0 0 0 / 70%);
+    --cover:#1f1d1a;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: 'Schibsted Grotesk', system-ui, sans-serif; background: #d9d6cf; color: #1a1814; }
+  body { margin: 0; font-family: 'Schibsted Grotesk', system-ui, sans-serif; background: #dcd9d2; color: #1a1814; -webkit-font-smoothing: antialiased; }
   a { color: inherit; text-decoration: none; }
   .page-head { padding: 24px 24px 0; }
   .page-head h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.025em; margin: 0 0 6px; }
-  .page-head p { margin: 0 0 8px; font-size: 14px; color: #4a453e; max-width: 920px; line-height: 1.5; }
-  .switch { margin-top: 8px; display: inline-flex; padding: 4px; border-radius: 999px; background: #fffefc; gap: 4px; }
+  .page-head p { margin: 0 0 8px; font-size: 14px; color: #4a453e; max-width: 900px; line-height: 1.5; }
+  .switch { margin-top: 8px; display: inline-flex; padding: 4px; border-radius: 999px; background: #fff; gap: 4px; }
   .switch button { border: 0; background: none; padding: 8px 16px; border-radius: 999px; font: 500 14px 'Schibsted Grotesk', sans-serif; cursor: pointer; color: #1a1814; }
-  .switch button[aria-pressed="true"] { background: #1a1814; color: #f6f4ef; }
+  .switch button[aria-pressed="true"] { background: #1a1814; color: #f7f5f1; }
   .row { display: flex; flex-wrap: wrap; gap: 32px; padding: 24px; align-items: flex-start; }
   figure { margin: 0; }
   figcaption { font-size: 13px; color: #4a453e; margin: 0 0 10px; max-width: 390px; line-height: 1.45; }
   figcaption b { color: #1a1814; font-weight: 600; }
   figure.w figcaption { max-width: 820px; }
 
-  .phone { width: 390px; background: var(--bg); color: var(--text); border-radius: 24px; overflow: hidden; }
+  .phone { width: 390px; height: 844px; background: var(--bg); color: var(--text); border-radius: 28px; overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  .scroll { flex: 1; overflow: hidden; }
   .pad { padding: 0 20px; }
-  .wide { width: 1144px; background: var(--bg); color: var(--text); border-radius: 12px; overflow: hidden; }
-  .wpad { padding: 0 40px; }
-  svg { flex: none; }
-  .ic { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
+  .wide { width: 1144px; background: var(--bg); color: var(--text); border-radius: 14px; overflow: hidden; }
+  .ic { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
-  /* The mono voice of the brand sheet: small labels, numbered sections. */
-  .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; }
-  .label { color: var(--muted-text); display: flex; gap: 10px; align-items: center; }
-  .label b { color: var(--brand-text); font-weight: 500; }
-  .label::after { content: ""; flex: 1; border-top: 0.5px solid var(--line-strong); }
+  .topbar { height: 58px; display: flex; align-items: center; justify-content: space-between; }
+  .logo { height: 22px; }
+  .iconbtn { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 999px; background: var(--card); box-shadow: var(--lift); }
+  .topbar .r { display: flex; gap: 10px; align-items: center; font-size: 15px; }
 
-  .topbar { height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .topbar .logo-word { height: 24px; color: currentColor; }
-  .right { display: flex; align-items: center; gap: 14px; font-size: 15px; }
-  .round { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--input); }
-  .ul { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; text-decoration-color: var(--line-strong); }
+  /* The company header: a soft cover, the logo over its edge, three numbers. */
+  .cover { height: 96px; background: var(--cover); position: relative; overflow: hidden; }
+  .cover svg { position: absolute; right: 18px; top: -18px; width: 150px; height: 150px; opacity: 0.09; }
+  .head { padding: 0 20px; margin-top: -34px; position: relative; }
+  .tile { width: 68px; height: 68px; border-radius: 18px; background: #fff; box-shadow: var(--lift), 0 0 0 4px var(--bg); display: grid; place-items: center; overflow: hidden; flex: none; }
+  .tile img { width: 74%; height: 74%; object-fit: contain; }
+  .tile i { font-style: normal; font-weight: 700; color: #1a1814; font-size: 20px; }
+  .tile.s { width: 40px; height: 40px; border-radius: 12px; box-shadow: 0 0 0 1px var(--line); } .tile.s i { font-size: 14px; }
+  .tile.m { width: 48px; height: 48px; border-radius: 14px; box-shadow: 0 0 0 1px var(--line); } .tile.m i { font-size: 16px; }
+  .name { margin: 12px 0 0; font-size: 28px; font-weight: 700; letter-spacing: -0.035em; line-height: 1.1; }
+  .tag { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
+  .stats { margin-top: 16px; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--card); border-radius: 18px; box-shadow: var(--lift); }
+  .stats div { padding: 12px 14px; }
+  .stats div + div { border-left: 0.5px solid var(--line-2); }
+  .stats b { display: block; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .stats span { font-size: 13px; color: var(--muted); }
+  .up { color: var(--brand-text); }
 
-  /* Tick marks: the Wings W's stroke as the chart mark. */
-  .ticks { display: flex; flex-wrap: wrap; gap: 3px 2px; }
-  .tk { width: 13px; height: 12px; }
-  .tk path { fill: none; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+  /* Tabs: one thing at a time. */
+  .tabs { margin-top: 18px; display: flex; gap: 4px; padding: 4px; background: var(--soft); border-radius: 14px; }
+  .tabs a { flex: 1; text-align: center; height: 38px; display: grid; place-items: center; border-radius: 10px; font-size: 15px; font-weight: 500; color: var(--muted); }
+  .tabs a.on { background: var(--card); color: var(--text); box-shadow: var(--lift); font-weight: 600; }
 
-  /* Ink hero: the company, its count huge, the wings lifting behind. */
-  .hero { background: var(--ink); color: var(--on-ink); position: relative; overflow: hidden; }
-  .hero .pad, .hero .wpad { position: relative; }
-  .wings { position: absolute; right: -40px; top: 34px; width: 260px; height: 260px; opacity: 0.16; }
-  .wide .wings { right: 40px; top: -10px; width: 420px; height: 420px; opacity: 0.14; }
-  .crumb { color: var(--on-ink-muted); padding-top: 6px; }
-  .crumb a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgb(239 235 229 / 30%); }
-  .who { display: flex; align-items: center; gap: 14px; margin-top: 22px; }
-  .tile { width: 52px; height: 52px; border-radius: 12px; background: #fffefc; display: grid; place-items: center; overflow: hidden; flex: none; }
-  .tile img { width: 76%; height: 76%; object-fit: contain; }
-  .tile.s { width: 36px; height: 36px; border-radius: 10px; }
-  .tile.m { width: 40px; height: 40px; border-radius: 10px; }
-  .tile i { font-style: normal; font-weight: 700; color: #1a1814; font-size: 15px; }
-  .who h1 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -0.035em; line-height: 1; }
-  .wide .who h1 { font-size: 48px; }
-  .who p { margin: 6px 0 0; color: var(--on-ink-muted); font-size: 15px; }
-  .count { display: flex; align-items: flex-end; gap: 12px; margin-top: 26px; }
-  .count b { font-size: 88px; line-height: 0.82; font-weight: 800; letter-spacing: -0.055em; }
-  .wide .count b { font-size: 132px; }
-  .count span { padding-bottom: 6px; font-size: 15px; line-height: 1.3; color: var(--on-ink-muted); }
-  .count span em { font-style: normal; color: var(--accent); font-weight: 600; }
-  .take { margin: 22px 0 0; font-size: 19px; line-height: 1.4; font-weight: 500; letter-spacing: -0.01em; max-width: 640px; }
-  .take mark { background: none; color: var(--accent); }
-  .wide .take { font-size: 24px; }
-  .heroacts { display: flex; gap: 10px; margin-top: 22px; padding-bottom: 24px; }
-  .b { height: 48px; border-radius: 999px; font: 600 15px 'Schibsted Grotesk', sans-serif; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; padding: 0 20px; }
-  .b.accent { background: var(--accent); color: var(--on-accent); }
-  .b.ghost { box-shadow: inset 0 0 0 1px rgb(239 235 229 / 28%); color: var(--on-ink); }
-  .b.out { box-shadow: inset 0 0 0 1px var(--line-strong); }
-  .b.ink { background: var(--text); color: var(--bg); }
-  .b.full { width: 100%; }
-
-  section.s { padding-top: 34px; }
-  h2.h { font-size: 24px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; margin: 12px 0 0; }
-  .wide h2.h { font-size: 30px; }
-  .sub { margin: 6px 0 0; font-size: 15px; line-height: 1.5; color: var(--muted-text); }
-
-  /* 01: the pulse, a week per row of ticks. */
-  .pulse { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
-  .wk { display: grid; grid-template-columns: 58px 1fr 40px; gap: 10px; align-items: center; }
-  .wk .mono { color: var(--muted-text); font-size: 11px; }
-  .wk .n { text-align: right; font-weight: 600; font-size: 15px; }
-  .key { margin-top: 10px; color: var(--muted-text); font-size: 13px; display: flex; gap: 6px; align-items: center; }
-
-  /* 02: what they want, skills as a wanted list. */
-  .want { margin-top: 16px; display: flex; flex-direction: column; }
-  .want div { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: center; padding: 11px 0; border-bottom: 0.5px solid var(--line-strong); font-size: 17px; font-weight: 500; }
-  .want div span:last-child { color: var(--muted-text); font-size: 13px; font-family: 'JetBrains Mono', monospace; }
-  .want .yes { color: var(--brand-text); }
-  .want .no { color: var(--faint); }
-  .want .no svg { stroke: var(--faint); }
-  .angle { margin-top: 14px; background: var(--card); border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); padding: 16px; font-size: 15px; line-height: 1.5; }
-  .angle b { font-weight: 600; }
-  .exp { margin-top: 18px; }
-  .scale { position: relative; height: 34px; margin-top: 8px; }
-  .scale .rail { position: absolute; left: 0; right: 0; top: 15px; border-top: 1px dashed var(--line-strong); }
-  .scale .band { position: absolute; top: 9px; height: 13px; border-radius: 999px; background: var(--text); }
-  .scale .you { position: absolute; top: 3px; width: 3px; height: 25px; border-radius: 2px; background: var(--accent); }
-  .scale .yr { position: absolute; top: 24px; font-size: 11px; color: var(--muted-text); font-family: 'JetBrains Mono', monospace; transform: translateX(-50%); }
-
-  /* 03: where, cities as big numbers. */
-  .where { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
-  .wide .where { grid-template-columns: repeat(3, 1fr); }
-  .where a { display: flex; flex-direction: column; gap: 2px; padding: 12px 0; border-bottom: 0.5px solid var(--line-strong); }
-  .where b { font-size: 30px; font-weight: 800; letter-spacing: -0.04em; line-height: 1; }
-  .where span { font-size: 15px; }
-  .where span.ul { margin-top: 4px; }
-
-  /* 04: the facts, a file card. */
-  .file { margin-top: 14px; background: var(--card); border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); padding: 4px 16px; }
-  .file div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 0.5px dashed var(--line-strong); font-size: 15px; }
-  .file div:last-child { border-bottom: 0; }
-  .file dt { color: var(--muted-text); }
-  .file dd { margin: 0; font-weight: 600; text-align: right; }
-  .src { margin: 10px 0 0; color: var(--muted-text); font-size: 13px; }
-
-  /* 05: roles. */
-  .chips { display: flex; gap: 8px; overflow-x: auto; margin: 14px -20px 0; padding: 0 20px; scrollbar-width: none; }
-  .wide .chips { margin: 16px 0 0; padding: 0; }
-  .chip { flex: none; height: 40px; display: inline-flex; align-items: center; gap: 6px; padding: 0 16px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--input); font-size: 15px; }
-  .chip span { color: var(--muted-text); font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+  .chips { display: flex; gap: 8px; overflow: hidden; margin-top: 16px; }
+  .chip { flex: none; height: 36px; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border-radius: 999px; background: var(--card); box-shadow: var(--lift); font-size: 14px; }
+  .chip small { color: var(--muted); font-size: 13px; }
   .chip.on { background: var(--text); color: var(--bg); box-shadow: none; }
-  .chip.on span { color: var(--bg); opacity: 0.7; }
-  .roles { margin-top: 14px; display: grid; gap: 12px; }
-  .wide .roles { grid-template-columns: 1fr 1fr; gap: 16px; }
-  .role { background: var(--card); border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-  .role .top { display: flex; justify-content: space-between; gap: 12px; }
-  .role h3 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; }
-  .role .meta { color: var(--muted-text); font-size: 12px; }
-  .fit { display: flex; align-items: center; gap: 6px; color: var(--brand-text); font-weight: 700; font-size: 20px; letter-spacing: -0.02em; flex: none; }
-  .fit small { font-size: 12px; font-weight: 500; color: var(--muted-text); font-family: 'JetBrains Mono', monospace; letter-spacing: 0.04em; }
-  .new { font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; height: 22px; padding: 0 8px; border-radius: 6px; background: var(--accent); color: var(--on-accent); display: inline-flex; align-items: center; flex: none; }
-  .role .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: center; }
-  .role .why { font-size: 13px; color: var(--muted-text); }
-  .gate { margin-top: 14px; background: var(--accent); color: var(--on-accent); border-radius: 16px; padding: 20px; position: relative; overflow: hidden; }
-  .gate h3 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.03em; }
-  .gate p { margin: 6px 0 0; font-size: 15px; line-height: 1.5; max-width: 300px; }
-  .gate .b { margin-top: 14px; background: var(--on-accent); color: #efebe5; }
-  .gate svg.big { position: absolute; right: -18px; bottom: -22px; width: 140px; height: 140px; opacity: 0.22; }
-  .next { margin-top: 34px; padding: 18px 0 28px; border-top: 0.5px solid var(--line-strong); display: flex; flex-direction: column; gap: 12px; font-size: 15px; }
+  .chip.on small { color: var(--bg); opacity: 0.6; }
 
-  /* The directory: a big-letter index and a leaderboard. */
-  .dhero { padding-top: 8px; }
-  .dhero h1 { margin: 14px 0 0; font-size: 44px; line-height: 0.98; font-weight: 800; letter-spacing: -0.05em; }
-  .wide .dhero h1 { font-size: 76px; max-width: 900px; }
-  .dhero h1 em { font-style: normal; color: var(--brand-text); }
-  .box { height: 52px; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--input); display: flex; align-items: center; gap: 10px; padding: 0 18px; font-size: 15px; color: var(--faint); margin-top: 20px; }
-  .wide .box { max-width: 580px; }
-  .box.typed { color: var(--text); box-shadow: inset 0 0 0 1.5px var(--text); }
-  .suggest { margin-top: 6px; background: var(--card); border-radius: 16px; box-shadow: 0 0 0 0.5px var(--line-strong), 0 24px 48px -20px rgb(0 0 0 / 30%); padding: 6px; }
-  .suggest a { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 10px; font-size: 15px; }
-  .suggest a.on { background: var(--muted); }
-  .suggest a b { font-weight: 600; }
-  .suggest a span:last-child { margin-left: auto; color: var(--muted-text); font-family: 'JetBrains Mono', monospace; font-size: 12px; }
-  .az { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0; margin-top: 16px; border-top: 0.5px solid var(--line-strong); border-left: 0.5px solid var(--line-strong); }
-  .wide .az { grid-template-columns: repeat(14, 1fr); }
-  .az a { aspect-ratio: 1; display: flex; flex-direction: column; justify-content: space-between; padding: 6px 7px; border-right: 0.5px solid var(--line-strong); border-bottom: 0.5px solid var(--line-strong); }
-  .az a b { font-size: 24px; font-weight: 800; letter-spacing: -0.04em; line-height: 1; }
-  .wide .az a b { font-size: 30px; }
-  .az a span { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--muted-text); }
-  .az a.on { background: var(--text); color: var(--bg); }
-  .az a.on span { color: var(--bg); opacity: 0.7; }
-  .board { margin-top: 14px; display: flex; flex-direction: column; }
-  .wide .board { display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; }
-  .lb { display: grid; grid-template-columns: 26px 40px 1fr auto; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 0.5px solid var(--line-strong); }
-  .lb .rk { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted-text); }
-  .lb .nm { min-width: 0; }
-  .lb .nm b { display: block; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .lb .nm .ticks { margin-top: 5px; }
-  .lb .ct { font-size: 20px; font-weight: 800; letter-spacing: -0.03em; text-align: right; }
-  .lb .ct small { display: block; font-size: 11px; font-weight: 400; color: var(--muted-text); font-family: 'JetBrains Mono', monospace; letter-spacing: 0.04em; }
-  .band { margin-top: 30px; background: var(--accent); color: var(--on-accent); padding: 20px; border-radius: 16px; }
-  .band h3 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.03em; }
-  .band p { margin: 6px 0 0; font-size: 15px; }
-  .band .b { margin-top: 12px; background: var(--on-accent); color: #efebe5; }
+  /* Role cards with a match ring. */
+  .list { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .role { background: var(--card); border-radius: 18px; box-shadow: var(--lift); padding: 14px 14px 14px 16px; display: flex; align-items: center; gap: 14px; }
+  .role .t { flex: 1; min-width: 0; }
+  .role h3 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .role p { margin: 3px 0 0; font-size: 13px; color: var(--muted); }
+  .role .why { color: var(--muted); }
+  .ring { width: 44px; height: 44px; position: relative; flex: none; }
+  .ring svg { width: 44px; height: 44px; transform: rotate(-90deg); }
+  .ring b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: var(--brand-text); font-variant-numeric: tabular-nums; }
+  .ring.low b { color: var(--muted); }
+  .newdot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: 2px; }
+  .more { display: block; text-align: center; margin-top: 14px; font-size: 14px; color: var(--muted); }
 
-  /* A letter page: the letter huge, names and counts. */
-  .bigl { display: flex; align-items: flex-end; gap: 14px; margin-top: 8px; }
-  .bigl b { font-size: 150px; line-height: 0.78; font-weight: 800; letter-spacing: -0.06em; color: var(--brand-text); }
-  .bigl p { margin: 0 0 4px; font-size: 15px; color: var(--muted-text); line-height: 1.4; }
-  .bigl p strong { display: block; font-size: 22px; color: var(--text); letter-spacing: -0.02em; }
-  .strip { display: flex; gap: 4px; overflow-x: auto; margin: 18px -20px 0; padding: 0 20px; scrollbar-width: none; }
-  .strip a { flex: none; width: 36px; height: 40px; display: grid; place-items: center; border-radius: 8px; font-weight: 700; font-size: 17px; color: var(--muted-text); }
-  .strip a.on { background: var(--text); color: var(--bg); }
-  .names { margin-top: 12px; columns: 1; }
-  .wide .names { columns: 3; column-gap: 40px; }
-  .names a { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 0.5px solid var(--line); font-size: 15px; break-inside: avoid; }
-  .names a span:last-child { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted-text); }
-  .names h4 { margin: 18px 0 2px; color: var(--brand-text); font-size: 13px; }
-  .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; min-height: 44px; font-size: 15px; padding-bottom: 24px; }
-  .pager .off { color: var(--faint); }
+  /* Sticky action. */
+  .dock { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 20px 22px; background: linear-gradient(to top, var(--bg) 70%, transparent); }
+  .dock .bar { display: flex; align-items: center; gap: 12px; }
+  .b { height: 52px; border-radius: 16px; font: 600 16px 'Schibsted Grotesk', sans-serif; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; padding: 0 20px; border: 0; }
+  .b.primary { background: var(--accent); color: var(--on-accent); flex: 1; box-shadow: 0 10px 24px -12px rgb(226 115 63 / 70%); }
+  .b.quiet { background: var(--card); box-shadow: var(--lift); color: var(--text); }
+  .b.sm { height: 40px; border-radius: 12px; font-size: 14px; padding: 0 14px; }
 
-  .split { display: grid; grid-template-columns: 1fr 380px; gap: 48px; align-items: start; }
-  .skel { background: var(--muted); border-radius: 6px; animation: pulse 1.2s ease-in-out infinite; }
-  .hero .skel { background: rgb(239 235 229 / 10%); }
-  @keyframes pulse { 50% { opacity: 0.45; } }
-  .empty { padding: 40px 0 32px; display: flex; flex-direction: column; gap: 8px; }
-  .empty b { font-size: 64px; font-weight: 800; letter-spacing: -0.05em; line-height: 0.9; color: var(--faint); }
-  .empty h2 { margin: 10px 0 0; font-size: 22px; font-weight: 700; letter-spacing: -0.03em; }
-  .empty p { margin: 0; font-size: 15px; color: var(--muted-text); }
+  /* About tab. */
+  .about { margin-top: 18px; font-size: 16px; line-height: 1.55; }
+  .facts { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .fact { background: var(--card); border-radius: 16px; box-shadow: var(--lift); padding: 12px 14px; }
+  .fact span { display: block; font-size: 12px; color: var(--muted); }
+  .fact b { display: block; margin-top: 2px; font-size: 15px; font-weight: 600; }
+  .card { margin-top: 12px; background: var(--card); border-radius: 18px; box-shadow: var(--lift); padding: 16px; }
+  .card h4 { margin: 0; font-size: 15px; font-weight: 600; display: flex; justify-content: space-between; }
+  .card h4 small { font-weight: 400; color: var(--muted); font-size: 13px; }
+  .spark { display: flex; align-items: flex-end; gap: 6px; height: 64px; margin-top: 14px; }
+  .spark i { flex: 1; border-radius: 6px 6px 3px 3px; background: var(--soft); }
+  .spark i.hot { background: var(--accent); }
+  .months { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .skills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .skill { height: 30px; padding: 0 12px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; background: var(--soft); color: var(--muted); }
+  .skill.have { background: var(--accent-soft); color: var(--brand-text); font-weight: 600; }
+  .range { position: relative; height: 8px; border-radius: 999px; background: var(--soft); margin: 18px 0 8px; }
+  .range i { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: var(--text); }
+  .range em { position: absolute; top: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--card); transform: translateX(-50%); }
+  .ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  .cities { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .city { display: grid; grid-template-columns: 92px 1fr 34px; gap: 10px; align-items: center; font-size: 14px; }
+  .city .bar { height: 6px; border-radius: 999px; background: var(--soft); overflow: hidden; }
+  .city .bar i { display: block; height: 100%; border-radius: 999px; background: var(--text); opacity: 0.8; }
+  .city b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; font-size: 13px; }
+
+  /* Signed out: a soft gate. */
+  .gate { margin-top: 12px; border-radius: 20px; background: var(--card); box-shadow: var(--lift); padding: 22px 20px; text-align: center; position: relative; }
+  .gate .fade { position: absolute; left: 0; right: 0; top: -80px; height: 80px; background: linear-gradient(to top, var(--bg), transparent); }
+  .gate h3 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
+  .gate p { margin: 6px auto 16px; font-size: 14px; color: var(--muted); max-width: 270px; line-height: 1.5; }
+  .gate .b { width: 100%; }
+  .blur { filter: blur(3px); opacity: 0.55; pointer-events: none; }
+
+  /* Directory. */
+  .hello { margin: 10px 0 0; font-size: 32px; font-weight: 700; letter-spacing: -0.04em; line-height: 1.08; }
+  .hello span { color: var(--muted); font-weight: 500; }
+  .search { margin-top: 18px; height: 54px; border-radius: 16px; background: var(--card); box-shadow: var(--lift); display: flex; align-items: center; gap: 10px; padding: 0 16px; font-size: 15px; color: var(--faint); }
+  .search kbd { margin-left: auto; font: 500 12px 'Schibsted Grotesk', sans-serif; color: var(--muted); background: var(--soft); border-radius: 6px; padding: 3px 7px; }
+  .search.typed { color: var(--text); box-shadow: 0 0 0 2px var(--text); }
+  .sect { margin-top: 26px; display: flex; justify-content: space-between; align-items: baseline; }
+  .sect h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+  .sect a { font-size: 14px; color: var(--muted); }
+  .carousel { display: flex; gap: 10px; margin: 12px -20px 0; padding: 2px 20px 8px; overflow: hidden; }
+  .co { flex: none; width: 150px; background: var(--card); border-radius: 18px; box-shadow: var(--lift); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .co b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .co span { font-size: 13px; color: var(--muted); }
+  .co .pill { align-self: flex-start; font-size: 12px; font-weight: 600; color: var(--brand-text); background: var(--accent-soft); padding: 3px 8px; border-radius: 999px; }
+  .letters { margin-top: 12px; display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; }
+  .letters a { aspect-ratio: 1; display: grid; place-items: center; border-radius: 12px; background: var(--card); box-shadow: var(--lift); font-size: 15px; font-weight: 600; }
+  .letters a.on { background: var(--text); color: var(--bg); box-shadow: none; }
+  .rows { margin-top: 10px; background: var(--card); border-radius: 18px; box-shadow: var(--lift); padding: 0 14px; }
+  .rows a { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 0.5px solid var(--line); font-size: 15px; }
+  .rows a:last-child { border-bottom: 0; }
+  .rows a .n { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rows a .c { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .rows a .chev { color: var(--faint); }
+
+  /* Command palette. */
+  .scrim { position: absolute; inset: 0; background: rgb(17 16 14 / 28%); backdrop-filter: blur(2px); }
+  .palette { position: absolute; left: 14px; right: 14px; top: 70px; background: var(--card); border-radius: 22px; box-shadow: var(--float); overflow: hidden; }
+  .palette .in { height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 16px; font-size: 16px; border-bottom: 0.5px solid var(--line-2); }
+  .palette .in .caret { width: 1.5px; height: 20px; background: var(--accent); margin-left: -8px; }
+  .palette .grp { padding: 10px 16px 4px; font-size: 12px; color: var(--muted); }
+  .palette a { display: flex; align-items: center; gap: 12px; padding: 9px 10px; margin: 0 6px; border-radius: 14px; font-size: 15px; }
+  .palette a.on { background: var(--soft); }
+  .palette a .n b { font-weight: 700; }
+  .palette a .c { margin-left: auto; color: var(--muted); font-size: 13px; }
+  .palette .foot { padding: 10px 16px 14px; font-size: 13px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+
+  /* Letter page. */
+  .lhead { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+  .lhead .big { width: 64px; height: 64px; border-radius: 20px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-size: 34px; font-weight: 700; }
+  .lhead h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.03em; }
+  .lhead p { margin: 2px 0 0; font-size: 14px; color: var(--muted); }
+  .strip { display: flex; gap: 6px; overflow: hidden; margin: 16px -20px 0; padding: 0 20px; }
+  .strip a { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; font-weight: 600; font-size: 15px; color: var(--muted); background: var(--card); box-shadow: var(--lift); }
+  .strip a.on { background: var(--text); color: var(--bg); box-shadow: none; }
+
+  .split { display: grid; grid-template-columns: 1fr 360px; gap: 32px; align-items: start; padding: 0 40px 40px; }
+  .wide .cover { height: 150px; } .wide .cover svg { width: 240px; height: 240px; right: 60px; top: -40px; }
+  .wide .head { padding: 0 40px; margin-top: -44px; display: flex; align-items: flex-end; gap: 20px; }
+  .wide .head .tile { width: 96px; height: 96px; border-radius: 24px; }
+  .wide .head .name { font-size: 38px; margin: 0; }
+  .wide .head .grow { flex: 1; padding-bottom: 4px; }
+  .wide .stats { margin-top: 0; }
+
+  .skel { background: var(--soft); border-radius: 10px; animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.5; } }
+  .empty { margin-top: 60px; text-align: center; padding: 0 20px; }
+  .empty .orb { width: 88px; height: 88px; border-radius: 28px; background: var(--card); box-shadow: var(--lift); display: grid; place-items: center; margin: 0 auto; }
+  .empty h2 { margin: 20px 0 0; font-size: 22px; font-weight: 700; letter-spacing: -0.03em; }
+  .empty p { margin: 8px auto 20px; font-size: 15px; color: var(--muted); max-width: 290px; line-height: 1.5; }
 </style>
 </head>
 <body>
 <div class="page-head">
-  <h1>Companies, second drawing: the Wingman brief</h1>
-  <p>Phase C1. The company page is the brief your wingman gives you before you go in: who they are, how fast they hire, what they want and your angle on it, where they hire, the facts, then the roles. The personality comes from our brand: the Wings W's two ticks are the chart mark, mono labels as on the brand sheet, ink and orange grounds, and a plain-spoken take. Real, read 11 Dec: Infosys's counts, cities, skills, experience, teams, facts and logos. Made up to show the layout: the weekly split, other companies' counts, the roles and matches.</p>
+  <h1>Companies, third drawing: calm and smooth</h1>
+  <p>Phase C1. Less on each screen. The company page shows a header with three numbers, then tabs: Roles (what you came for) and About (who they are and how they hire). One action sits at the bottom. Components: match rings on roles, a swipeable "hiring now" row, a command-palette search, soft cards. Real, read 11 Dec: Infosys's counts, cities, skills, experience and facts. Made up to show the layout: other companies' counts, the roles and matches.</p>
   <div class="switch" role="group" aria-label="Theme"><button aria-pressed="true" data-t="light">Light</button><button aria-pressed="false" data-t="dark">Dark</button></div>
 </div>
 <div id="board"></div>
 <script>
 {
-  const WORD = '<svg class="logo-word" viewBox="0 0 442.38 124.66"><g transform="translate(13.24 17.58) scale(0.78251)"><path d="M 11 44 L 31 83 L 50 34" stroke="currentColor" fill="none" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/><path d="M 48 40 L 69 83 L 89 11" stroke="#e2733f" fill="none" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/></g><text x="104" y="91" font-family="Schibsted Grotesk" font-weight="600" font-size="104" fill="currentColor" letter-spacing="-3">ingman</text></svg>';
-  const WINGS = (cls, ink = 'currentColor') => `<svg class="${cls}" viewBox="0 0 100 100"><path d="M 11 44 L 31 83 L 50 34" stroke="${ink}" fill="none" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/><path d="M 48 40 L 69 83 L 89 11" stroke="#e2733f" fill="none" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  const SEARCH = '<svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>';
-  // One tick: the second wing's stroke, small.
-  const tick = (c) => `<svg class="tk" viewBox="0 0 13 12"><path d="M2 6.5 L5 9.6 L11 2.4" stroke="${c}"/></svg>`;
-  const ticks = (n, on, max = 99) => `<span class="ticks">${Array.from({ length: Math.min(n, max) }, (_, i) => tick(i < on ? 'var(--accent)' : 'var(--text)')).join('')}</span>`;
-  const top = (link = 'Sign in', onInk = false) => `<div class="topbar"><span>${WORD}</span><span class="right"><span class="round" style="${onInk ? 'box-shadow:inset 0 0 0 1px rgb(239 235 229 / 28%)' : ''}">${SEARCH}</span><a class="ul">${link}</a></span></div>`;
+  const WINGS = (cls = '') => `<svg class="${cls}" viewBox="0 0 100 100"><path d="M 11 44 L 31 83 L 50 34" stroke="currentColor" fill="none" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/><path d="M 48 40 L 69 83 L 89 11" stroke="#e2733f" fill="none" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const LOGO = '<svg class="logo" viewBox="0 0 442 125"><g transform="translate(13.24 17.58) scale(0.78251)"><path d="M 11 44 L 31 83 L 50 34" stroke="currentColor" fill="none" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/><path d="M 48 40 L 69 83 L 89 11" stroke="#e2733f" fill="none" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/></g><text x="104" y="91" font-family="Schibsted Grotesk" font-weight="600" font-size="104" fill="currentColor" letter-spacing="-3">ingman</text></svg>';
+  const I = {
+    search: '<svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg>',
+    back: '<svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+    chev: '<svg class="ic chev" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M9 5l7 7-7 7"/></svg>',
+    share: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11M7 9l5-5 5 5M5 14v5h14v-5"/></svg>',
+    check: '<svg class="ic" viewBox="0 0 24 24" style="width:14px;height:14px;stroke-width:2.4"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
+    arrow: '<svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  };
   const LOGOS = {
     Infosys: 'https://img.naukimg.com/logo_images/groups/v1/13832.gif',
     Capgemini: 'https://img.naukimg.com/logo_images/groups/v1/1288.gif',
     AccorHotel: 'https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://accor.com&size=128',
     Accenture: 'https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://accenture.com&size=128',
     Bosch: 'https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://bosch.com&size=128',
-    'Bajaj Finance': 'https://img.naukimg.com/logo_images/groups/v1/242.gif',
     'ICICI Bank': 'https://img.naukimg.com/logo_images/groups/v1/44512.gif',
     IBM: 'https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://ibm.com&size=128',
-    Razorpay: 'https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://razorpay.com&size=128',
   };
   const initials = (n) => n.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   const tile = (n, cls = '') => `<span class="tile ${cls}">${LOGOS[n] ? `<img src="${LOGOS[n]}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('i'),{textContent:'${initials(n)}'}))">` : `<i>${initials(n)}</i>`}</span>`;
-  const label = (n, t) => `<div class="mono label"><b>${n}</b><span>${t}</span></div>`;
+  const ring = (v) => { const c = 2 * Math.PI * 18; return `<span class="ring ${v < 60 ? 'low' : ''}"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" fill="none" stroke="var(--soft)" stroke-width="4"/><circle cx="22" cy="22" r="18" fill="none" stroke="${v < 60 ? 'var(--faint)' : 'var(--accent)'}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${c * v / 100} ${c}"/></svg><b>${v}</b></span>`; };
 
-  // ---------- The company page: the brief ----------
-  const hero = (wide, signedIn) => `<div class="hero">${WINGS('wings', '#efebe5')}<div class="${wide ? 'wpad' : 'pad'}">
-      ${top(signedIn ? 'Your feed' : 'Sign in', true)}
-      <div class="crumb mono"><a>Companies</a> / <a>I</a> / Infosys</div>
-      <div class="who">${tile('Infosys')}<div><h1>Infosys</h1><p>IT services and consulting · Bengaluru</p></div></div>
-      <div class="count"><b>1,209</b><span>open roles<br><em>640 new this week</em></span></div>
-      <p class="take">Infosys is hiring hard. Most roles want <mark>Java and Spring Boot</mark>, three to seven years in, and <mark>Hyderabad</mark> is where half of them sit.</p>
-      <div class="heroacts">${signedIn ? '<a class="b accent">Apply to the 2 that fit</a><a class="b ghost">See all roles</a>' : '<a class="b accent">See the roles</a><a class="b ghost">How they hire</a>'}</div>
-    </div></div>`;
-  // Weekly split of the 1,213 posted in Nov and Dec (illustrative), one tick per 10 roles.
-  const WEEKS = [['17 NOV', 78], ['24 NOV', 96], ['1 DEC', 118], ['8 DEC', 152], ['THIS WK', 64]];
-  const pulse = () => `<section class="s">${label('01', 'The pulse')}<h2 class="h">792 roles posted in the last 30 days</h2>
-      <p class="sub">Up every week since November. One tick is ten roles.</p>
-      <div class="pulse">${WEEKS.map(([w, n], i) => `<div class="wk"><span class="mono">${w}</span>${ticks(Math.round(n / 10), i >= 3 ? 99 : 0)}<span class="n">${n}</span></div>`).join('')}</div>
-    </section>`;
-  const SKILLS = [['Java', 423], ['Microservices', 286], ['Spring Boot', 279], ['AWS', 271], ['CI/CD', 246], ['REST', 245], ['Azure', 238]];
-  const MINE = ['Java', 'Spring Boot', 'REST', 'AWS'];
-  const want = (signedIn) => `<section class="s">${label('02', 'What they want')}<h2 class="h">${signedIn ? 'You have 4 of the 7 skills they ask for most' : 'The skills they ask for most'}</h2>
-      <div class="want">${SKILLS.map(([s, n]) => { const has = signedIn && MINE.includes(s); return `<div class="${signedIn ? (has ? 'yes' : 'no') : ''}">${signedIn ? (has ? `<svg class="tk" style="width:18px;height:16px" viewBox="0 0 13 12"><path d="M2 6.5 L5 9.6 L11 2.4" stroke="var(--accent)" style="stroke-width:2.6"/></svg>` : '<svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><circle cx="12" cy="12" r="7"/></svg>') : `<span class="mono" style="color:var(--muted-text)">${String(SKILLS.findIndex((x) => x[0] === s) + 1).padStart(2, '0')}</span>`}<span>${s}</span><span>${n} roles</span></div>`; }).join('')}</div>
-      <div class="exp"><div class="mono label"><span>Experience they ask</span></div>
-        <div class="scale"><span class="rail"></span><span class="band" style="left:20%;width:26.7%"></span>${signedIn ? '<span class="you" style="left:33%"></span>' : ''}${[0, 3, 7, 10, 15].map((y) => `<span class="yr" style="left:${y / 15 * 100}%">${y}${y === 15 ? '+' : ''}</span>`).join('')}</div>
-      </div>
-      ${signedIn ? '<div class="angle"><b>Your angle:</b> 5 years of Java and Spring Boot sits in the middle of what they ask. Azure and CI/CD would open 238 more roles.</div>' : ''}
-    </section>`;
-  const CITIES = [['Hyderabad', 603], ['Bengaluru', 489], ['Pune', 200], ['Chennai', 125], ['Delhi NCR', 45], ['Kolkata', 32]];
-  const where = () => `<section class="s">${label('03', 'Where they hire')}<h2 class="h">Six cities, Hyderabad first</h2>
-      <div class="where">${CITIES.map(([c, n]) => `<a><b>${n}</b><span class="ul">${c}</span></a>`).join('')}</div>
-    </section>`;
-  const FACTS = [['Industry', 'IT services and consulting'], ['Headquarters', 'Bengaluru'], ['Founded', '1981, 45 years ago'], ['People', '2 lakh+'], ['Listed', 'NSE and NYSE: INFY'], ['Website', 'infosys.com']];
-  const file = () => `<section class="s">${label('04', 'The file')}<h2 class="h">Infosys builds and runs software, cloud and AI systems for businesses in 50+ countries.</h2>
-      <dl class="file">${FACTS.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
-      <p class="src">From Wikidata and infosys.com. Something wrong? Tell us.</p>
-    </section>`;
+  const top = (right = 'Sign in', back = true) => `<div class="topbar pad">${back ? `<span class="iconbtn">${I.back}</span>` : LOGO}<span class="r">${back ? `<span class="iconbtn">${I.share}</span>` : `<span class="iconbtn">${I.search}</span><a>${right}</a>`}</span></div>`;
+  const header = () => `<div class="cover">${WINGS()}</div><div class="head">${tile('Infosys')}
+      <h1 class="name">Infosys</h1><p class="tag">IT services · Bengaluru</p>
+      <div class="stats"><div><b>1,209</b><span>open roles</span></div><div><b class="up">+640</b><span>this week</span></div><div><b>3–7</b><span>years asked</span></div></div></div>`;
+  const tabs = (on) => `<div class="tabs">${['Roles', 'About'].map((t) => `<a class="${t === on ? 'on' : ''}">${t}</a>`).join('')}</div>`;
   const ROLES = [
-    ['Java Microservices Developer', '5+ YRS · HYDERABAD · TODAY', 71, true],
-    ['Azure Data Engineer', '4+ YRS · BENGALURU · 2 DAYS AGO', 64, true],
-    ['Angular Frontend Lead', '7+ YRS · PUNE · 3 DAYS AGO', null, false, 'Asks 7+ years: you have 5'],
-    ['Python Automation Engineer', '3+ YRS · CHENNAI · 4 DAYS AGO', 58, false],
+    ['Java Microservices Developer', 'Hyderabad · 5+ yrs', 82, true],
+    ['Azure Data Engineer', 'Bengaluru · 4+ yrs', 74, true],
+    ['Spring Boot Developer', 'Pune · 4+ yrs', 68, false],
+    ['Angular Frontend Lead', 'Pune · 7+ yrs', 41, false, 'Asks 7+ years'],
+    ['Python Automation Engineer', 'Chennai · 3+ yrs', 55, false],
   ];
-  const role = ([t, meta, fit, isNew, why], signedIn) => `<article class="role">
-      <div class="top"><h3>${t}</h3>${signedIn && fit ? `<span class="fit">${fit}<small>FIT</small></span>` : isNew ? '<span class="new">New</span>' : ''}</div>
-      <div class="meta mono">${meta}</div>
-      <div class="acts"><a class="b out">Details</a>${signedIn && why ? `<span class="why">${why}</span>` : '<a class="b ink">Apply with agent</a>'}</div>
-    </article>`;
-  const roles = (wide, signedIn) => `<section class="s">${label('05', 'The roles')}<h2 class="h">${signedIn ? '2 roles fit you. 1,207 more to look through.' : '1,209 open roles'}</h2>
-      ${signedIn ? `<div class="chips"><span class="chip on">All <span>1,209</span></span><span class="chip">Engineering <span>629</span></span><span class="chip">Data &amp; AI <span>106</span></span><span class="chip">Operations <span>42</span></span></div>
-      <div class="roles">${ROLES.slice(0, wide ? 4 : 3).map((r) => role(r, true)).join('')}</div><a class="ul" style="display:inline-block;margin-top:14px">Show more roles</a>`
-      : `<div class="gate">${WINGS('big', '#1a1814')}<h3>Sign in to see all 1,209</h3><p>Then your wingman tells you which ones fit, and applies.</p><a class="b">Continue with Google</a></div>`}
-    </section>`;
-  const next = (pad) => `<div class="${pad}"><div class="next"><span class="mono label"><span>Where next</span></span><a class="ul">Backend developer jobs in Hyderabad</a><a class="ul">Companies like Infosys: Capgemini, Accenture, Wipro</a><a class="ul">All companies starting with I</a></div></div>`;
-  // Sections are numbered in the order they appear (signed in, the roles come first).
-  const renumber = (html) => { let n = 0; return html.replace(/<div class="mono label"><b>\d\d<\/b>/g, () => `<div class="mono label"><b>${String(++n).padStart(2, '0')}</b>`); };
-  const companyPhone = (signedIn) => renumber(`${hero(false, signedIn)}<div class="pad">${signedIn ? roles(false, true) + pulse() + want(true) : pulse() + want(false)}${where()}${file()}${signedIn ? '' : roles(false, false)}</div>${next('pad')}`);
-  const companyWide = () => renumber(`${hero(true, true)}<div class="wpad"><div class="split"><div>${roles(true, true)}${pulse()}</div><div>${want(true)}${file()}</div></div>${where()}</div>${next('wpad')}`);
+  const role = ([t, m, fit, isNew, why]) => `<a class="role"><span class="t"><h3>${t}</h3><p>${isNew ? '<span class="newdot"></span>' : ''}${why ? `<span class="why">${why}</span>` : m}</p></span>${ring(fit)}</a>`;
+  const rolesTab = () => `<div class="pad">${tabs('Roles')}
+      <div class="chips"><span class="chip on">For you <small>2</small></span><span class="chip">All <small>1,209</small></span><span class="chip">Engineering <small>629</small></span><span class="chip">Data <small>106</small></span></div>
+      <div class="list">${ROLES.slice(0, 4).map(role).join('')}</div></div>`;
+  const dock = (label, quiet) => `<div class="dock"><div class="bar">${quiet ? `<a class="b quiet" style="width:52px;padding:0">${quiet}</a>` : ''}<a class="b primary">${label}</a></div></div>`;
 
-  // ---------- The directory ----------
-  const COUNTS = { '#': 48, A: 1383, B: 702, C: 816, D: 541, E: 402, F: 311, G: 488, H: 377, I: 612, J: 201, K: 356, L: 330, M: 711, N: 452, O: 221, P: 689, Q: 64, R: 466, S: 1443, T: 754, U: 178, V: 351, W: 233, X: 21, Y: 77, Z: 105 };
-  const az = (on = '') => `<div class="az">${Object.entries(COUNTS).map(([l, n]) => `<a class="${l === on ? 'on' : ''}"><b>${l}</b><span>${n}</span></a>`).join('')}</div>`;
-  const TOP = [['Infosys', 1209, 640], ['AccorHotel', 805, 120], ['Capgemini', 781, 210], ['TMi Group', 750, 90], ['Accenture', 570, 160], ['Bosch', 529, 70], ['Bajaj Finance', 490, 130], ['ICICI Bank', 415, 60]];
-  const board = (rows) => `<div class="board">${rows.map(([n, c, w], i) => `<a class="lb"><span class="rk">${String(i + 1).padStart(2, '0')}</span>${tile(n, 'm')}<span class="nm"><b>${n}</b>${ticks(Math.round(c / 50), Math.round(w / 50))}</span><span class="ct">${c.toLocaleString('en-IN')}<small>+${w} WK</small></span></a>`).join('')}</div>`;
-  const dirTop = (wide) => `${top()}<div class="dhero">${label('A–Z', '12,930 companies hiring in India')}
-      <h1>Find the company. <em>We'll find the way in.</em></h1>
-      <div class="box">${SEARCH}<span>Infosys, Razorpay, Swiggy…</span></div></div>`;
-  const directory = (wide) => `<div class="${wide ? 'wpad' : 'pad'}">${dirTop(wide)}
-      <section class="s">${label('01', 'Pick a letter')}${az()}</section>
-      <section class="s">${label('02', 'Hiring the hardest this week')}<p class="sub">Open roles in India. Orange ticks are this week's new ones.</p>${board(wide ? TOP : TOP.slice(0, 6))}</section>
-      <div class="band"><h3>Not sure where to start?</h3><p>Search 78,108 roles by skill, city or company.</p><a class="b">Search jobs</a></div>
-      <div style="height:28px"></div></div>`;
-  const typing = () => `<div class="pad">${top()}<div class="dhero">${label('A–Z', '12,930 companies hiring in India')}
-      <h1>Find the company. <em>We'll find the way in.</em></h1>
-      <div class="box typed">${SEARCH}<span>ici</span></div>
-      <div class="suggest">${[['ICICI Bank', 415], ['ICICI Lombard General Insurance', 39], ['ICICI Life Insurance', 8], ['ICICI Home Finance', 11]].map(([n, c], i) => `<a class="${i ? '' : 'on'}">${tile(n, 's')}<span><b>ICI</b>${n.slice(3)}</span><span>${c} roles</span></a>`).join('')}</div></div>
-      <div style="height:28px"></div></div>`;
-  const I = [['I2global School', 9], ['I2k2 Networks', 2], ['IAC Patrons Foundation', 6], ['iamneo', 10], ['IAPL Institute', 2], ['iBall', 2], ['iBASE', 4], ['Ibexlabs', 2], ['IBM', 9], ['ib vogt', 17], ['iCapital', 155], ['ICF Incorporated', 25], ['ICG Medical', 15], ['ICICI Bank', 415], ['ICICI Home Finance', 11], ['ICICI Life Insurance', 8], ['ICICI Lombard General Insurance', 39]];
-  const letterPage = (wide) => `<div class="${wide ? 'wpad' : 'pad'}">${top()}<div class="mono label" style="padding-top:6px"><span>Companies</span></div>
-      <div class="bigl"><b>I</b><p><strong>612 companies</strong>hiring now, A to Z</p></div>
-      <div class="strip">${Object.keys(COUNTS).map((l) => `<a class="${l === 'I' ? 'on' : ''}">${l}</a>`).join('')}</div>
-      <div class="names"><h4 class="mono">IA – IB</h4>${I.slice(0, 9).map(([n, c]) => `<a><span class="ul">${n}</span><span>${c}</span></a>`).join('')}<h4 class="mono">IC</h4>${I.slice(9).map(([n, c]) => `<a><span class="ul">${n}</span><span>${c}</span></a>`).join('')}</div>
-      <div class="pager"><span class="off">Previous</span><span class="mono" style="color:var(--muted-text)">1 / 3</span><a class="ul">Next</a></div></div>`;
+  const MONTHS = [22, 30, 26, 41, 38, 52, 60, 74, 88, 100];
+  const SKILLS = [['Java', 1], ['Spring Boot', 1], ['Microservices', 0], ['AWS', 1], ['REST', 1], ['Azure', 0], ['CI/CD', 0]];
+  const CITIES = [['Hyderabad', 603], ['Bengaluru', 489], ['Pune', 200], ['Chennai', 125]];
+  const aboutTab = (signedIn) => `<div class="pad">${tabs('About')}
+      <p class="about">Infosys builds and runs software, cloud and AI systems for businesses in more than 50 countries.</p>
+      <div class="facts"><div class="fact"><span>Founded</span><b>1981</b></div><div class="fact"><span>People</span><b>2 lakh+</b></div><div class="fact"><span>Headquarters</span><b>Bengaluru</b></div><div class="fact"><span>Listed</span><b>NSE · INFY</b></div></div>
+      <div class="card"><h4>Hiring pace <small>roles a month</small></h4><div class="spark">${MONTHS.map((v, i) => `<i class="${i >= 8 ? 'hot' : ''}" style="height:${v}%"></i>`).join('')}</div><div class="months"><span>Mar</span><span>Dec</span></div></div>
+      <div class="card"><h4>Skills they ask for ${signedIn ? '<small>you have 4 of 7</small>' : ''}</h4><div class="skills">${SKILLS.map(([s, h]) => `<span class="skill ${signedIn && h ? 'have' : ''}">${signedIn && h ? I.check : ''}${s}</span>`).join('')}</div></div>
+      ${signedIn ? `<div class="card"><h4>Experience <small>you: 5 years</small></h4><div class="range"><i style="left:20%;width:27%"></i><em style="left:33%"></em></div><div class="ends"><span>0</span><span>3–7 years asked</span><span>15+</span></div></div>` : ''}
+      <div class="card"><h4>Where <small>top 4 of 6 cities</small></h4><div class="cities">${CITIES.map(([c, n]) => `<a class="city"><span>${c}</span><span class="bar"><i style="width:${n / 603 * 100}%"></i></span><b>${n}</b></a>`).join('')}</div></div>
+      <div style="height:110px"></div></div>`;
 
-  // ---------- States ----------
-  const thin = () => `<div class="hero">${WINGS('wings', '#efebe5')}<div class="pad">${top('Sign in', true)}<div class="crumb mono"><a>Companies</a> / <a>K</a></div>
-      <div class="who">${tile('Kreditbee Tech')}<div><h1>Kreditbee Tech</h1><p>Bengaluru</p></div></div>
-      <div class="count"><b>14</b><span>open roles<br><em>3 new this week</em></span></div>
-      <p class="take">Small team, steady hiring: mostly backend roles in Bengaluru.</p><div style="height:24px"></div></div></div>
-      <div class="pad"><section class="s">${label('04', 'The file')}<div class="empty" style="padding:10px 0 0"><p>We haven't found the facts on Kreditbee Tech yet. What its roles tell us is above and below.</p></div></section><div style="height:28px"></div></div>`;
-  const loading = () => `<div class="hero"><div class="pad">${top('Sign in', true)}<div class="skel" style="height:12px;width:160px;margin-top:8px"></div>
-      <div class="who"><span class="skel" style="width:52px;height:52px;border-radius:12px"></span><div style="flex:1"><div class="skel" style="height:26px;width:60%"></div><div class="skel" style="height:14px;width:45%;margin-top:8px"></div></div></div>
-      <div class="skel" style="height:70px;width:70%;margin-top:26px"></div><div class="skel" style="height:44px;margin-top:22px"></div><div style="height:24px"></div></div></div>
-      <div class="pad"><div class="skel" style="height:12px;width:40%;margin-top:34px"></div><div class="skel" style="height:24px;width:80%;margin-top:14px"></div><div class="skel" style="height:120px;margin-top:16px;border-radius:16px"></div><div style="height:28px"></div></div>`;
-  const none = () => `<div class="pad">${top()}<div class="dhero"><div class="box typed">${SEARCH}<span>zzqx</span></div></div>
-      <div class="empty"><b>Hmm.</b><h2>No company called “zzqx”</h2><p>Try part of the name. Or search the roles instead: someone might be hiring for it.</p><a class="b out" style="margin-top:12px;align-self:flex-start">Search roles for “zzqx”</a></div></div>`;
+  const companyRoles = () => `${top()}<div class="scroll">${header()}${rolesTab()}</div>${dock('Apply to the 2 that fit')}`;
+  const companyAbout = () => `${top()}<div class="scroll">${header()}${aboutTab(true)}</div>${dock('See the 2 roles that fit')}`;
+  const companyOut = () => `${top()}<div class="scroll">${header()}<div class="pad">${tabs('Roles')}
+      <div class="list">${ROLES.slice(0, 2).map(([t, m]) => `<a class="role"><span class="t"><h3>${t}</h3><p>${m}</p></span>${I.chev}</a>`).join('')}</div>
+      <div class="list blur">${ROLES.slice(2, 3).map(([t, m]) => `<a class="role"><span class="t"><h3>${t}</h3><p>${m}</p></span>${I.chev}</a>`).join('')}</div>
+      <div class="gate"><span class="fade"></span><h3>1,207 more roles inside</h3><p>Sign in to see them all, how well each fits you, and let Wingman apply.</p><a class="b primary">Continue with Google</a></div></div></div>`;
+
+  const companyWide = () => `<div class="topbar" style="padding:0 40px">${LOGO}<span class="r"><span class="iconbtn">${I.search}</span><a>Your feed</a></span></div>
+      <div class="cover">${WINGS()}</div>
+      <div class="head">${tile('Infosys')}<div class="grow"><h1 class="name">Infosys</h1><p class="tag">IT services · Bengaluru · infosys.com</p></div>
+        <div class="stats" style="width:420px"><div><b>1,209</b><span>open roles</span></div><div><b class="up">+640</b><span>this week</span></div><div><b>3–7</b><span>years asked</span></div></div></div>
+      <div class="split" style="margin-top:26px"><div>
+        <div class="chips" style="margin-top:0"><span class="chip on">For you <small>2</small></span><span class="chip">All <small>1,209</small></span><span class="chip">Engineering <small>629</small></span><span class="chip">Data <small>106</small></span><span class="chip">Operations <small>42</small></span></div>
+        <div class="list">${ROLES.map(role).join('')}</div>
+        <div style="display:flex;gap:10px;margin-top:16px"><a class="b primary" style="flex:none">Apply to the 2 that fit</a><a class="b quiet">Show all 1,209</a></div>
+      </div><div style="margin-top:-12px">
+        <div class="card"><h4>About</h4><p style="margin:8px 0 0;font-size:15px;line-height:1.55">Infosys builds and runs software, cloud and AI systems for businesses in more than 50 countries.</p>
+          <div class="facts"><div class="fact" style="background:var(--soft);box-shadow:none"><span>Founded</span><b>1981</b></div><div class="fact" style="background:var(--soft);box-shadow:none"><span>People</span><b>2 lakh+</b></div></div></div>
+        <div class="card"><h4>Hiring pace <small>roles a month</small></h4><div class="spark">${MONTHS.map((v, i) => `<i class="${i >= 8 ? 'hot' : ''}" style="height:${v}%"></i>`).join('')}</div></div>
+        <div class="card"><h4>Skills they ask for <small>you have 4 of 7</small></h4><div class="skills">${SKILLS.map(([s, h]) => `<span class="skill ${h ? 'have' : ''}">${h ? I.check : ''}${s}</span>`).join('')}</div></div>
+      </div></div>`;
+
+  // ---------- Directory ----------
+  const HOT = [['Infosys', 1209, 640], ['Capgemini', 781, 210], ['Accenture', 570, 160], ['Bosch', 529, 70], ['ICICI Bank', 415, 60]];
+  const LET = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+  const POP = [['Infosys', 1209], ['Capgemini', 781], ['AccorHotel', 805], ['Accenture', 570]];
+  const directory = () => `${top('Sign in', false)}<div class="scroll pad">
+      <h1 class="hello">12,930 companies<br><span>hiring in India</span></h1>
+      <div class="search">${I.search}<span>Search a company</span><kbd>/</kbd></div>
+      <div class="sect"><h2>Hiring the most</h2><a>See all</a></div>
+      <div class="carousel">${HOT.map(([n, c, w]) => `<a class="co">${tile(n, 'm')}<span><b>${n}</b>${c.toLocaleString('en-IN')} roles</span><span class="pill">+${w} this week</span></a>`).join('')}</div>
+      <div class="sect"><h2>Browse A to Z</h2></div>
+      <div class="letters">${LET.map((l) => `<a>${l}</a>`).join('')}</div>
+      <div class="sect"><h2>Popular this week</h2></div>
+      <div class="rows">${[['Razorpay', 41], ['IBM', 390], ['Accenture', 570]].map(([n, c]) => `<a>${tile(n, 's')}<span class="n">${n}</span><span class="c">${c} roles</span>${I.chev}</a>`).join('')}</div></div>`;
+  const typing = () => `${directory()}<div class="scrim"></div><div class="palette">
+      <div class="in">${I.search}<span>ici</span><span class="caret"></span></div>
+      <div class="grp">Companies</div>
+      ${[['ICICI Bank', 415], ['ICICI Lombard General Insurance', 39], ['ICICI Home Finance', 11]].map(([n, c], i) => `<a class="${i ? '' : 'on'}">${tile(n, 's')}<span class="n"><b>ICI</b>${n.slice(3)}</span><span class="c">${c}</span></a>`).join('')}
+      <div class="grp">Jobs</div>
+      <a><span class="tile s" style="background:var(--soft);color:var(--muted)">${I.search}</span><span class="n">Search roles for “ici”</span><span class="c">${I.arrow}</span></a>
+      <div class="foot"><kbd style="font:500 12px 'Schibsted Grotesk';background:var(--soft);border-radius:6px;padding:3px 7px">↵</kbd> to open</div></div>`;
+  const IN = [['I2global School', 9], ['iamneo', 10], ['iBASE', 4], ['IBM', 9], ['ib vogt', 17], ['iCapital', 155], ['ICF Incorporated', 25], ['ICG Medical', 15], ['ICICI Bank', 415], ['ICICI Home Finance', 11]];
+  const letterPage = () => `${top()}<div class="scroll pad">
+      <div class="lhead"><span class="big">I</span><div><h1>Companies</h1><p>612 hiring now</p></div></div>
+      <div class="strip">${'GHIJKLMN'.split('').map((l) => `<a class="${l === 'I' ? 'on' : ''}">${l}</a>`).join('')}</div>
+      <div class="rows" style="margin-top:16px">${IN.map(([n, c]) => `<a>${tile(n, 's')}<span class="n">${n}</span><span class="c">${c}</span>${I.chev}</a>`).join('')}</div></div>`;
+  const directoryWide = () => `<div class="topbar" style="padding:0 40px">${LOGO}<span class="r"><a>Sign in</a></span></div>
+      <div style="padding:20px 40px 44px">
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:40px"><h1 class="hello" style="font-size:44px;margin:0">12,930 companies<br><span>hiring in India</span></h1><div class="search" style="width:460px;margin:0">${I.search}<span>Search a company</span><kbd>/</kbd></div></div>
+        <div class="sect"><h2>Hiring the most</h2><a>See all</a></div>
+        <div class="carousel" style="margin:12px 0 0;padding:2px 0 8px">${HOT.concat([['IBM', 390, 44], ['AccorHotel', 805, 120]]).map(([n, c, w]) => `<a class="co">${tile(n, 'm')}<span><b>${n}</b>${c.toLocaleString('en-IN')} roles</span><span class="pill">+${w} this week</span></a>`).join('')}</div>
+        <div class="sect"><h2>Browse A to Z</h2></div>
+        <div class="letters" style="grid-template-columns:repeat(27,1fr)">${LET.map((l) => `<a>${l}</a>`).join('')}</div>
+      </div>`;
+
+  const loading = () => `${top()}<div class="scroll"><div class="cover" style="background:var(--soft)"></div><div class="head"><span class="skel" style="display:block;width:68px;height:68px;border-radius:18px"></span>
+      <div class="skel" style="height:26px;width:55%;margin-top:14px"></div><div class="skel" style="height:14px;width:35%;margin-top:8px"></div><div class="skel" style="height:62px;margin-top:16px;border-radius:18px"></div></div>
+      <div class="pad"><div class="skel" style="height:46px;margin-top:18px;border-radius:14px"></div>${[0, 1, 2].map(() => '<div class="skel" style="height:72px;margin-top:10px;border-radius:18px"></div>').join('')}</div></div>`;
+  const none = () => `${top('Sign in', false)}<div class="pad"><div class="search typed">${I.search}<span>zzqx</span></div></div>
+      <div class="empty"><div class="orb">${WINGS().replace('<svg class=""', '<svg style="width:46px;height:46px;color:var(--text)"')}</div><h2>No company by that name</h2><p>Try part of the name, or look for the role instead. Someone may be hiring for it.</p><a class="b quiet">Search roles for “zzqx”</a></div>`;
 
   const phone = (cap, html) => `<figure><figcaption>${cap}</figcaption><div class="phone">${html}</div></figure>`;
   const desk = (cap, html) => `<figure class="w"><figcaption>${cap}</figcaption><div class="wide">${html}</div></figure>`;
   const render = (t) => {
     document.getElementById('board').innerHTML = `<div class="${t}">
       <div class="row">
-        ${phone('<b>1. The brief, signed in.</b> An ink hero: logo, name, the count huge with this week in orange, and the take in one sentence. Then the roles that fit you first, the pulse (a week per row, one tick per ten roles), what they want with your skills ticked and your angle, where, the file.', companyPhone(true))}
-        ${phone('<b>2. The brief, signed out.</b> The same brief without "you": the pulse, the skills they ask for, where, the file. Naukri roles are counted, not listed: the orange sign-in card ends it.', companyPhone(false))}
+        ${phone('<b>1. Company, Roles tab.</b> The header says it in three numbers. "For you" is the first filter; each role has a match ring. One action at the bottom.', companyRoles())}
+        ${phone('<b>2. Company, About tab.</b> One line about them, four facts, then small cards: hiring pace, skills (yours highlighted), experience with you on it, cities.', companyAbout())}
+        ${phone('<b>3. Signed out.</b> A few roles, then the list fades into one calm sign-in card.', companyOut())}
       </div>
-      <div class="row">${desk('<b>3. The brief on a desktop.</b> The hero full width with the wings large behind the count; roles and the pulse on the left, what they want and the file on the right; cities across.', companyWide())}</div>
+      <div class="row">${desk('<b>4. Company on a desktop.</b> No tabs needed: roles on the left, About, pace and skills on the right.', companyWide())}</div>
       <div class="row">
-        ${phone('<b>4. Directory.</b> A headline with a point of view, the company box, a letter grid that shows how many companies sit under each letter, and a leaderboard of who is hiring hardest (ticks: open roles, orange: this week).', directory(false))}
-        ${phone('<b>5. Typing.</b> Suggestions with logos as you type; the part you typed in bold.', typing())}
-        ${phone('<b>6. A letter.</b> The letter huge, a strip to jump letters, names grouped by their first two letters. Names and counts only: the page stays light.', letterPage(false))}
+        ${phone('<b>5. Directory.</b> One number, a search box, a swipeable row of who is hiring most, then A to Z.', directory())}
+        ${phone('<b>6. Search a company.</b> A command palette over the page: companies as you type, and a way to search roles instead.', typing())}
+        ${phone('<b>7. A letter.</b> A strip to hop letters, one clean list with logos and counts.', letterPage())}
       </div>
-      <div class="row">${desk('<b>7. Directory on a desktop.</b> The letter grid in two rows of fourteen, the leaderboard in two columns.', directory(true))}</div>
+      <div class="row">${desk('<b>8. Directory on a desktop.</b> The same, wider: the row of companies and the letters in one line.', directoryWide())}</div>
       <div class="row">
-        ${phone('<b>8. A company we know little about.</b> The hero still has its count and take from the roles; the file says it is coming.', thin())}
-        ${phone('<b>9. Loading.</b> The hero and a section in outline, no spinner.', loading())}
-        ${phone('<b>10. No company found.</b> A short "Hmm." and a way on: search the roles.', none())}
+        ${phone('<b>9. Loading.</b> The page in soft outline.', loading())}
+        ${phone('<b>10. No company found.</b> A calm way on.', none())}
       </div>
     </div>`;
   };
