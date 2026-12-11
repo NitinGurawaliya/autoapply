@@ -8,6 +8,7 @@ Owner, 12 Dec: the journey prototype is the spec, "make the app fit like the des
 - **Do:** `docs/journey/TDD.md`: a guest session (cookie) that holds an uploaded resume, its parsed profile and today's matches without a `User`; the resume deleted when not signed in within a day; at the first right swipe, the two standing questions and WhatsApp OTP sign-in, then the guest's resume, profile, answers and the swiped job move to the new or existing user and the application is enqueued. Security (rate limits on guest uploads, no PII in logs), storage via `lib/storage.ts`, ARCHITECTURE sections to change.
 - **Design:** `design/journey.html` Onboarding; owner decisions of 5 Dec (WhatsApp number is the account).
 - **Done when:** the TDD is written with the sections `docs/naukri/TDD.md` has, and the owner has approved it.
+- Written 12 Dec: `docs/journey/TDD.md` (guest = a `User` marked `guest` behind its own cookie, swept 24 h after upload, claimed in `/api/auth/phone/verify`); waits on the owner's seven decisions in its §11.
 
 <a id="d1"></a>
 ## D1 — The journey's look in the app: tokens, type, the rules
