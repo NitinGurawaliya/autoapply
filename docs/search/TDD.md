@@ -75,7 +75,9 @@ model's reading of every job), without handing it to a scraper.
   the database cannot be read whole); the user's match where the app has worked it out; "Apply with agent". A
   per-account limit of 300 result pages a day.
 - Company pages follow the same rule (Q7): signed out, the counts include Naukri jobs and the list does not; signed in,
-  the list does too.
+  the list does too. As built: counted live per page (`signedInCounts`), not stored in `Employer.openJobs`, which stays
+  the public count that the index, letters and sitemap use; so `refreshEmployerCounts` is unchanged and no worker
+  restart is needed.
 - Not chosen: Naukri listings on public pages (republishing Naukri's content where anyone can read it, ARCHITECTURE
   6.20), and Naukri only for users who connected it (hides most of the database from most users).
 

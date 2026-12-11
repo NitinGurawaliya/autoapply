@@ -18,7 +18,8 @@ import { employerPage, myApplicationsAt, parseEmployerFilters, type EmployerJobR
 import { employerFits } from "@/modules/jobs/browse";
 import { heldHistory, heldReason } from "@/modules/jobs/held";
 import { loadRules } from "@/modules/governance";
-import { applyToMatching } from "../actions";
+import { SignInCard } from "@/app/search/parts";
+import { applyToMatching, signInToCompany } from "../actions";
 import { ApplyAll } from "../apply-all";
 import { companyHref, CountHeading, Crumbs, Filters, JsonLd, Pager } from "../parts";
 import { JobCard, JobCards, type JobStatus } from "../job-cards";
@@ -27,8 +28,9 @@ type Query = Record<string, string | string[] | undefined>;
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Query> };
 
 const pageOf = (query: Query) => Number(Array.isArray(query.page) ? query.page[0] : query.page) || 1;
-// One read for the metadata and the page (the arguments are plain values so the two calls share it).
-const load = cache((slug: string, page: number, q: string, f: string) => employerPage(slug, page, { q, department: isDepartment(f) ? f : null }));
+// One read for the metadata and the page (the arguments are plain values so the two calls share it). The metadata is the
+// signed-out page's, what a search engine reads; signed in, Naukri's jobs are listed too (Q7).
+const load = cache((slug: string, page: number, q: string, f: string, signedIn: boolean) => employerPage(slug, page, { q, department: isDepartment(f) ? f : null }, null, signedIn));
 const filtersOf = (query: Query) => parseEmployerFilters({ q: query.q, f: query.f });
 
 /** "Greenhouse", "Greenhouse and Workday", "Greenhouse, Workday and Keka". */
@@ -39,7 +41,7 @@ function listed(items: string[]) {
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const [{ slug }, query] = await Promise.all([params, searchParams]);
   const filters = filtersOf(query);
-  const found = await load(slug, pageOf(query), filters.q, filters.department ?? "");
+  const found = await load(slug, pageOf(query), filters.q, filters.department ?? "", false);
   if (!found || found.kind !== "page") return { title: "Wingman", robots: { index: false, follow: false } };
   const { employer } = found;
   const count = employer.openJobs;
@@ -52,7 +54,8 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     title,
     description,
     alternates: { canonical: url },
-    robots: filtered ? { index: false, follow: true } : { index: true, follow: true },
+    // A company whose open jobs are all on Naukri lists none publicly: nothing to index (Q7).
+    robots: filtered || employer.publicJobs === 0 ? { index: false, follow: true } : { index: true, follow: true },
     openGraph: { type: "website", siteName: "Wingman", title, description, url },
     twitter: { card: "summary", title, description },
   };
@@ -69,14 +72,15 @@ function factsOf(job: EmployerJobRow): string[] {
 export default async function CompanyPage({ params, searchParams }: Props) {
   const [{ slug }, query] = await Promise.all([params, searchParams]);
   const filters = filtersOf(query);
-  const [first, user] = await Promise.all([load(slug, pageOf(query), filters.q, filters.department ?? ""), getCurrentUser()]);
+  const user = await getCurrentUser();
+  const first = await load(slug, pageOf(query), filters.q, filters.department ?? "", Boolean(user));
   if (!first) notFound();
   if (first.kind === "redirect") permanentRedirect(`/companies/${first.slug}`);
   // Signed in with a profile (Phase X, X4): each job judged against it; the matching ones come first, the rest say why.
   const fits = user?.hasProfile ? await employerFits(user.id, first.employer.id) : null;
-  const found = fits ? ((await employerPage(slug, pageOf(query), filters, fits)) ?? first) : first;
+  const found = fits ? ((await employerPage(slug, pageOf(query), filters, fits, true)) ?? first) : first;
   if (found.kind !== "page") notFound();
-  const { employer, matched, india, abroad, page, pages, total, indiaTotal, all, newThisWeek, departments } = found;
+  const { employer, matched, india, abroad, page, pages, total, indiaTotal, all, newThisWeek, departments, hidden } = found;
   // Signed in: what they have already done at this employer.
   const mine = user ? await myApplicationsAt(user.id, employer.id, [...matched, ...india, ...abroad].map((job) => job.id)) : null;
   // What the swipe check would refuse before Apply is tapped: the role already applied to under another listing, or this
@@ -156,7 +160,8 @@ export default async function CompanyPage({ params, searchParams }: Props) {
       <dl className="m-0 mt-6 flex gap-8 border-y border-line py-4 lg:mt-0 lg:gap-12 lg:border-0">
         {[
           { n: employer.openJobs, label: employer.openJobs === 1 ? "Open role" : "Open roles" },
-          { n: departments.length, label: departments.length === 1 ? "Department" : "Departments" },
+          // Nothing listed to this viewer (Naukri only, signed out): no departments to count.
+          ...(departments.length > 0 ? [{ n: departments.length, label: departments.length === 1 ? "Department" : "Departments" }] : []),
           ...(newThisWeek > 0 ? [{ n: newThisWeek, label: "New this week" }] : []),
         ].map((stat) => (
           <div key={stat.label} className="flex flex-col gap-1">
@@ -191,9 +196,14 @@ export default async function CompanyPage({ params, searchParams }: Props) {
       </div>
       </div>
 
-      <Filters slug={employer.slug} name={employer.name} departments={departments} all={all} filters={filters} />
+      {all > 0 || filtered ? <Filters slug={employer.slug} name={employer.name} departments={departments} all={all} filters={filters} /> : null}
 
-      {total === 0 ? (
+      {total === 0 && hidden > 0 && !filtered ? (
+        // Every open job here is a signed-in one (Q7, docs/search/TDD.md 4.2): the count, no board named.
+        <SignInCard title={`${hidden.toLocaleString("en-IN")} ${hidden === 1 ? "job" : "jobs"} at ${employer.name}`} action={signInToCompany.bind(null, employer.slug)}>
+          They are shown to people who sign in.
+        </SignInCard>
+      ) : total === 0 ? (
         <ShareNotice title="No jobs match">
           {filters.q ? `Nothing here matches “${filters.q}”` : "Nothing here"}
           {filters.department ? ` in ${departmentLabel(filters.department)}` : ""}.{" "}
@@ -245,6 +255,11 @@ export default async function CompanyPage({ params, searchParams }: Props) {
             </section>
           ) : null}
           <Pager href={(n) => companyHref(employer.slug, filters, n)} page={page} pages={pages} />
+          {hidden > 0 ? (
+            <SignInCard title={`${hidden.toLocaleString("en-IN")} more ${hidden === 1 ? "job" : "jobs"} at ${employer.name}`} action={signInToCompany.bind(null, employer.slug)}>
+              They are shown to people who sign in.
+            </SignInCard>
+          ) : null}
         </>
       )}
     </Screen>

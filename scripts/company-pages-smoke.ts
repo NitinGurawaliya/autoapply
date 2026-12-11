@@ -127,7 +127,10 @@ async function main() {
     ok("signed in: the same role on another board account says it was already applied to", held.includes("You already applied to this role"));
     ok("signed out: no such line", !(await get(`/companies/w6-multi-${stamp}`)).body.includes("You already applied to this role"));
 
-    ok("a Naukri-only employer is a 404", (await get(`/companies/w6-naukrionly-${stamp}`)).status === 404);
+    // Q7 (owner, 11 Dec, docs/search/TDD.md 4.2): a Naukri-only employer has a page, its jobs counted and listed only signed in.
+    const naukriOut = await get(`/companies/w6-naukrionly-${stamp}`);
+    ok("a Naukri-only employer: signed out, counted, not listed, not indexed", naukriOut.status === 200 && !naukriOut.body.includes(`W6 Naukri Alone ${stamp}`) && naukriOut.body.includes("They are shown to people who sign in") && /noindex/.test(naukriOut.body));
+    ok("a Naukri-only employer: signed in, listed", (await get(`/companies/w6-naukrionly-${stamp}`, false, `authjs.session-token=${token}`)).body.includes(`W6 Naukri Alone ${stamp}`));
     const everything = [index, page, await get("/companies/browse/w")].map((r) => r.body).join("\n");
     ok("no response mentions naukri.com", !/naukri\.com/i.test(everything));
 

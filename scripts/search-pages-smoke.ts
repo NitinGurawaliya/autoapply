@@ -83,6 +83,22 @@ async function main() {
     ok("signed in: real Naukri jobs are listed", naukriIds.length > 0 && naukriIds.every((id) => real.body.includes(`/jobs/${id}`)), `${naukriIds.length} of ${listed.results.length}`);
     ok("signed in: the match shows on the cards", scores.length >= 5, scores.join(", "));
 
+    // Company pages (Q7): Infosys's open jobs are all on Naukri: counted for everyone, listed only signed in.
+    const naukriAtInfosys = await db.$queryRaw<Array<{ id: string }>>`
+      SELECT j.id FROM "Job" j JOIN "Company" c ON c.id = j."companyId" JOIN "Employer" e ON e.id = c."employerId"
+      WHERE e.slug = 'infosys' AND j."closedAt" IS NULL AND j.source = 'naukri' ORDER BY j."postedAt" DESC, j.id LIMIT 200`;
+    const [infosysCount] = await db.$queryRaw<Array<{ n: number }>>`
+      SELECT count(*)::int AS n FROM "Job" j JOIN "Company" c ON c.id = j."companyId" JOIN "Employer" e ON e.id = c."employerId"
+      WHERE e.slug = 'infosys' AND j."closedAt" IS NULL AND j.source = 'naukri'`;
+    const shown = infosysCount.n.toLocaleString("en-IN");
+    const companyOut = await get("/companies/infosys");
+    ok("company, signed out: the page exists and counts its Naukri jobs", companyOut.status === 200 && companyOut.body.includes(`>${shown}<`), `${companyOut.status}, ${shown}`);
+    ok("company, signed out: no Naukri job listed, the sign-in card instead", naukriAtInfosys.every((row) => !companyOut.body.includes(row.id)) && companyOut.body.includes("They are shown to people who sign in"));
+    ok("company, signed out: a page of Naukri jobs only is not indexed", /<meta name="robots" content="noindex, follow"/.test(companyOut.body));
+    const companyIn = await get("/companies/infosys", cookie);
+    const listedIn = naukriAtInfosys.filter((row) => companyIn.body.includes(row.id)).length;
+    ok("company, signed in: its Naukri jobs are listed", companyIn.status === 200 && listedIn >= 40 && !companyIn.body.includes("They are shown to people who sign in"), `${listedIn} of the newest ${naukriAtInfosys.length}`);
+
     // Apply from a result: the card's right swipe, as the feed sends it.
     const swipe = await fetch(`${BASE}/api/swipes`, { method: "POST", headers: { "Content-Type": "application/json", cookie }, body: JSON.stringify({ jobId: greenhouse.id, direction: "right" }) });
     const body = (await swipe.json().catch(() => ({}))) as { applicationId?: string; blocked?: string };

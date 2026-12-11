@@ -21,6 +21,11 @@ function heldLine(held: number, rule: string | null) {
   return `${jobs}.`;
 }
 
+/** The sign-in card for a company's signed-in-only jobs (Q7): Google, then back to the same company page. */
+export async function signInToCompany(slug: string) {
+  await signIn("google", { redirectTo: /^[a-z0-9-]{2,60}$/.test(slug) ? `/companies/${slug}` : "/companies" });
+}
+
 /**
  * Apply to all that fit (Phase X, X5, docs/feed/TDD.md 4.5): every job at this employer that matches the person's profile
  * and they haven't applied to, best first, through applyToAll (each a right swipe with every check and event). Signed

@@ -60,8 +60,11 @@ those in sitemap 0, ItemList on all 312, unknown hub 404. `lib/search-hubs.ts`, 
 (shared), `(index)` group, `hubCounts()` (3 s, hourly), `app/sitemap.ts`.
 
 <a id="q7"></a>
-## [ ] Q7 — Naukri on company pages
+## [x] Q7 — Naukri on company pages
 Do: per TDD 4.2 (owner, 11 Dec): a company's Naukri jobs counted on its page for everyone and listed for signed-in
 users only; `refreshEmployerCounts` and `employerPage` by viewer.
 Design: [TDD 4.2](TDD.md#42-who-sees-what-owner-decision-11-dec).
 Done when: Infosys's page shows its Naukri jobs to the users the decision names, and to no one else.
+Done 11 Dec: search-pages-smoke PASS: Infosys (was a 404) counts 1,209 signed out, lists none, sign-in card, noindex;
+signed in lists them (50 of the newest 200 on page 1). company-pages-smoke PASS (Naukri-only check moved to Q7's rule).
+`employer-pages.ts` (`signedInCounts`, viewer), `private-sources.ts SIGNED_IN_LISTED`, `companies/[slug]/page.tsx`.

@@ -1,8 +1,9 @@
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { DEPARTMENTS, departmentOf, isDepartment, type DepartmentId } from "@/lib/department";
 import { APPLY_BOARDS } from "./pool";
 import type { ProfileFit } from "./profile-fit";
-import { PRIVATE_SOURCES } from "./private-sources";
+import { PRIVATE_SOURCES, SIGNED_IN_LISTED } from "./private-sources";
 import { formatSalary } from "./salary";
 
 // What the public company pages read (Phase W, docs/employers/TDD.md 4.9): named columns only, never `raw`,
@@ -14,7 +15,11 @@ export const EMPLOYERS_PER_PAGE = 200;
 export const JOBS_PER_PAGE = 50;
 
 export type EmployerRow = { slug: string; name: string; logoUrl: string | null; openJobs: number; openIndia: number; places: string };
-export type EmployerHead = Omit<EmployerRow, "places"> & { id: string; domain: string | null; boards: string[] };
+/**
+ * `openJobs` and `openIndia` count every listed source, Naukri included (Q7, docs/search/TDD.md 4.2); `publicJobs` is the
+ * public boards' part (the stored Employer.openJobs), the part a signed-out visitor sees listed.
+ */
+export type EmployerHead = Omit<EmployerRow, "places"> & { id: string; domain: string | null; boards: string[]; publicJobs: number };
 export type EmployerJobRow = {
   id: string;
   title: string;
@@ -56,6 +61,8 @@ export type EmployerPage =
       /** Each department that has a job matching the search, biggest first. */
       departments: Array<{ id: DepartmentId; label: string; count: number }>;
       filters: EmployerFilters;
+      /** Signed out: the employer's open Naukri jobs, counted above and not listed (Q7). 0 signed in. */
+      hidden: number;
     }
   | { kind: "redirect"; slug: string };
 
@@ -67,6 +74,7 @@ export function parseEmployerFilters(query: { q?: string | string[]; f?: string 
 }
 
 const PRIVATE = [...PRIVATE_SOURCES];
+const LISTED = [...SIGNED_IN_LISTED];
 const BOARDS: string[] = [...APPLY_BOARDS];
 
 // One city under its common name: the boards write Bangalore and Bengaluru, Gurgaon and Gurugram for one place.
@@ -150,10 +158,24 @@ export async function employersByLetter(letter: string, page: number): Promise<{
  */
 export async function employerRoute(slug: string): Promise<{ kind: "ok" } | { kind: "redirect"; slug: string } | null> {
   if (!/^[a-z0-9-]{2,60}$/.test(slug)) return null;
-  const employer = await db.employer.findUnique({ where: { slug }, select: { openJobs: true } });
-  if (employer) return employer.openJobs > 0 ? { kind: "ok" } : null;
-  const alias = await db.employerAlias.findUnique({ where: { slug }, select: { employer: { select: { slug: true, openJobs: true } } } });
-  return alias && alias.employer.openJobs > 0 ? { kind: "redirect", slug: alias.employer.slug } : null;
+  const employer = await db.employer.findUnique({ where: { slug }, select: { id: true, openJobs: true } });
+  if (employer) return employer.openJobs > 0 || (await signedInCounts(employer.id)).open > 0 ? { kind: "ok" } : null;
+  const alias = await db.employerAlias.findUnique({ where: { slug }, select: { employer: { select: { id: true, slug: true, openJobs: true } } } });
+  if (!alias) return null;
+  return alias.employer.openJobs > 0 || (await signedInCounts(alias.employer.id)).open > 0 ? { kind: "redirect", slug: alias.employer.slug } : null;
+}
+
+/**
+ * An employer's open jobs on the signed-in sources (Naukri), read live (Q7): counted on its page for everyone, listed
+ * only signed in. Live, not stored with Employer.openJobs, so the count needs no worker of a newer version. Open is
+ * open: Naukri's companies are not read one by one, so the 3-day rule of the public boards does not apply (as in search).
+ */
+async function signedInCounts(employerId: string): Promise<{ open: number; india: number }> {
+  const [row] = await db.$queryRaw<Array<{ open: number; india: number }>>`
+    SELECT count(*)::int AS open, count(*) FILTER (WHERE j.eligibility IN ('india', 'remote_india'))::int AS india
+    FROM "Company" c JOIN "Job" j ON j."companyId" = c.id
+    WHERE c."employerId" = ${employerId} AND j."closedAt" IS NULL AND j.source = ANY(${LISTED}::text[])`;
+  return row ?? { open: 0, india: 0 };
 }
 
 /**
@@ -168,22 +190,29 @@ export async function employerPage(
   filters: EmployerFilters = { q: "", department: null },
   /** Signed in (X4, browse.ts employerFits): each job's fit to the person's profile; matching jobs leave the pages. */
   fits: Map<string, ProfileFit> | null = null,
+  /** Signed in, Naukri's jobs are listed too (Q7); signed out they are only counted. */
+  signedIn = false,
 ): Promise<EmployerPage | null> {
   if (!/^[a-z0-9-]{2,60}$/.test(slug)) return null;
   const employer = await db.employer.findUnique({ where: { slug }, select: { id: true, slug: true, name: true, logoUrl: true, domain: true, openJobs: true, openIndia: true } });
   if (!employer) {
-    const alias = await db.employerAlias.findUnique({ where: { slug }, select: { employer: { select: { slug: true, openJobs: true } } } });
-    return alias && alias.employer.openJobs > 0 ? { kind: "redirect", slug: alias.employer.slug } : null;
+    const alias = await db.employerAlias.findUnique({ where: { slug }, select: { employer: { select: { id: true, slug: true, openJobs: true } } } });
+    if (!alias) return null;
+    return alias.employer.openJobs > 0 || (await signedInCounts(alias.employer.id)).open > 0 ? { kind: "redirect", slug: alias.employer.slug } : null;
   }
-  if (employer.openJobs <= 0) return null;
+  const extra = await signedInCounts(employer.id);
+  if (employer.openJobs <= 0 && extra.open <= 0) return null;
+  // The jobs this viewer is listed: the public boards read in the last 3 days, and signed in Naukri's open ones.
+  const listedHere = signedIn
+    ? Prisma.sql`((j.source <> ALL(${PRIVATE}::text[]) AND c."lastFetchedAt" > now() - interval '3 days') OR j.source = ANY(${LISTED}::text[]))`
+    : Prisma.sql`(j.source <> ALL(${PRIVATE}::text[]) AND c."lastFetchedAt" > now() - interval '3 days')`;
   const rows = await db.$queryRaw<
     Array<{ id: string; title: string; location: string; remoteType: string; postedAt: Date; source: string; companyName: string; function: string | null; experienceMin: number | null; salaryMin: number | null; salaryMax: number | null; salaryCurrency: string | null; salaryPeriod: string | null; india: boolean }>
   >`
     SELECT j.id, j.title, j.location, j."remoteType", j."postedAt", j.source, c.name AS "companyName", j.function, j."experienceMin",
            j."salaryMin", j."salaryMax", j."salaryCurrency", j."salaryPeriod", (j.eligibility IN ('india', 'remote_india')) AS india
     FROM "Company" c JOIN "Job" j ON j."companyId" = c.id
-    WHERE c."employerId" = ${employer.id} AND j."closedAt" IS NULL AND j.source <> ALL(${PRIVATE}::text[])
-      AND c."lastFetchedAt" > now() - interval '3 days'
+    WHERE c."employerId" = ${employer.id} AND j."closedAt" IS NULL AND ${listedHere}
     ORDER BY (j.eligibility IN ('india', 'remote_india')) DESC, j."postedAt" DESC, j.id ASC
     LIMIT 5000`;
   const fresh = Date.now() - 3 * 24 * 60 * 60 * 1000;
@@ -202,7 +231,8 @@ export async function employerPage(
     if (!fits) return null;
     const found = fits.get(row.id);
     if (found) return found;
-    const reason = !BOARDS.includes(row.source) ? "Your agent can't apply on this board yet" : !row.india ? "Outside India" : "Posted over 60 days ago";
+    // A Naukri job outside the person's judgement: their Naukri account isn't connected (the feed reads only connected sites).
+    const reason = LISTED.includes(row.source) ? "Connect your Naukri account to apply" : !BOARDS.includes(row.source) ? "Your agent can't apply on this board yet" : !row.india ? "Outside India" : "Posted over 60 days ago";
     return { matches: false, hard: true, score: null, reasons: [reason] };
   };
   const matched = inDepartment
@@ -230,11 +260,17 @@ export async function employerPage(
   });
   const boards = await db.$queryRaw<Array<{ source: string }>>`
     SELECT j.source FROM "Company" c JOIN "Job" j ON j."companyId" = c.id
-    WHERE c."employerId" = ${employer.id} AND j."closedAt" IS NULL AND j.source <> ALL(${PRIVATE}::text[]) AND c."lastFetchedAt" > now() - interval '3 days'
+    WHERE c."employerId" = ${employer.id} AND j."closedAt" IS NULL AND ${listedHere}
     GROUP BY j.source ORDER BY count(*) DESC, j.source`;
   return {
     kind: "page",
-    employer: { ...employer, boards: boards.map((row) => row.source) },
+    employer: {
+      ...employer,
+      openJobs: employer.openJobs + extra.open,
+      openIndia: employer.openIndia + extra.india,
+      publicJobs: employer.openJobs,
+      boards: boards.map((row) => row.source),
+    },
     matched: matched.map(card),
     india: slice.filter((row) => row.india).map(card),
     abroad: slice.filter((row) => !row.india).map(card),
@@ -246,6 +282,7 @@ export async function employerPage(
     newThisWeek: rows.filter((row) => row.postedAt.getTime() >= Date.now() - 7 * 24 * 60 * 60 * 1000).length,
     departments,
     filters,
+    hidden: signedIn ? 0 : extra.open,
   };
 }
 
