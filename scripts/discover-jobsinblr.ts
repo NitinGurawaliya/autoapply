@@ -3,6 +3,8 @@
 // board's own API; a board with one open India job of any age is added (anyIndia) and read for its jobs from then on.
 //   npx tsx scripts/discover-jobsinblr.ts            # dry run
 //   npx tsx scripts/discover-jobsinblr.ts --write    # record and add (production data)
+//   --recheck   also check again boards checked before (the scheduled run checks only new ones: twice a day, rechecking
+//               every Workday address got 76 refusals in one run, 11 Dec)
 import { db } from "../src/lib/db";
 import { APPLY_BOARDS } from "../src/modules/jobs/pool";
 import { SEED_SOURCES, seedsFromText, verifySeeds, type SeedSource, type SeedYield } from "../src/modules/jobs/boardSeeds";
@@ -42,7 +44,7 @@ async function main() {
     const text = (perSource.get(source) ?? []).join("\n");
     const slugs = seedsFromText(text, source).seeds.filter((seed) => seed.source === source).map((seed) => seed.slug);
     if (slugs.length === 0) continue;
-    const result = await verifySeeds(source, slugs, { limit: 5000, write, from: `list:${LIST}`, anyIndia: true, recheck: true, log: (line) => console.log(line), lanes: source === "workable" ? 1 : undefined });
+    const result = await verifySeeds(source, slugs, { limit: 5000, write, from: `list:${LIST}`, anyIndia: true, recheck: process.argv.includes("--recheck"), log: (line) => console.log(line), lanes: source === "workable" ? 1 : undefined });
     const { examples, ...counts } = result;
     console.log(`YIELD ${JSON.stringify(counts)}`);
     if (examples.length > 0) console.log(`  passing: ${examples.join(", ")}`);
