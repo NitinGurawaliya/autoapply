@@ -12,9 +12,12 @@ import { rateLimit } from "@/lib/rate-limit";
 import { parseSearchParams, roleLabel, searchHref, withChange, type SearchParams } from "@/lib/search-url";
 import { shareLinksEnabled } from "@/lib/share-gate";
 import { cityLabel, REMOTE } from "@/modules/jobs/cities";
-import { searchJobs, searchOverview, type SearchPage, type SearchResult } from "@/modules/jobs/search";
+import { myApplicationsFor, searchJobs, searchOverview, type SearchPage, type SearchResult } from "@/modules/jobs/search";
+import { searchFits } from "@/modules/jobs/browse";
+import { statusMeta } from "@/lib/status-meta";
+import { StatusLink } from "@/app/companies/job-cards";
 import { signInToSearch } from "./actions";
-import { SearchBox, SearchToggle } from "./client";
+import { SearchBox, SearchToggle, SwipeApply } from "./client";
 import { Choices, CountList, EMPTY, FieldTiles, LinkList, Message, outlineButton, SearchCard, Section, SignInCard } from "./parts";
 
 type Query = Record<string, string | string[] | undefined>;
@@ -57,6 +60,14 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   }
   // A search is a view, not a page to index; the landing pages (Q6) are the ones to index.
   return { title: `${titleOf(params, null)} | Wingman`, robots: { index: false, follow: true } };
+}
+
+// Development reads a database across the world; production sits beside it.
+const FITS_BUDGET_MS = process.env.NODE_ENV === "production" ? 2000 : 8000;
+
+/** A promise's value, or null when it fails or takes longer than the budget. */
+function withinBudget<T>(promise: Promise<T>): Promise<T | null> {
+  return Promise.race([promise.catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), FITS_BUDGET_MS))]);
 }
 
 /** The time of day (India) so many seconds from now: when searching opens again. */
@@ -195,7 +206,7 @@ async function List({ params, user }: { params: SearchParams; user: User }) {
   );
 }
 
-function Results({ found, params, user, title }: { found: SearchPage; params: SearchParams; user: User; title: string }) {
+async function Results({ found, params, user, title }: { found: SearchPage; params: SearchParams; user: User; title: string }) {
   const total = found.facets?.total ?? found.results.length;
   const here = searchHref(params);
   const subject = subjectOf(params, found.employer?.name ?? null);
@@ -228,14 +239,48 @@ function Results({ found, params, user, title }: { found: SearchPage; params: Se
   }
 
   const linked = shareLinksEnabled();
+  const ids = found.results.map((job) => job.id);
+  // Signed in (Q5, TDD 4.4): the match the app has already worked out for these jobs, and what happened to each.
+  // The match gets FITS_BUDGET_MS: a slower one is left off rather than hold the list (the swipe checks it anyway).
+  const [fits, mine] = user?.hasProfile
+    ? await Promise.all([withinBudget(searchFits(user.id, ids, [...new Set(found.results.map((job) => job.source))])), myApplicationsFor(user.id, ids)])
+    : [null, user ? await myApplicationsFor(user.id, ids) : null];
   const hrefOf = (job: SearchResult) => (user ? `/jobs/${job.id}` : linked ? `${jobPath({ id: job.id, title: job.title, company: { name: job.company } })}?s=sr` : null);
   const applyOf = (job: SearchResult) => (linked ? applyFromShare.bind(null, job.id) : null);
+  const statusOf = (job: SearchResult) => {
+    const application = mine?.get(job.id);
+    if (application) {
+      const meta = statusMeta(application.status);
+      return <StatusLink status={{ label: meta.label, group: meta.group, href: `/applications/${application.applicationId}` }} className="lg:w-full" />;
+    }
+    // A board the agent doesn't apply on: the posting is where to apply (View details opens it), not a dead Apply.
+    if (!job.applyable) return <p className="m-0 flex min-h-11 items-center type-meta text-muted-foreground">Apply on the posting</p>;
+    if (!user) return undefined;
+    // No profile yet: Apply starts with the resume, as the share page's Apply does.
+    if (!user.hasProfile) {
+      return (
+        <Link href="/onboarding/resume" className="flex h-11 items-center justify-center rounded-full bg-inverse px-4 type-body font-semibold whitespace-nowrap text-inverse-foreground">
+          Apply with agent
+        </Link>
+      );
+    }
+    // A job that doesn't match the profile has no Apply (owner, 27 Nov, as on the company pages): its reason instead.
+    const fit = fits?.get(job.id);
+    if (fit && !fit.matches && fit.reasons.length > 0) {
+      return (
+        <p className="m-0 flex min-h-11 items-center type-meta text-muted-foreground" title={fit.reasons.join(". ")}>
+          {fit.reasons[0]}
+        </p>
+      );
+    }
+    return <SwipeApply jobId={job.id} />;
+  };
   return (
     <>
       <h2 className="sr-only">{title}</h2>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
         {found.results.map((job) => (
-          <SearchCard key={job.id} job={job} href={hrefOf(job)} apply={applyOf(job)} />
+          <SearchCard key={job.id} job={job} href={hrefOf(job)} apply={applyOf(job)} score={fits?.get(job.id)?.score || null} status={statusOf(job)} />
         ))}
       </div>
       {!user && total > found.results.length ? (

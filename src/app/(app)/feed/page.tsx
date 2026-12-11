@@ -1,3 +1,4 @@
+import { searchPagesEnabled } from "@/lib/search-pages-gate";
 import { AgentStatus } from "@/components/patterns/agent-status";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -274,7 +275,7 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
       <Suspense fallback={null}>
         <GapsLine userId={user.id} />
       </Suspense>
-      {view === "new" && allJobsOn() ? <FeedModeSwitch mode="picks" picksHref={mainHref} /> : null}
+      {view === "new" && allJobsOn() ? <FeedModeSwitch mode="picks" picksHref={mainHref} allHref={searchPagesEnabled() ? "/search?sort=new" : undefined} /> : null}
       {view === "skipped" ? (
         <div className="flex items-center justify-between gap-3 px-5 pt-3 lg:max-w-110">
           <h1 className="m-0 type-heading">Jobs you skipped</h1>

@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useFormStatus } from "react-dom";
 import { cn } from "cn";
 import { Icon } from "@/components/ui/icons";
+import { explainOutcome } from "@/lib/explain";
 
 // The search page's two moving parts (design/search.html): the box behind the top bar's search icon on a list, and Apply.
 
@@ -68,6 +70,54 @@ export function ApplyButton() {
       className="flex h-11 w-full items-center justify-center rounded-full bg-inverse px-4 type-body font-semibold whitespace-nowrap text-inverse-foreground transition-transform duration-120 ease-calm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.98] disabled:opacity-60"
     >
       {pending ? "Opening…" : "Apply with agent"}
+    </button>
+  );
+}
+
+/**
+ * Signed in with a profile (Q5): Apply sends the same right swipe as the feed and the job page (/api/swipes), from the
+ * card. Then the card links to the application; a swipe the rules refuse says why, on the card.
+ */
+export function SwipeApply({ jobId }: { jobId: string }) {
+  const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "sent"; applicationId: string } | { kind: "said"; text: string }>({ kind: "idle" });
+  async function send() {
+    setState({ kind: "busy" });
+    try {
+      const response = await fetch("/api/swipes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jobId, direction: "right" }) });
+      const body = (await response.json().catch(() => ({}))) as { blocked?: string; error?: string; applicationId?: string };
+      if (response.ok && body.applicationId) return setState({ kind: "sent", applicationId: body.applicationId });
+      if (response.status === 429) return setState({ kind: "said", text: "Your agent is busy. Try again in a minute." });
+      if (response.status === 409 && body.error === "already_swiped") return setState({ kind: "said", text: "You decided on this one already." });
+      if (response.status === 403 && body.blocked) return setState({ kind: "said", text: explainOutcome("blocked", body.blocked).headline });
+      throw new Error("not saved");
+    } catch {
+      setState({ kind: "said", text: "That didn't go through. Try again." });
+    }
+  }
+  if (state.kind === "sent") {
+    return (
+      <Link href={`/applications/${state.applicationId}`} className="flex h-11 w-full items-center justify-center gap-2 rounded-full px-4 type-body font-semibold whitespace-nowrap ring-1 ring-line-strong">
+        <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-foreground" />
+        Applying
+      </Link>
+    );
+  }
+  if (state.kind === "said") {
+    return (
+      <p className="m-0 flex min-h-11 items-center type-meta text-muted-foreground" role="status">
+        {state.text}
+      </p>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => void send()}
+      disabled={state.kind === "busy"}
+      aria-busy={state.kind === "busy"}
+      className="flex h-11 w-full items-center justify-center rounded-full bg-inverse px-4 type-body font-semibold whitespace-nowrap text-inverse-foreground transition-transform duration-120 ease-calm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.98] disabled:opacity-60"
+    >
+      {state.kind === "busy" ? "Sending…" : "Apply with agent"}
     </button>
   );
 }

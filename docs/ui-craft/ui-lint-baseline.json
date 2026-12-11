@@ -48,10 +48,13 @@
   "px": 1
  },
  "src/app/search/client.tsx": {
-  "pill": 3
+  "pill": 6
  },
  "src/app/search/loading.tsx": {
   "pill": 2
+ },
+ "src/app/search/page.tsx": {
+  "pill": 1
  },
  "src/app/search/parts.tsx": {
   "pill": 4

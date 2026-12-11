@@ -75,7 +75,7 @@ export function BrowseFilterSheet({ filters, myTracks }: { filters: BrowseFilter
 }
 
 /** Today's picks | All jobs: two links, the current one filled. */
-export function FeedModeSwitch({ mode, picksHref }: { mode: "picks" | "all"; picksHref: string }) {
+export function FeedModeSwitch({ mode, picksHref, allHref = browseHref(DEFAULT_BROWSE) }: { mode: "picks" | "all"; picksHref: string; allHref?: string }) {
   const tab = (selected: boolean) =>
     `flex h-9 flex-1 items-center justify-center rounded-control type-body font-semibold no-underline ${selected ? "bg-inverse text-inverse-foreground" : "text-muted-foreground active:text-foreground"}`;
   return (
@@ -83,7 +83,7 @@ export function FeedModeSwitch({ mode, picksHref }: { mode: "picks" | "all"; pic
       <Link href={picksHref} aria-current={mode === "picks" ? "page" : undefined} className={tab(mode === "picks")}>
         Today&apos;s picks
       </Link>
-      <Link href={browseHref(DEFAULT_BROWSE)} aria-current={mode === "all" ? "page" : undefined} className={tab(mode === "all")}>
+      <Link href={allHref} aria-current={mode === "all" ? "page" : undefined} className={tab(mode === "all")}>
         All jobs
       </Link>
     </nav>

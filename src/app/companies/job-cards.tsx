@@ -124,8 +124,8 @@ function ApplyButton({ active }: { active: boolean }) {
 /** What already happened to a job for the signed-in person: the application's status, in the app's own words. */
 export type JobStatus = { label: string; group: "needs" | "progress" | "sent" | "failed"; href: string };
 
-function StatusLink({ status }: { status: JobStatus }) {
-  const base = "flex h-11 w-full items-center justify-center gap-2 rounded-full px-5 type-body font-semibold lg:w-auto";
+export function StatusLink({ status, className }: { status: JobStatus; className?: string }) {
+  const base = cn("flex h-11 w-full items-center justify-center gap-2 rounded-full px-5 type-body font-semibold lg:w-auto", className);
   if (status.group === "needs") {
     return (
       <Link href={status.href} className={cn(base, "bg-primary text-primary-foreground")}>

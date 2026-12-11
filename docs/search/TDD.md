@@ -94,8 +94,12 @@ model's reading of every job), without handing it to a scraper.
 - Cache: the first page of a search without `q`, 5 minutes in memory (hubs and empty searches are most of the traffic).
 
 ### 4.4 Signed in
-For the visible page only, the match where the app has it (`FitJudgement`, the feed's score), as the company page does
-(`employerFits`); "Apply with agent" is the share page's Apply.
+For the visible page only, the match (`modules/jobs/browse.ts searchFits`: the feed's score and fit for those 20 jobs,
+verdicts from cache only, no model call), given 2 s and left off when slower (the swipe checks it anyway). Apply sends the
+feed's right swipe (`/api/swipes`) from the card, which then links to the application; a job applied to shows its
+status; a job that fails the person's rules shows the first reason instead of Apply (as the company pages); a board the
+agent doesn't apply on says "Apply on the posting". Without a profile, Apply goes to the resume step. Every job opens
+`/jobs/[id]`. The profile menu has "Search jobs"; All jobs (when `ALL_JOBS` is on) opens `/search?sort=new`.
 
 ### 4.5 Landing pages
 `/search/[hub]`: a role phrase and/or a city from fixed lists (the 40 most searched roles from our own searches and the

@@ -41,11 +41,14 @@ field, city, company; no results, only-private (Infosys: 1,209 counted, none lis
 `app/search/*`, `searchOverview`, `role=` (`roleFamily`, migration `job_search_role`), `lib/search-pages-gate.ts`, proxy.
 
 <a id="q5"></a>
-## [ ] Q5 — /search, signed in
+## [x] Q5 — /search, signed in
 Do: every page and filter, the match on the visible page and "Apply with agent"; Naukri listings for every signed-in
 user; the per-account limit; the profile menu's link; All jobs (`/feed?mode=all`) points here.
 Design: [TDD 4.4](TDD.md#44-signed-in).
 Done when: a signed-in test user sees Naukri jobs with their match and applies from a result; signed out sees none.
+Done 11 Dec: search-pages-smoke PASS (15 checks): signed out the Naukri fixture counted, not listed; signed in 17 of 20
+real Python/Bengaluru results Naukri, 13 with a match (45-62), Apply from a card made an application (runner: blocked,
+test profile). `searchFits`, `myApplicationsFor`, `SwipeApply`, menu link; checked at 390 px in the browser.
 
 <a id="q6"></a>
 ## [ ] Q6 — Landing pages and the sitemap

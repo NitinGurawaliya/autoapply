@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { DEPARTMENTS, type DepartmentId } from "@/lib/department";
 import { EXP_BANDS, ROLES, SEARCH_MAX_PAGE, SEARCH_PAGE_SIZE, cleanQuery, type ExpBand, type SearchParams } from "@/lib/search-url";
 import { CITIES, cityLabel, REMOTE } from "./cities";
+import { APPLY_BOARDS } from "./pool";
 import { PRIVATE_SOURCES } from "./private-sources";
 
 /**
@@ -41,6 +42,8 @@ export type SearchResult = {
   remoteType: string;
   /** The start of the posting as plain text, for two lines on a card. */
   snippet: string;
+  /** On a board the agent applies on (APPLY_BOARDS): the card offers Apply. */
+  applyable: boolean;
 };
 
 export type FacetOption = { key: string; label: string; count: number };
@@ -241,7 +244,7 @@ export function plainSnippet(text: string, max = 240): string {
 
 async function resultRows(filters: Filters, viewer: SearchViewer, page: number): Promise<SearchResult[]> {
   const rows = await db.$queryRaw<SearchResult[]>(resultSql(filters, viewer, page));
-  return rows.map((row) => ({ ...row, snippet: plainSnippet(row.snippet ?? "") }));
+  return rows.map((row) => ({ ...row, snippet: plainSnippet(row.snippet ?? ""), applyable: APPLY_BOARDS.includes(row.source) }));
 }
 
 /** The employer a company filter names, by its slug or an old slug (EmployerAlias), with its board accounts. */
@@ -361,6 +364,15 @@ export async function searchOverview(): Promise<SearchOverview> {
     if (previous) return previous.value.catch(() => value);
   }
   return overview.value;
+}
+
+/** Signed in (Q5): the person's latest application to each of these jobs, for the card's status. */
+export async function myApplicationsFor(userId: string, jobIds: string[]): Promise<Map<string, { applicationId: string; status: string }>> {
+  if (jobIds.length === 0) return new Map();
+  const rows = await db.$queryRaw<Array<{ jobId: string; id: string; status: string }>>`
+    SELECT DISTINCT ON (a."jobId") a."jobId", a.id, a.status FROM "Application" a
+    WHERE a."userId" = ${userId} AND a."jobId" = ANY(${jobIds}::text[]) ORDER BY a."jobId", a."createdAt" DESC`;
+  return new Map(rows.map((row) => [row.jobId, { applicationId: row.id, status: row.status }]));
 }
 
 /** Companies for the company box: a typed name, misspelt or not ("infosis" finds Infosys), by trigram. */

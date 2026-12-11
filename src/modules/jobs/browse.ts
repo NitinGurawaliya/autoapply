@@ -166,6 +166,39 @@ export async function browseJobs(userId: string, filters: BrowseFilters, page = 
 }
 
 /**
+ * The match on a search page's visible jobs (Phase Q5, docs/search/TDD.md 4.4): the same score and fit as the feed and
+ * the company page, for these jobs only, from verdicts already made (no model call). Any board the job is on, Naukri
+ * included, whether or not the person connected it: this only scores, the swipe still checks the board.
+ */
+export async function searchFits(userId: string, jobIds: string[], sources: string[]): Promise<Map<string, ProfileFit>> {
+  if (jobIds.length === 0) return new Map();
+  const person = await personOf(userId);
+  if (!person) return new Map();
+  const rows = await feedRows({
+    userId,
+    sources: [...new Set([...person.sources, ...sources])],
+    countries: [...DEFAULT_PLACES],
+    levelYears: null,
+    band: null,
+    stages: null,
+    tracks: null,
+    vector: person.vector,
+    cutoff: new Date(0),
+    expMax: null,
+    skills: person.skills,
+    titleWords: titleWordsFor(person.profile.currentTitle),
+    prefilter: false,
+    readingGate: false,
+    avoid: [],
+    minSimilarity: 0,
+    includeSkipped: true,
+    onlyIds: jobIds,
+  });
+  const cards = await cardsOf(person, rows, await judge(person, rows, true), null);
+  return new Map(cards.map((card) => [card.id, card.fit]));
+}
+
+/**
  * The company page, signed in (X4, docs/feed/TDD.md 4.4): profileFit for each of one employer's open jobs in India and
  * remote India on the boards the agent applies on, swiped left or not (never the ones applied to). No field, years or
  * gate filter in SQL, so every job gets its reason from profileFit. The model judges the closest EMPLOYER_JUDGED that

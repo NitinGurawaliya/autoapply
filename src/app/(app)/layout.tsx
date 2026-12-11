@@ -5,6 +5,7 @@ import { SentCelebration } from "@/components/sent-celebration";
 import { SignOutForm } from "@/components/sign-out-form";
 import { getCurrentUser } from "@/lib/auth";
 import { companyPagesEnabled } from "@/lib/company-pages-gate";
+import { searchPagesEnabled } from "@/lib/search-pages-gate";
 import { ApplicationsSummaryProvider } from "@/components/applications-summary";
 import { ShellProvider } from "@/components/patterns/shell-context";
 import { DesktopNav } from "@/components/patterns/desktop-nav";
@@ -20,7 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <ApplicationsSummaryProvider>
-      <ShellProvider value={{ name: user.name, email: user.email, signOut: <SignOutForm />, companies: companyPagesEnabled() }}>
+      <ShellProvider value={{ name: user.name, email: user.email, signOut: <SignOutForm />, companies: companyPagesEnabled(), search: searchPagesEnabled() }}>
         {/* From 1024 px up: a top bar instead of the tab bar, and two columns on Discover and Applications (design/desktop.html). */}
         <DesktopNav />
         <ShellMain>{children}</ShellMain>

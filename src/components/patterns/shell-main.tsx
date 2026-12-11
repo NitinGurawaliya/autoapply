@@ -35,13 +35,16 @@ function PagesNav({ pathname }: { pathname: string }) {
           </Link>
         );
       })}
+      {shell?.search || shell?.companies ? <hr className="mx-3 my-3 border-0 border-t border-line" /> : null}
+      {shell?.search ? (
+        <Link href="/search" className={item}>
+          Search jobs
+        </Link>
+      ) : null}
       {shell?.companies ? (
-        <>
-          <hr className="mx-3 my-3 border-0 border-t border-line" />
-          <Link href="/companies" className={item}>
-            Companies hiring
-          </Link>
-        </>
+        <Link href="/companies" className={item}>
+          Companies hiring
+        </Link>
       ) : null}
     </nav>
   );

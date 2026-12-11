@@ -425,6 +425,6 @@ Design: [docs/search/TDD.md](search/TDD.md). Tasks: [docs/search/TASKS.md](searc
 - [x] [Q2 — Search index: tsvector, city keys, company trigrams](search/TASKS.md#q2)
 - [x] [Q3 — searchJobs with counts](search/TASKS.md#q3)
 - [x] [Q4 — /search, signed out](search/TASKS.md#q4)
-- [ ] [Q5 — /search, signed in](search/TASKS.md#q5)
+- [x] [Q5 — /search, signed in](search/TASKS.md#q5)
 - [ ] [Q6 — Landing pages and the sitemap](search/TASKS.md#q6)
 - [ ] [Q7 — Naukri on company pages](search/TASKS.md#q7)
