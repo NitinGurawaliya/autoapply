@@ -6,6 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { db } from "../src/lib/db";
 import { DEFAULT_SEARCH } from "../src/lib/search-url";
+import { APPLY_BOARDS } from "../src/modules/jobs/pool";
 import { searchJobs } from "../src/modules/jobs/search";
 
 const BASE = (process.env.BASE ?? "http://localhost:3000").replace(/\/$/, "");
@@ -82,6 +83,13 @@ async function main() {
     const scores = [...real.body.matchAll(/>(\d{1,3})<\/span><span class="type-meta text-muted-foreground">match</g)].map((m) => Number(m[1]));
     ok("signed in: real Naukri jobs are listed", naukriIds.length > 0 && naukriIds.every((id) => real.body.includes(`/jobs/${id}`)), `${naukriIds.length} of ${listed.results.length}`);
     ok("signed in: the match shows on the cards", scores.length >= 5, scores.join(", "));
+    // Naukri not connected: where the agent applies on Naukri, its cards say to connect (linked to Account); where it
+    // doesn't (the site's apply switched off), they say to apply on the posting. Never an Apply the agent would block.
+    const naukriApplies = APPLY_BOARDS.includes("naukri");
+    ok(
+      `signed in, Naukri not connected: its cards say ${naukriApplies ? "to connect" : "to apply on the posting"}`,
+      naukriApplies ? /href="\/account"[^>]*>Connect Naukri to apply</.test(real.body) : real.body.includes("Apply on the posting"),
+    );
 
     // Company pages (Q7): Infosys's open jobs are all on Naukri: counted for everyone, listed only signed in.
     const naukriAtInfosys = await db.$queryRaw<Array<{ id: string }>>`

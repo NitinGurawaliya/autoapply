@@ -12,8 +12,10 @@ import { rateLimit } from "@/lib/rate-limit";
 import { roleLabel, withChange, type SearchParams } from "@/lib/search-url";
 import { searchPath } from "@/lib/search-hubs";
 import { shareLinksEnabled } from "@/lib/share-gate";
+import { SIGNED_IN_LISTED } from "@/modules/jobs/private-sources";
+import { boardLabel } from "@/lib/board-label";
 import { cityLabel, REMOTE } from "@/modules/jobs/cities";
-import { myApplicationsFor, searchJobs, searchOverview, type SearchPage, type SearchResult } from "@/modules/jobs/search";
+import { connectedSites, myApplicationsFor, searchJobs, searchOverview, type SearchPage, type SearchResult } from "@/modules/jobs/search";
 import { searchFits } from "@/modules/jobs/browse";
 import { statusMeta } from "@/lib/status-meta";
 import { StatusLink } from "@/app/companies/job-cards";
@@ -242,9 +244,11 @@ async function Results({ found, params, user, title }: { found: SearchPage; para
   const ids = found.results.map((job) => job.id);
   // Signed in (Q5, TDD 4.4): the match the app has already worked out for these jobs, and what happened to each.
   // The match gets FITS_BUDGET_MS: a slower one is left off rather than hold the list (the swipe checks it anyway).
-  const [fits, mine] = user?.hasProfile
-    ? await Promise.all([withinBudget(searchFits(user.id, ids, [...new Set(found.results.map((job) => job.source))])), myApplicationsFor(user.id, ids)])
-    : [null, user ? await myApplicationsFor(user.id, ids) : null];
+  const [fits, mine, connected] = user?.hasProfile
+    ? await Promise.all([withinBudget(searchFits(user.id, ids, [...new Set(found.results.map((job) => job.source))])), myApplicationsFor(user.id, ids), connectedSites(user.id)])
+    : user
+      ? await Promise.all([null, myApplicationsFor(user.id, ids), connectedSites(user.id)])
+      : [null, null, null];
   const hrefOf = (job: SearchResult) => (user ? `/jobs/${job.id}` : linked ? `${jobPath({ id: job.id, title: job.title, company: { name: job.company } })}?s=sr` : null);
   const applyOf = (job: SearchResult) => (linked ? applyFromShare.bind(null, job.id) : null);
   const statusOf = (job: SearchResult) => {
@@ -256,6 +260,15 @@ async function Results({ found, params, user, title }: { found: SearchPage; para
     // A board the agent doesn't apply on: the posting is where to apply (View details opens it), not a dead Apply.
     if (!job.applyable) return <p className="m-0 flex min-h-11 items-center type-meta text-muted-foreground">Apply on the posting</p>;
     if (!user) return undefined;
+    // A Naukri job applies through the person's own Naukri account: without one connected, the card says so (as the
+    // company pages do) and leads to Account, where it is connected, rather than an Apply the agent would block.
+    if (SIGNED_IN_LISTED.includes(job.source) && !connected?.has(job.source)) {
+      return (
+        <Link href="/account" className="flex min-h-11 items-center type-meta text-muted-foreground underline decoration-1 underline-offset-4">
+          Connect {boardLabel(job.source) ?? job.source} to apply
+        </Link>
+      );
+    }
     // No profile yet: Apply starts with the resume, as the share page's Apply does.
     if (!user.hasProfile) {
       return (

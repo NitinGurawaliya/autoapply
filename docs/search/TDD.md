@@ -100,7 +100,7 @@ For the visible page only, the match (`modules/jobs/browse.ts searchFits`: the f
 verdicts from cache only, no model call), given 2 s and left off when slower (the swipe checks it anyway). Apply sends the
 feed's right swipe (`/api/swipes`) from the card, which then links to the application; a job applied to shows its
 status; a job that fails the person's rules shows the first reason instead of Apply (as the company pages); a board the
-agent doesn't apply on says "Apply on the posting". Without a profile, Apply goes to the resume step. Every job opens
+agent doesn't apply on says "Apply on the posting". A Naukri job, to someone who hasn't connected Naukri, says "Connect Naukri to apply" (to Account), as the company pages do. Without a profile, Apply goes to the resume step. Every job opens
 `/jobs/[id]`. The profile menu has "Search jobs"; All jobs (when `ALL_JOBS` is on) opens `/search?sort=new`.
 
 ### 4.5 Landing pages

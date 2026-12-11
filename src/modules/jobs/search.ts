@@ -4,7 +4,7 @@ import { DEPARTMENTS, type DepartmentId } from "@/lib/department";
 import { EXP_BANDS, ROLES, SEARCH_MAX_PAGE, SEARCH_PAGE_SIZE, cleanQuery, type ExpBand, type SearchParams } from "@/lib/search-url";
 import { CITIES, cityLabel, REMOTE } from "./cities";
 import { APPLY_BOARDS } from "./pool";
-import { PRIVATE_SOURCES } from "./private-sources";
+import { PRIVATE_SOURCES, SIGNED_IN_LISTED } from "./private-sources";
 
 /**
  * Job search over every open job we hold in India (Phase Q, docs/search/TDD.md 4.2-4.3). Postgres full-text search on
@@ -403,6 +403,15 @@ export async function hubCounts(): Promise<Map<string, number>> {
     hubCache.value = readHubCounts().catch(() => previous);
   }
   return hubCache.value;
+}
+
+/**
+ * Signed in: the signed-in sites (Naukri) this person has connected, as the feed counts them (connected, needs sign-in
+ * again, limited). A Naukri job applies through the person's own account, so without one its card says to connect.
+ */
+export async function connectedSites(userId: string): Promise<Set<string>> {
+  const rows = await db.siteConnection.findMany({ where: { userId, site: { in: [...SIGNED_IN_LISTED] }, status: { in: ["connected", "needs_signin", "limited"] } }, select: { site: true } });
+  return new Set(rows.map((row) => row.site));
 }
 
 /** Signed in (Q5): the person's latest application to each of these jobs, for the card's status. */
