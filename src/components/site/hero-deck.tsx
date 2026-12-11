@@ -1,89 +1,66 @@
-"use client";
-
-import { useState } from "react";
-import Link from "next/link";
 import { cn } from "cn";
-import { Logo } from "@/components/brand/logo";
-import { Button } from "@/components/ui/button";
-import { Tag } from "@/components/ui/chip";
 import { CompanyMark } from "@/components/ui/marks";
+import { PhoneLoop } from "@/components/site/media";
+import { Drift, MoodFace } from "@/components/site/motion";
+import styles from "./hero.module.css";
 
-// The phone in the landing page's hero (design/landing.html, L1): a few real open jobs a visitor can go through. Skip
-// shows the next one; Apply says what would happen and asks for the resume, because nothing is sent without one.
+// The landing page's hero pieces (design/journey.html Landing, D3): Wingman saying hello above the headline, and the
+// scene under the buttons, a phone playing the swipe with real open jobs floating beside it on a wide screen.
 
 export type DeckCard = { id: string; title: string; company: string; logoUrl: string | null; location: string; experience: string; posted: string };
 
-export function HeroDeck({ jobs }: { jobs: DeckCard[] }) {
-  const [at, setAt] = useState(0);
-  const [picked, setPicked] = useState<DeckCard | null>(null);
-  const job = jobs[at];
-  const done = !job;
-
+/** "Hi, I'm Wingman." The face pops in (scale and a small turn), then the bubble beside it (hero.module.css). Inside a
+ * StartsMood, the face reacts to the buttons under the headline. */
+export function Hello() {
   return (
-    <div className="relative mx-auto flex h-145 w-full max-w-77 flex-col gap-3.5 rounded-4xl bg-background px-4 py-5 shadow-lift ring-8 ring-foreground">
-      <div className="flex items-center justify-between">
-        <Logo height={18} />
-        <Tag>{done ? "All seen" : `Job ${at + 1} of ${jobs.length}`}</Tag>
-      </div>
+    <div className="inline-flex items-center gap-4">
+      <span className={cn("flex rounded-card shadow-lift", styles.pop)}>
+        <MoodFace size={76} />
+      </span>
+      <p className={cn("relative m-0 max-w-75 rounded-panel bg-surface px-4 py-3 text-left text-base leading-snug shadow-soft", styles.say)}>
+        <span aria-hidden="true" className="absolute top-1/2 -left-1.5 -mt-1.75 size-3.5 rotate-45 bg-surface" />
+        <span className="relative">
+          Hi, I&apos;m <b className="font-semibold">Wingman</b>. I do the job forms. All of them.
+        </span>
+      </p>
+    </div>
+  );
+}
 
-      <div className="relative flex-1">
-        {done ? (
-          <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
-            <span className="type-section">That was {jobs.length} of today&apos;s jobs</span>
-            <span className="type-meta text-muted-foreground">Add your resume to see the ones that fit you.</span>
-            <Button variant="underline" size="text" onClick={() => (setAt(0), setPicked(null))}>
-              See them again
-            </Button>
-          </div>
-        ) : (
-          <>
-            <div aria-hidden="true" className="absolute inset-x-2.5 top-3.5 h-64 rounded-card border border-line bg-surface opacity-60" />
-            <article key={job.id} className="relative rotate-2 rounded-card bg-surface p-4.5 shadow-lift">
-              <div className="flex items-center gap-3">
-                <CompanyMark name={job.company} logoUrl={job.logoUrl} size={40} />
-                <div className="flex min-w-0 flex-col">
-                  <span className="truncate type-body font-medium" title={job.company}>
-                    {job.company}
-                  </span>
-                  <span className="type-meta text-muted-foreground">{job.posted}</span>
-                </div>
-              </div>
-              <h3 className="m-0 mt-3.5 line-clamp-3 type-heading" title={job.title}>
-                {job.title}
-              </h3>
-              <p className="m-0 mt-2 type-meta text-muted-foreground">Add your resume to see how well it fits you, and why.</p>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                <Tag>{job.location}</Tag>
-                <Tag>{job.experience}</Tag>
-              </div>
-            </article>
-          </>
-        )}
+// Where the six jobs float on a wide screen: three to each side of the phone, as the journey places them.
+const SPOTS = [
+  { left: "16.9%", top: 140 },
+  { left: "12.7%", top: 330 },
+  { left: "19.5%", top: 520 },
+  { left: "83.1%", top: 140 },
+  { left: "87.3%", top: 330 },
+  { left: "80.5%", top: 520 },
+];
 
-        {picked ? (
-          <div role="status" className="absolute inset-x-0 bottom-0 flex flex-col gap-2 rounded-card bg-surface p-3.5 shadow-lift lg:-right-10 lg:left-6">
-            <div className="flex items-center gap-3">
-              <CompanyMark name={picked.company} logoUrl={picked.logoUrl} size={36} />
-              <div className="flex min-w-0 flex-col">
-                <span className="truncate type-body font-medium">Ready to send to {picked.company}</span>
-                <span className="type-meta text-muted-foreground">Add your resume and it goes.</span>
-              </div>
-            </div>
-            <Link href="/sign-in" className="type-body font-semibold underline decoration-1 underline-offset-4">
-              Add your resume
-            </Link>
-          </div>
-        ) : null}
-      </div>
-
-      <div className={cn("grid grid-cols-2 gap-2.5", done && "invisible")}>
-        <Button variant="plain" size="lg" onClick={() => (setPicked(null), setAt(at + 1))}>
-          Skip
-        </Button>
-        <Button variant="primary" size="lg" onClick={() => job && setPicked(job)}>
-          Apply
-        </Button>
-      </div>
+/** The phone with the swipe clip, on the sunk panel, and today's real open jobs floating around it (wide screens only). */
+export function HeroScene({ jobs }: { jobs: DeckCard[] }) {
+  return (
+    <div className="relative mt-14 h-160">
+      <div aria-hidden="true" className="absolute inset-x-0 top-37.5 bottom-0 rounded-t-[2.5rem] bg-sunk" />
+      {jobs.slice(0, SPOTS.length).map((job, index) => (
+        <Drift
+          key={job.id}
+          delay={index * 1.3}
+          style={SPOTS[index]}
+          className="absolute z-2 hidden -translate-x-1/2 -translate-y-1/2 items-center gap-2.5 rounded-panel bg-surface py-2.5 pr-3.5 pl-2.5 text-left shadow-lift lg:flex"
+        >
+          <CompanyMark name={job.company} logoUrl={job.logoUrl} size={40} />
+          <span className="flex max-w-48 flex-col">
+            <span className="truncate type-body leading-tight font-semibold" title={job.company}>
+              {job.company}
+            </span>
+            <span className="truncate type-meta text-muted-foreground" title={job.title}>
+              {job.title}
+            </span>
+          </span>
+        </Drift>
+      ))}
+      <PhoneLoop name="phone-swipe" label="Swiping right on a job card, and Sent" className="absolute top-0 left-1/2 z-3 w-75 -translate-x-1/2" />
     </div>
   );
 }

@@ -32,6 +32,7 @@ Owner, 12 Dec: the journey prototype is the spec, "make the app fit like the des
 - **Do:** `src/app/page.tsx`, `src/components/site/landing.tsx`, `chrome.tsx`, `hero-deck.tsx`, `site-header.tsx`: Wingman's hello above "You've typed your name into enough job forms.", the face beside every section heading, the journey's copy for each section, the FAQ's first question, the closing face; the boards, demo and phone loops stay as they are.
 - **Design:** `design/journey.html` Landing.
 - **Done when:** `/` signed out matches the prototype at 1440 px and 390 px with no sideways scroll; eslint clean on the changed files; ui-lint gains no failure.
+- Done 12 Dec: `/` rebuilt to journey.html Landing (hello bubble, face by every section head, prototype copy, edge-to-edge numbers, photo bands, closing face); hero phone loop with 6 real open jobs floating; checked 1440 and 390, light and dark, scrollWidth = viewport. site/hero.module.css (hello pop), public/landing/photo-*.jpg added. Interactive hero deck, blog row and sticky bar left the landing. Motion (owner, 12 Dec): site/motion.tsx, Framer only: sections and cards rise 12 px / 400 ms calm, 60 ms apart; face wow/wink on the start buttons; numbers count up; boards marquee; hero jobs drift; still under reduced motion.
 
 <a id="d4"></a>
 ## D4 — Onboarding screens as the journey draws them
