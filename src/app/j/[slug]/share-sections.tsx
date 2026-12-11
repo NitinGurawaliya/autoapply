@@ -13,6 +13,7 @@ import { daysSince, experienceChip, postedLabel, whereLabel } from "@/lib/job-fa
 import { Skeleton } from "@/components/ui/eyebrow";
 import { jobPath } from "@/lib/job-slug";
 import { similarJobs, type PublicJob } from "@/modules/jobs";
+import { companyProfileBySlug } from "@/modules/jobs/company-profile";
 import { formatSalary } from "@/modules/jobs/salary";
 
 // The share page's parts (design/share.html, Phase U): the same facts and description as the signed-in job page, set
@@ -33,6 +34,32 @@ export function ShareTopBar({ right }: { right: "sign-in" | "feed" | null }) {
         </Link>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * "More at <company>" (C6, docs/companies/TDD.md 4.5): what the company is and how many roles it has open, a way from
+ * one job to the rest of the company's. Only while the company pages are on and it has open jobs.
+ */
+export async function ShareMoreAt({ job }: { job: PublicJob }) {
+  if (!companyPagesEnabled() || !job.employer || job.employer.openJobs <= 0) return null;
+  const profile = await companyProfileBySlug(job.employer.slug).catch(() => null);
+  const line = [profile?.industry ? profile.industry.charAt(0).toUpperCase() + profile.industry.slice(1) : null, profile?.hq].filter(Boolean).join(" · ");
+  const roles = `${job.employer.openJobs.toLocaleString("en-IN")} open ${job.employer.openJobs === 1 ? "role" : "roles"}`;
+  return (
+    <section aria-labelledby="more-at" className="mt-8">
+      <h2 id="more-at" className="m-0 mb-2.5 type-section">
+        More at {job.employer.name}
+      </h2>
+      <Link href={`/companies/${job.employer.slug}`} className="flex min-h-18 items-center gap-3.5 rounded-card bg-surface px-4 py-3.5 text-foreground no-underline shadow-lift active:opacity-80">
+        <CompanyMark name={job.employer.name} logoUrl={job.employer.logoUrl ?? job.company.logoUrl} size={44} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate type-body font-semibold">{line || job.employer.name}</span>
+          <span className="truncate type-meta text-muted-foreground">{roles}, who it is and how it hires</span>
+        </span>
+        <Icon name="chevronRight" size={16} className="flex-none text-faint" />
+      </Link>
+    </section>
   );
 }
 

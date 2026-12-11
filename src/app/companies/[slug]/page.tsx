@@ -127,7 +127,8 @@ export default async function CompanyPage({ params, searchParams }: Props) {
     <ul className="m-0 mt-3 flex list-none flex-col gap-2.5 p-0 lg:mt-4">
       {jobs.map((job) => {
         const status = statusOf(mine?.byJob.get(job.id));
-        const why = status ? null : job.fit && !job.fit.matches ? (job.fit.reasons[0] ?? null) : mine?.byJob.has(job.id) ? null : heldOf(job);
+        // What already happened first, then why Apply would be refused (applied under another listing, the weekly limit), then why it doesn't fit.
+        const why = status || mine?.byJob.has(job.id) ? null : (heldOf(job) ?? (job.fit && !job.fit.matches ? (job.fit.reasons[0] ?? null) : null));
         return (
           <RoleCard
             key={job.id}

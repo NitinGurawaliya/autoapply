@@ -1,4 +1,5 @@
 import { searchPagesEnabled } from "@/lib/search-pages-gate";
+import { companyPagesEnabled } from "@/lib/company-pages-gate";
 import { AgentStatus } from "@/components/patterns/agent-status";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -296,7 +297,26 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
           mainHref={mainHref}
           skippedHref={skippedHref}
           editFilters={sheet("edit")}
-          widenFilters={sheet("widen")}
+          widenFilters={
+            <>
+              {sheet("widen")}
+              {/* C6 (docs/companies/TDD.md 4.5): past the day's picks, the rest of the jobs and the companies hiring. */}
+              {searchPagesEnabled() || companyPagesEnabled() ? (
+                <div className="flex items-center justify-center gap-6">
+                  {searchPagesEnabled() ? (
+                    <Link href="/search" className="flex min-h-11 items-center type-body underline decoration-1 underline-offset-4">
+                      Explore all jobs
+                    </Link>
+                  ) : null}
+                  {companyPagesEnabled() ? (
+                    <Link href="/companies" className="flex min-h-11 items-center type-body underline decoration-1 underline-offset-4">
+                      Companies hiring
+                    </Link>
+                  ) : null}
+                </div>
+              ) : null}
+            </>
+          }
         />
       </Suspense>
     </>

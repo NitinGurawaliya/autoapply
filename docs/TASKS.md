@@ -436,7 +436,7 @@ Design: [docs/companies/TDD.md](companies/TDD.md). Tasks: [docs/companies/TASKS.
 
 - [x] [C1 — The directory and the company page, drawn for the owner's OK](companies/TASKS.md#c1)
 - [x] [C2 — Fast company pages](companies/TASKS.md#c2)
-- [~] [C3 — Company facts](companies/TASKS.md#c3)
+- [x] [C3 — Company facts](companies/TASKS.md#c3)
 - [x] [C4 — The A–Z directory](companies/TASKS.md#c4)
 - [x] [C5 — The company page, rebuilt](companies/TASKS.md#c5)
-- [ ] [C6 — One flow across feed, search and companies](companies/TASKS.md#c6)
+- [x] [C6 — One flow across feed, search and companies](companies/TASKS.md#c6)

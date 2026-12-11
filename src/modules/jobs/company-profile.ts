@@ -355,3 +355,11 @@ export async function companyProfile(employerId: string): Promise<CompanyProfile
     SELECT about, industry, hq, founded, size, listed, website FROM "EmployerProfile" WHERE "employerId" = ${employerId}`;
   return row ?? null;
 }
+
+/** The same, by the employer's slug (the job page's "More at", C6). */
+export async function companyProfileBySlug(slug: string): Promise<CompanyProfile | null> {
+  const [row] = await db.$queryRaw<CompanyProfile[]>`
+    SELECT p.about, p.industry, p.hq, p.founded, p.size, p.listed, p.website
+    FROM "EmployerProfile" p JOIN "Employer" e ON e.id = p."employerId" WHERE e.slug = ${slug}`;
+  return row ?? null;
+}

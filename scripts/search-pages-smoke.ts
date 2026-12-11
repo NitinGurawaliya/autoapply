@@ -101,7 +101,7 @@ async function main() {
     const shown = infosysCount.n.toLocaleString("en-IN");
     const companyOut = await get("/companies/infosys");
     ok("company, signed out: the page exists and counts its Naukri jobs", companyOut.status === 200 && companyOut.body.includes(`>${shown}<`), `${companyOut.status}, ${shown}`);
-    ok("company, signed out: no Naukri job listed, the sign-in card instead", naukriAtInfosys.every((row) => !companyOut.body.includes(row.id)) && companyOut.body.includes("They are shown to people who sign in"));
+    ok("company, signed out: no Naukri job listed, the sign-in card instead", naukriAtInfosys.every((row) => !companyOut.body.includes(row.id)) && companyOut.body.includes("Sign in to see them"));
     ok("company, signed out: a page of Naukri jobs only is not indexed", /<meta name="robots" content="noindex, follow"/.test(companyOut.body));
     const companyIn = await get("/companies/infosys", cookie);
     const listedIn = naukriAtInfosys.filter((row) => companyIn.body.includes(row.id)).length;

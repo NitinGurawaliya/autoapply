@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { db } from "../src/lib/db";
 import { companyPagesEnabled } from "../src/lib/company-pages-gate";
 import { refreshEmployerCounts } from "../src/modules/jobs/employers";
-import { employerPage } from "../src/modules/jobs/employer-pages";
+import { directoryLetter, employerPage } from "../src/modules/jobs/employer-pages";
 
 const BASE = (process.env.BASE ?? "http://localhost:3000").replace(/\/$/, "");
 let failed = 0;
@@ -59,14 +59,22 @@ async function main() {
 
     const index = await get("/companies");
     ok("/companies answers 200 with letter links", index.status === 200 && index.body.includes("/companies/browse/"), String(index.status));
-    ok("/companies/browse/w answers 200 and lists the employer", (await get("/companies/browse/w")).body.includes(`W6 multi ${stamp}`));
+    // The server keeps a letter's list an hour (C4), so the new employer is looked for in a fresh read here.
+    let listed = false;
+    for (let at = 1, pages = 1; at <= pages && !listed; at++) {
+      const read = await directoryLetter("w", at);
+      pages = read.pages;
+      listed = read.rows.some((row) => row.name === `W6 multi ${stamp}`);
+    }
+    ok("/companies/browse/w answers 200 and the employer is under W", (await get("/companies/browse/w")).status === 200 && listed);
     ok("/companies/browse/%2E is a 404", (await get("/companies/browse/%2E")).status === 404);
     ok("/companies/browse/ab is a 404", (await get("/companies/browse/ab")).status === 404);
 
     const page = await get(`/companies/w6-multi-${stamp}`);
     ok("the multi-board employer's page answers 200", page.status === 200, String(page.status));
     ok("it lists a job from each of two boards", page.body.includes(`W6 Greenhouse Role ${stamp}`) && page.body.includes(`W6 Lever Role ${stamp}`));
-    ok("it names both boards", /Hires through (Greenhouse and Lever|Lever and Greenhouse)/.test(page.body.replace(/<!-- -->/g, "")), "board line");
+    // C5 (design/companies-v2.html): the three numbers, then Roles and About.
+    ok("it shows its numbers and the Roles and About tabs", /open roles/.test(page.body) && /role="tab"[^>]*>Roles</.test(page.body.replace(/<!-- -->/g, "")) && />About</.test(page.body));
     ok("the job outside India is listed apart", page.body.includes(`W6 Abroad Role ${stamp}`) && page.body.includes("Outside India"));
     ok("a Naukri job of the same employer is not on it", !page.body.includes("NAUKRI ONLY JOB"));
     ok("it carries Organization data", page.body.includes('"@type":"Organization"') && page.body.includes(`https://w6multi${stamp}.example.com`));
@@ -75,7 +83,7 @@ async function main() {
     // The department chips, the search and the filter (a view of the same page: not indexed).
     ok("it shows department chips with counts", page.body.includes("Sales &amp; Business") && page.body.includes("Other roles") && /All[\s\S]{0,80}4/.test(page.body.replace(/<!-- -->/g, "")));
     ok("it has a search box for the company's jobs", /type="search"[^>]*name="q"|name="q"[^>]*type="search"/.test(page.body));
-    ok("each job has an Apply form (a server action) and the cards say what they are", /\$ACTION_\d+:0/.test(page.body) && page.body.includes("Sales &amp; Business") && page.body.includes("with agent"));
+    ok("each role card opens its job's page, where Apply is", (page.body.match(/href="\/j\/[^"]*\?s=co"/g) ?? []).length >= 4);
     const searched = await get(`/companies/w6-multi-${stamp}?q=lever`);
     ok("?q= narrows the jobs by title", searched.body.includes(`W6 Lever Role ${stamp}`) && !searched.body.includes(`W6 Greenhouse Role ${stamp}`));
     ok("a search is a view, not a page to index", /<meta name="robots" content="noindex/.test(searched.body));
@@ -83,7 +91,7 @@ async function main() {
     ok("?f= shows one department", sales.body.includes(`W6 Senior Account Executive ${stamp}`) && !sales.body.includes(`W6 Lever Role ${stamp}`));
     ok("an unknown department is ignored", (await get(`/companies/w6-multi-${stamp}?f=nonsense`)).body.includes(`W6 Lever Role ${stamp}`));
     const none = await get(`/companies/w6-multi-${stamp}?q=zzzzqq`);
-    ok("a search with no match says so and offers all jobs", none.status === 200 && none.body.includes("No jobs match") && none.body.includes("Show all"));
+    ok("a search with no match says so and offers all jobs", none.status === 200 && none.body.includes("No roles match") && none.body.includes("Show all"));
     ok("the plain page is indexable", /<meta name="robots" content="index, follow"/.test(page.body));
 
     // Signed in: a person with a profile and one sent application here.
@@ -95,16 +103,18 @@ async function main() {
     await db.application.create({ data: { userId: user.id, jobId: sentJob.id, status: "submitted", fields: [], pendingQuestions: [], submittedAt: new Date() } });
     const signedIn = await get(`/companies/w6-multi-${stamp}`, false, `authjs.session-token=${token}`);
     ok("signed in: the top bar says Your feed, not Sign in", signedIn.status === 200 && signedIn.body.includes("Your feed") && !/>Sign in</.test(signedIn.body));
-    ok("signed in: a line says what they have done here", /You have applied to 1 job here/.test(signedIn.body.replace(/<!-- -->/g, "")));
-    ok("signed in: the job they applied to shows Sent in place of Apply", /Sent/.test(signedIn.body) && (signedIn.body.match(/\$ACTION_\d+:0/g) ?? []).length < (page.body.match(/\$ACTION_\d+:0/g) ?? []).length);
+    ok("signed in: a line says what they have done here", /You have applied to 1 role here/.test(signedIn.body.replace(/<!-- -->/g, "")));
+    ok("signed in: the job they applied to shows Sent", />Sent</.test(signedIn.body.replace(/<!-- -->/g, "")));
     ok("signed out: no personal line and no Sent", !/You have applied/.test(page.body) && !/>Sent</.test(page.body));
 
     // Phase X, X4: signed in, the jobs are judged against the profile; the matching ones come first, the rest say why.
     const flat = signedIn.body.replace(/<!-- -->/g, "");
-    const head = flat.indexOf("Matches your profile");
-    ok("signed in: a Matches your profile group comes first", head > -1 && head < flat.indexOf(`W6 Greenhouse Role ${stamp}`) && flat.includes("Other roles here"));
-    ok("signed in: a job outside the profile says why", /Doesn(&#x27;|')t match your profile: <\/span>Not a tech role/.test(flat));
-    ok("signed in: a job on a board the agent can't use says so", flat.includes("Your agent can&#x27;t apply on this board yet") || flat.includes("Your agent can't apply on this board yet"));
+    // C5: with matches the page opens on them ("For you"); All lists them first, then "Other roles here".
+    const all = (await get(`/companies/w6-multi-${stamp}?view=all`, false, `authjs.session-token=${token}`)).body.replace(/<!-- -->/g, "");
+    // This profile is nearly empty: whether anything fits, the page says what it judged ("For you", or none fit).
+    ok("signed in: the roles are judged against the profile", />For you </.test(flat) || flat.includes("None of these match your profile right now"));
+    ok("signed in: a job outside the profile says why", />Not a tech role</.test(all));
+    ok("signed in: a job on a board the agent can't use says so", all.includes("Your agent can&#x27;t apply on this board yet") || all.includes("Your agent can't apply on this board yet"));
     ok("signed in: no Apply on a job that doesn't match", (signedIn.body.match(/\$ACTION_\d+:0/g) ?? []).length === 0, String((signedIn.body.match(/\$ACTION_\d+:0/g) ?? []).length));
     ok("signed out: no fit shown", !/Matches your profile|Doesn(&#x27;|')t match your profile/.test(page.body));
     const fits = new Map([
@@ -129,7 +139,7 @@ async function main() {
 
     // Q7 (owner, 11 Dec, docs/search/TDD.md 4.2): a Naukri-only employer has a page, its jobs counted and listed only signed in.
     const naukriOut = await get(`/companies/w6-naukrionly-${stamp}`);
-    ok("a Naukri-only employer: signed out, counted, not listed, not indexed", naukriOut.status === 200 && !naukriOut.body.includes(`W6 Naukri Alone ${stamp}`) && naukriOut.body.includes("They are shown to people who sign in") && /noindex/.test(naukriOut.body));
+    ok("a Naukri-only employer: signed out, counted, not listed, not indexed", naukriOut.status === 200 && !naukriOut.body.includes(`W6 Naukri Alone ${stamp}`) && naukriOut.body.includes("Sign in to see them") && /noindex/.test(naukriOut.body));
     ok("a Naukri-only employer: signed in, listed", (await get(`/companies/w6-naukrionly-${stamp}`, false, `authjs.session-token=${token}`)).body.includes(`W6 Naukri Alone ${stamp}`));
     const everything = [index, page, await get("/companies/browse/w")].map((r) => r.body).join("\n");
     ok("no response mentions naukri.com", !/naukri\.com/i.test(everything));

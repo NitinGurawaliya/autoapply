@@ -22,11 +22,14 @@ cached verdicts only, the model after the response. `employer-pages.ts` (page an
 `scripts/company-speed-check.ts`. Production, warm, from India: median 397 ms (was 480-720 ms).
 
 <a id="c3"></a>
-## [~] C3 — Company facts
+## [x] C3 — Company facts
 Do: `EmployerProfile` (migration), `modules/jobs/company-profile.ts`, `worker/handlers/company-profile.ts`,
 `scripts/company-profile-test.ts`.
 Design: [TDD 4.1](TDD.md#41-data), [TDD 4.2](TDD.md#42-company-facts-modulesjobscompany-profilets-worker-queue-company-profile).
 Done when: the 943 employers with 20+ jobs have been read; the share with an industry or About is measured and pasted.
+Done 12 Dec: 947 employers with 20+ jobs read; 542 (57%) have an industry or About, 389 matched on Wikidata (Infosys, TCS,
+Wipro, Capgemini, Cognizant...), 532 with an About. Wikidata labels carry the legal ending ("Infosys limited"): names asked
+with it. `company-profile.ts`, nightly queue `company-profile` (600 a night), `scripts/company-profile-run.ts --slug`.
 
 <a id="c4"></a>
 ## [x] C4 — The A–Z directory
@@ -47,7 +50,10 @@ Done 12 Dec: Infosys (Wikidata Q26989: IT service management, Bengaluru, 1981, 1
 `companyStats` (1 h, 0.5-2.3 s cold), `company-view.tsx`, `company-tabs.tsx`, `[slug]/page.tsx`, `loading.tsx`; DESIGN.md row.
 
 <a id="c6"></a>
-## [ ] C6 — One flow across feed, search and companies
+## [x] C6 — One flow across feed, search and companies
 Do: the links in [TDD 4.5](TDD.md#45-product-flow).
 Design: [TDD 4.5](TDD.md#45-product-flow).
 Done when: from the feed, a person reaches search, a company and an application without typing an address.
+Done 12 Dec: feed (profile menu; "Explore all jobs" and "Companies hiring" when caught up) -> search card's company name ->
+company page (For you, Apply to the N that fit; cities into search) -> role -> job page (Apply; "More at <company>" with its
+facts). `feed/page.tsx`, `search/parts.tsx`, `j/[slug]/share-sections.tsx`; company and search smokes PASS.

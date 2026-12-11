@@ -3,6 +3,7 @@ import Link from "next/link";
 import { cn } from "cn";
 import { CompanyMark } from "@/components/ui/marks";
 import { daysSince, postedLabel } from "@/lib/job-facts";
+import { companyPagesEnabled } from "@/lib/company-pages-gate";
 import { searchPath } from "@/lib/search-hubs";
 import { EXP_BANDS, withChange, type SearchParams } from "@/lib/search-url";
 import { cityLabel } from "@/modules/jobs/cities";
@@ -144,9 +145,16 @@ export function SearchCard({ job, href, apply, score, status }: { job: SearchRes
         <CompanyMark name={job.company} logoUrl={job.logoUrl} size={44} tone="subtle" />
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate type-body font-medium" title={job.company}>
-              {job.company}
-            </span>
+            {job.employerSlug && companyPagesEnabled() ? (
+              // C6: the company's page, who it is and its other roles.
+              <Link href={`/companies/${job.employerSlug}`} className="relative z-10 truncate type-body font-medium text-foreground no-underline hover:underline hover:underline-offset-4" title={job.company}>
+                {job.company}
+              </Link>
+            ) : (
+              <span className="truncate type-body font-medium" title={job.company}>
+                {job.company}
+              </span>
+            )}
             {score != null ? (
               <span className="flex flex-none items-baseline gap-1">
                 <span className="type-section text-brand-text tabular-nums">{score}</span>
