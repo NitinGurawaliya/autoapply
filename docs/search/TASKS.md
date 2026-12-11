@@ -51,10 +51,13 @@ real Python/Bengaluru results Naukri, 13 with a match (45-62), Apply from a card
 test profile). `searchFits`, `myApplicationsFor`, `SwipeApply`, menu link; checked at 390 px in the browser.
 
 <a id="q6"></a>
-## [ ] Q6 — Landing pages and the sitemap
+## [x] Q6 — Landing pages and the sitemap
 Do: `app/search/[hub]/page.tsx`, the role and city lists, `ItemList` JSON-LD, `noindex` under 5 jobs, `app/sitemap.ts`.
 Design: [TDD 4.5](TDD.md#45-landing-pages).
 Done when: every hub in the lists renders, the sitemap lists the indexable ones.
+Done 11 Dec: search-hubs-smoke PASS: 312 hubs render (counts equal searchJobs'), 262 indexed (5+ jobs) and exactly
+those in sitemap 0, ItemList on all 312, unknown hub 404. `lib/search-hubs.ts`, `app/search/[hub]`, `list.tsx`
+(shared), `(index)` group, `hubCounts()` (3 s, hourly), `app/sitemap.ts`.
 
 <a id="q7"></a>
 ## [ ] Q7 — Naukri on company pages

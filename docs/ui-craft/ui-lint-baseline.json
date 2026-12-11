@@ -50,10 +50,10 @@
  "src/app/search/client.tsx": {
   "pill": 6
  },
- "src/app/search/loading.tsx": {
+ "src/app/search/(index)/loading.tsx": {
   "pill": 2
  },
- "src/app/search/page.tsx": {
+ "src/app/search/list.tsx": {
   "pill": 1
  },
  "src/app/search/parts.tsx": {

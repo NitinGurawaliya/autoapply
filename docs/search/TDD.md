@@ -102,9 +102,14 @@ agent doesn't apply on says "Apply on the posting". Without a profile, Apply goe
 `/jobs/[id]`. The profile menu has "Search jobs"; All jobs (when `ALL_JOBS` is on) opens `/search?sort=new`.
 
 ### 4.5 Landing pages
-`/search/[hub]`: a role phrase and/or a city from fixed lists (the 40 most searched roles from our own searches and the
-12 cities), rendered by the same page with the filters set, a title and a one-line intro, `ItemList` JSON-LD, in the
-sitemap; a hub with fewer than 5 jobs is `noindex`.
+`/search/[hub]`: a role or a field and/or a city from fixed lists, rendered by the same list with the filters set, a
+title and a one-line intro, `ItemList` JSON-LD, in the sitemap; a hub with fewer than 5 jobs is `noindex`. As built
+(Q6): the lists are `lib/search-hubs.ts`, the 14 roles of the reading's role family and the 9 fields (we have no search
+log yet to pick "the most searched" from; revisit once there is one) and the 12 cities with the most jobs, plus
+`remote-jobs`: `backend-developer-jobs-in-pune`, `finance-jobs`, `jobs-in-kochi`, 312 in all. Every link the search
+pages make to such a filter set uses the hub address (`searchPath`). A hub's count for its noindex and the sitemap comes
+from `hubCounts()`, one grouped read an hour. The address adds only experience, a page and the order; those variants
+point to the hub and are not indexed.
 
 ### 4.6 Security and abuse
 Read-only, public columns only (`public.ts`'s set). `q` at most 80 characters, parameterised SQL. 20 a page; signed

@@ -1,15 +1,16 @@
-import type { Metadata } from "next";
+// The search list and front page (design/search.html, Phase Q4-Q6), shared by /search and its landing pages /search/[hub].
 import { createHash } from "node:crypto";
 import { headers } from "next/headers";
 import Link from "next/link";
-import { Screen } from "@/components/patterns/layout";
 import { ShareTopBar } from "@/app/j/[slug]/share-sections";
 import { applyFromShare } from "@/app/j/[slug]/actions";
 import { getCurrentUser } from "@/lib/auth";
 import { departmentLabel } from "@/lib/department";
-import { jobPath } from "@/lib/job-slug";
+import { JsonLd } from "@/components/patterns/json-ld";
+import { absoluteUrl, jobPath } from "@/lib/job-slug";
 import { rateLimit } from "@/lib/rate-limit";
-import { parseSearchParams, roleLabel, searchHref, withChange, type SearchParams } from "@/lib/search-url";
+import { roleLabel, withChange, type SearchParams } from "@/lib/search-url";
+import { searchPath } from "@/lib/search-hubs";
 import { shareLinksEnabled } from "@/lib/share-gate";
 import { cityLabel, REMOTE } from "@/modules/jobs/cities";
 import { myApplicationsFor, searchJobs, searchOverview, type SearchPage, type SearchResult } from "@/modules/jobs/search";
@@ -20,15 +21,12 @@ import { signInToSearch } from "./actions";
 import { SearchBox, SearchToggle, SwipeApply } from "./client";
 import { Choices, CountList, EMPTY, FieldTiles, LinkList, Message, outlineButton, SearchCard, Section, SignInCard } from "./parts";
 
-type Query = Record<string, string | string[] | undefined>;
-type Props = { searchParams: Promise<Query> };
-
 // Limits (docs/search/TDD.md 4.6): typed searches signed out, per address (hashed); result pages signed in, per account.
 const OUT_PER_HOUR = 30;
 const IN_PER_DAY = 300;
 
-const n = (count: number) => count.toLocaleString("en-IN");
-const chosen = (params: SearchParams) =>
+export const n = (count: number) => count.toLocaleString("en-IN");
+export const chosen = (params: SearchParams) =>
   // "Browse all" is the list with nothing chosen but the order (sort=new).
   Boolean(params.q || params.cities.length || params.exp || params.field || params.role || params.employer || params.days || params.pay || params.remote || params.sort === "new");
 
@@ -44,22 +42,32 @@ function placeOf(params: SearchParams): string {
   return params.cities[0] === REMOTE.key ? "that are remote" : `in ${cityLabel(params.cities[0]) ?? "India"}`;
 }
 
-function titleOf(params: SearchParams, employer: string | null) {
-  const subject = subjectOf(params, employer);
-  return `${subject ? `${subject} jobs` : "Jobs"} ${placeOf(params)}`;
+/** A landing page's one line: the newest and who hires most. */
+function introOf(params: SearchParams, found: SearchPage) {
+  const newest = found.facets?.days.find((option) => option.key === "3")?.count ?? 0;
+  const top = (found.facets?.employers ?? []).slice(0, 3).map((employer) => employer.label);
+  // In a sentence: "backend developer", but "DevOps" and "AI / ML" kept as written.
+  const subject = subjectOf(params, null);
+  const word = subject.split(" ")[0] ?? "";
+  const what = /[A-Z]/.test(word.slice(1)) ? subject : subject.charAt(0).toLowerCase() + subject.slice(1);
+  const remote = params.cities.length === 1 && params.cities[0] === REMOTE.key;
+  const lead = `Every ${remote ? "remote " : ""}${what ? `${what} ` : ""}job ${remote ? "" : `${placeOf(params)} `}we read${newest ? `, ${n(newest)} posted in the last 3 days` : ""}.`;
+  return top.length ? `${lead} Hiring most: ${top.join(", ")}.` : lead;
 }
 
-export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
-  const params = parseSearchParams(await searchParams);
-  if (!chosen(params)) {
-    return {
-      title: "Jobs in India: open jobs from every company we read | Wingman",
-      description: "Every open job in India we read, by field, city and company. Upload your resume once and your agent applies for you.",
-      alternates: { canonical: "/search" },
-    };
-  }
-  // A search is a view, not a page to index; the landing pages (Q6) are the ones to index.
-  return { title: `${titleOf(params, null)} | Wingman`, robots: { index: false, follow: true } };
+/** The listed jobs as schema.org ItemList (TDD 4.5), each at its public page. */
+function itemList(name: string, jobs: SearchResult[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name,
+    itemListElement: jobs.map((job, index) => ({ "@type": "ListItem", position: index + 1, url: absoluteUrl(jobPath({ id: job.id, title: job.title, company: { name: job.company } })), name: `${job.title} at ${job.company}` })),
+  };
+}
+
+export function titleOf(params: SearchParams, employer: string | null) {
+  const subject = subjectOf(params, employer);
+  return `${subject ? `${subject} jobs` : "Jobs"} ${placeOf(params)}`;
 }
 
 // Development reads a database across the world; production sits beside it.
@@ -82,26 +90,15 @@ async function visitorKey() {
   return createHash("sha256").update(address).digest("hex").slice(0, 16);
 }
 
-/** /search (design/search.html, Phase Q4): the front page with nothing chosen, else the list. */
-export default async function SearchPageRoute({ searchParams }: Props) {
-  const [query, user] = await Promise.all([searchParams, getCurrentUser()]);
-  const params = parseSearchParams(query);
-  return (
-    <Screen className="px-5 pb-10 lg:max-w-270 lg:pb-16">
-      {chosen(params) ? <List params={params} user={user} /> : <Front signedIn={Boolean(user)} />}
-    </Screen>
-  );
-}
-
-async function Front({ signedIn }: { signedIn: boolean }) {
+export async function Front({ signedIn }: { signedIn: boolean }) {
   const overview = await searchOverview();
-  const roles = overview.roles.slice(0, 12).map((role) => ({ label: `${role.label} jobs`, count: role.count, href: searchHref({ ...EMPTY, role: role.key as SearchParams["role"] }) }));
+  const roles = overview.roles.slice(0, 12).map((role) => ({ label: `${role.label} jobs`, count: role.count, href: searchPath({ ...EMPTY, role: role.key as SearchParams["role"] }) }));
   const more = [
-    { label: "Fresher jobs", count: overview.fresher, href: searchHref({ ...EMPTY, exp: "0-1" }) },
-    { label: "Remote jobs", count: overview.remote, href: searchHref({ ...EMPTY, cities: [REMOTE.key] }) },
+    { label: "Fresher jobs", count: overview.fresher, href: searchPath({ ...EMPTY, exp: "0-1" }) },
+    { label: "Remote jobs", count: overview.remote, href: searchPath({ ...EMPTY, cities: [REMOTE.key] }) },
   ];
-  const cities = overview.cities.slice(0, 6).map((city) => ({ label: city.label, count: city.count, href: searchHref({ ...EMPTY, cities: [city.key] }) }));
-  const employers = overview.employers.slice(0, 6).map((employer) => ({ label: employer.label, count: employer.count, href: searchHref({ ...EMPTY, employer: employer.key }) }));
+  const cities = overview.cities.slice(0, 6).map((city) => ({ label: city.label, count: city.count, href: searchPath({ ...EMPTY, cities: [city.key] }) }));
+  const employers = overview.employers.slice(0, 6).map((employer) => ({ label: employer.label, count: employer.count, href: searchPath({ ...EMPTY, employer: employer.key }) }));
   return (
     <>
       <ShareTopBar right={signedIn ? "feed" : "sign-in"} />
@@ -136,9 +133,10 @@ async function Front({ signedIn }: { signedIn: boolean }) {
   );
 }
 
-type User = Awaited<ReturnType<typeof getCurrentUser>>;
+export type User = Awaited<ReturnType<typeof getCurrentUser>>;
 
-async function List({ params, user }: { params: SearchParams; user: User }) {
+/** `hub`: on a landing page (Q6), which adds a line under the count and the list as `ItemList` data. */
+export async function List({ params, user, hub }: { params: SearchParams; user: User; hub?: string }) {
   const keep: Record<string, string> = {};
   if (params.cities.length) keep.city = params.cities.join(",");
   if (params.exp) keep.exp = params.exp;
@@ -168,7 +166,7 @@ async function List({ params, user }: { params: SearchParams; user: User }) {
         ) : (
           <>
             <Message title={`That's ${OUT_PER_HOUR} searches this hour`}>Searching opens again at {at}, or sign in to keep going.</Message>
-            <SignInCard title="Keep searching" action={signInToSearch.bind(null, searchHref(params))}>
+            <SignInCard title="Keep searching" action={signInToSearch.bind(null, searchPath(params))}>
               Signed in, you see every job on every page.
             </SignInCard>
           </>
@@ -191,7 +189,7 @@ async function List({ params, user }: { params: SearchParams; user: User }) {
         {city ? (
           <>
             <span aria-hidden="true">/</span>
-            <Link href={searchHref({ ...EMPTY, cities: [city] })} className="underline decoration-1 underline-offset-4">
+            <Link href={searchPath({ ...EMPTY, cities: [city] })} className="underline decoration-1 underline-offset-4">
               {cityLabel(city)}
             </Link>
           </>
@@ -199,6 +197,8 @@ async function List({ params, user }: { params: SearchParams; user: User }) {
       </nav>
       <h1 className="m-0 mt-1 type-heading lg:type-hero">{title}</h1>
       {total != null ? <p className="m-0 mt-1 type-body text-muted-foreground">{total === 0 ? "No open roles" : `${n(total)} open ${total === 1 ? "role" : "roles"}`}</p> : null}
+      {hub && total ? <p className="m-0 mt-2 type-body lg:max-w-160">{introOf(params, found)}</p> : null}
+      {hub && !user ? <JsonLd data={itemList(title, found.results)} /> : null}
       <Choices params={params} />
       <div className="mt-5 border-t border-line-strong pt-4" />
       <Results found={found} params={params} user={user} title={title} />
@@ -208,16 +208,16 @@ async function List({ params, user }: { params: SearchParams; user: User }) {
 
 async function Results({ found, params, user, title }: { found: SearchPage; params: SearchParams; user: User; title: string }) {
   const total = found.facets?.total ?? found.results.length;
-  const here = searchHref(params);
+  const here = searchPath(params);
   const subject = subjectOf(params, found.employer?.name ?? null);
 
   if (total === 0) {
     const wider = found.facets?.wider;
     const widen: { count: number; href: string; text: string } | null =
       params.cities.length && wider?.cities
-        ? { count: wider.cities, href: searchHref(withChange(params, { cities: [] })), text: "in the rest of India" }
+        ? { count: wider.cities, href: searchPath(withChange(params, { cities: [] })), text: "in the rest of India" }
         : params.exp && wider?.exp
-          ? { count: wider.exp, href: searchHref(withChange(params, { exp: "" })), text: "at any experience" }
+          ? { count: wider.exp, href: searchPath(withChange(params, { exp: "" })), text: "at any experience" }
           : null;
     return (
       <Message
@@ -291,7 +291,7 @@ async function Results({ found, params, user, title }: { found: SearchPage; para
       {user && found.lastPage > 1 ? (
         <div className="mt-4 flex min-h-11 items-center justify-between type-body">
           {found.page > 1 ? (
-            <Link href={searchHref({ ...params, page: found.page - 1 })} className="underline decoration-1 underline-offset-4">
+            <Link href={searchPath({ ...params, page: found.page - 1 })} className="underline decoration-1 underline-offset-4">
               Previous
             </Link>
           ) : (
@@ -301,7 +301,7 @@ async function Results({ found, params, user, title }: { found: SearchPage; para
             {found.page} of {found.lastPage}
           </span>
           {found.page < found.lastPage ? (
-            <Link href={searchHref({ ...params, page: found.page + 1 })} className="underline decoration-1 underline-offset-4">
+            <Link href={searchPath({ ...params, page: found.page + 1 })} className="underline decoration-1 underline-offset-4">
               Next
             </Link>
           ) : (

@@ -3,7 +3,8 @@ import Link from "next/link";
 import { cn } from "cn";
 import { CompanyMark } from "@/components/ui/marks";
 import { daysSince, postedLabel } from "@/lib/job-facts";
-import { EXP_BANDS, searchHref, withChange, type SearchParams } from "@/lib/search-url";
+import { searchPath } from "@/lib/search-hubs";
+import { EXP_BANDS, withChange, type SearchParams } from "@/lib/search-url";
 import { cityLabel } from "@/modules/jobs/cities";
 import type { FacetOption, SearchResult } from "@/modules/jobs/search";
 import { ApplyButton } from "./client";
@@ -30,7 +31,7 @@ export function FieldTiles({ fields }: { fields: FacetOption[] }) {
       {fields.map((field) => (
         <li key={field.key}>
           <Link
-            href={searchHref({ ...EMPTY, field: field.key as SearchParams["field"] })}
+            href={searchPath({ ...EMPTY, field: field.key as SearchParams["field"] })}
             className="flex h-full flex-col gap-0.5 rounded-card bg-surface p-4 ring-1 ring-line transition-transform duration-120 ease-calm active:scale-[0.98]"
           >
             <span className="type-body font-semibold">{field.label}</span>
@@ -94,22 +95,22 @@ export function Choices({ params }: { params: SearchParams }) {
   return (
     <>
       <nav aria-label="Cities" className="-mx-5 mt-5 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none] lg:mx-0 lg:mt-6 lg:flex-wrap lg:overflow-visible lg:px-0">
-        <Link href={searchHref(withChange(params, { cities: [] }))} className={chip(params.cities.length === 0)} aria-current={params.cities.length === 0 ? "true" : undefined}>
+        <Link href={searchPath(withChange(params, { cities: [] }))} className={chip(params.cities.length === 0)} aria-current={params.cities.length === 0 ? "true" : undefined}>
           All of India
         </Link>
         {cities.map((key) => (
-          <Link key={key} href={searchHref(withChange(params, { cities: [key] }))} className={chip(current === key)} aria-current={current === key ? "true" : undefined}>
+          <Link key={key} href={searchPath(withChange(params, { cities: [key] }))} className={chip(current === key)} aria-current={current === key ? "true" : undefined}>
             {cityLabel(key) ?? key}
           </Link>
         ))}
       </nav>
       <nav aria-label="Experience" className="-mx-5 mt-2.5 flex overflow-x-auto px-5 [scrollbar-width:none] lg:mx-0 lg:mt-3 lg:px-0">
         <div className="inline-flex flex-none rounded-full p-1 ring-1 ring-line-strong">
-          <Link href={searchHref(withChange(params, { exp: "" }))} className={seg(!params.exp)} aria-current={!params.exp ? "true" : undefined}>
+          <Link href={searchPath(withChange(params, { exp: "" }))} className={seg(!params.exp)} aria-current={!params.exp ? "true" : undefined}>
             Any experience
           </Link>
           {EXP_BANDS.map((band) => (
-            <Link key={band.key} href={searchHref(withChange(params, { exp: band.key }))} className={seg(params.exp === band.key)} aria-current={params.exp === band.key ? "true" : undefined}>
+            <Link key={band.key} href={searchPath(withChange(params, { exp: band.key }))} className={seg(params.exp === band.key)} aria-current={params.exp === band.key ? "true" : undefined}>
               {band.label}
             </Link>
           ))}
@@ -126,7 +127,9 @@ function tagsOf(job: SearchResult): string[] {
   const years = job.experienceMin == null ? null : job.experienceMin <= 0 ? "Fresher" : `${job.experienceMin}+ yrs`;
   const city = job.cities.find((key) => key !== "remote");
   const place = city ? cityLabel(city) : job.location.split(/[,;|]/)[0]?.trim() || null;
-  return [years, MODE[job.remoteType] ?? null, place].filter((tag): tag is string => Boolean(tag));
+  const mode = MODE[job.remoteType] ?? null;
+  // A remote job whose place reads "Remote" too ("Remote - IND") says it once.
+  return [years, mode, place && !(mode === "Remote" && /^remote\b/i.test(place)) ? place : null].filter((tag): tag is string => Boolean(tag));
 }
 
 /**

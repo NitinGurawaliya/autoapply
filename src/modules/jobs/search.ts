@@ -366,6 +366,45 @@ export async function searchOverview(): Promise<SearchOverview> {
   return overview.value;
 }
 
+const hubCache: { at: number; value: Promise<Map<string, number>> } = { at: 0, value: Promise.resolve(new Map()) };
+
+/** The key of a landing page's count: its role or field (or neither), and its one city (or none). */
+export const hubCountKey = (params: Pick<SearchParams, "role" | "field" | "cities">) =>
+  `${params.role ? `role:${params.role}` : params.field ? `field:${params.field}` : ""}|${params.cities[0] ?? ""}`;
+
+async function readHubCounts(): Promise<Map<string, number>> {
+  const where = baseWhere({ query: null, companyIds: null, params: { q: "" } as SearchParams });
+  // One pass over the open jobs, a city row each: by role and city, field and city, role, field, city. GROUPING tells
+  // which set a row belongs to (a bit set = that column summed over).
+  const rows = await db.$queryRaw<Array<{ r: string | null; d: string | null; c: string | null; g: number; n: number }>>`
+    SELECT j."roleFamily" AS r, j.department AS d, c, GROUPING(j."roleFamily", j.department, c)::int AS g, count(DISTINCT j.id)::int AS n
+    FROM "Job" j LEFT JOIN LATERAL unnest(j.cities) AS c ON TRUE
+    WHERE ${where}
+    GROUP BY GROUPING SETS ((j."roleFamily", c), (j.department, c), (j."roleFamily"), (j.department), (c))`;
+  const out = new Map<string, number>();
+  for (const row of rows) {
+    const role = row.g === 2 || row.g === 3 ? row.r : null;
+    const field = row.g === 4 || row.g === 5 ? row.d : null;
+    const city = row.g === 2 || row.g === 4 || row.g === 6 ? row.c : "";
+    if (city === null || (row.g !== 6 && !role && !field)) continue;
+    out.set(`${role ? `role:${role}` : field ? `field:${field}` : ""}|${city}`, row.n);
+  }
+  return out;
+}
+
+/**
+ * Jobs per landing page (Q6, TDD 4.5), every source counted as on the page: for the sitemap and a page's noindex.
+ * Read at most once an hour per instance, like the front page's numbers.
+ */
+export async function hubCounts(): Promise<Map<string, number>> {
+  if (Date.now() - hubCache.at > OVERVIEW_MS) {
+    const previous = hubCache.value;
+    hubCache.at = Date.now();
+    hubCache.value = readHubCounts().catch(() => previous);
+  }
+  return hubCache.value;
+}
+
 /** Signed in (Q5): the person's latest application to each of these jobs, for the card's status. */
 export async function myApplicationsFor(userId: string, jobIds: string[]): Promise<Map<string, { applicationId: string; status: string }>> {
   if (jobIds.length === 0) return new Map();
