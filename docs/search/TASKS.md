@@ -1,0 +1,50 @@
+# Phase Q — Job search and Naukri per company
+
+Design: [TDD.md](TDD.md). Index: [docs/TASKS.md](../TASKS.md).
+
+<a id="q1"></a>
+## Q1 — The search page, drawn for the owner's OK
+Do: `design/search.html`: phone 390 px and desktop 1080 px, light and dark, in the company pages' public look: the box,
+filter chips with counts, result cards, paging, a landing page's title and intro; loading, no results, error.
+Design: [TDD 5](TDD.md#5-ui).
+Done when: the owner approves the board.
+
+<a id="q2"></a>
+## Q2 — Search index: tsvector, city keys, company trigrams
+Do: migration `job_search` (`Job.search` and its trigger, `Job.cities`, GIN indexes, `pg_trgm` on `Employer.name`),
+`modules/jobs/cities.ts cityKeys`, set in `storeJobs`, a batched backfill script; `scripts/cities-test.ts`.
+Design: [TDD 4.1](TDD.md#41-data).
+Done when: every open job has `search` set; 95 % or more of open India jobs have a city; `cities-test` prints PASS.
+
+<a id="q3"></a>
+## Q3 — searchJobs with counts
+Do: `modules/jobs/search.ts` (params, visible sources by viewer, relevance and newest, facets each leaving out its own
+filter, per-facet timeout, cache), `lib/search-url.ts`; `scripts/search-test.ts`.
+Design: [TDD 4.3](TDD.md#43-search-module-modulesjobssearchts), [4.2](TDD.md#42-naukri-on-public-pages-owner-decision-open).
+Done when: `search-test` prints PASS, and 50 production searches run at p95 under 300 ms.
+
+<a id="q4"></a>
+## Q4 — /search, signed out
+Do: `app/search/page.tsx` and its parts as drawn in Q1, behind `SEARCH_PAGES`; loading, empty, error states.
+Design: [TDD 5](TDD.md#5-ui).
+Done when: the page matches the board at 390 and 1080 px, light and dark, checked in the browser.
+
+<a id="q5"></a>
+## Q5 — /search, signed in
+Do: the match on the visible page and "Apply with agent"; Naukri jobs for a user who connected Naukri; the profile
+menu's link; All jobs (`/feed?mode=all`) points here.
+Design: [TDD 4.4](TDD.md#44-signed-in).
+Done when: a connected test user sees Naukri jobs with their match and applies from a result.
+
+<a id="q6"></a>
+## Q6 — Landing pages and the sitemap
+Do: `app/search/[hub]/page.tsx`, the role and city lists, `ItemList` JSON-LD, `noindex` under 5 jobs, `app/sitemap.ts`.
+Design: [TDD 4.5](TDD.md#45-landing-pages).
+Done when: every hub in the lists renders, the sitemap lists the indexable ones.
+
+<a id="q7"></a>
+## Q7 — Naukri on company pages
+Do: per the owner's answer to TDD 4.2: Naukri jobs counted and listed on company pages (signed-in connected users, or
+everyone), `refreshEmployerCounts` and `employerPage` by viewer.
+Design: [TDD 4.2](TDD.md#42-naukri-on-public-pages-owner-decision-open).
+Done when: Infosys's page shows its Naukri jobs to the users the decision names, and to no one else.

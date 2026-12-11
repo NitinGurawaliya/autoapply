@@ -416,3 +416,15 @@ Design: [docs/payments/TDD.md](payments/TDD.md). Tasks: [docs/payments/TASKS.md]
 - [x] [B6 — The paywall in the app](payments/TASKS.md#b6)
 - [ ] [B7 — Pro applies to every strong match](payments/TASKS.md#b7)
 - [ ] [B8 — Live mode, switch-on](payments/TASKS.md#b8)
+
+## Phase Q — Job search over our whole database, Naukri per company (owner, 11 Dec)
+
+Design: [docs/search/TDD.md](search/TDD.md). Tasks: [docs/search/TASKS.md](search/TASKS.md), behind `SEARCH_PAGES`. Open: Naukri on public pages (TDD 4.2).
+
+- [ ] [Q1 — The search page, drawn for the owner's OK](search/TASKS.md#q1)
+- [ ] [Q2 — Search index: tsvector, city keys, company trigrams](search/TASKS.md#q2)
+- [ ] [Q3 — searchJobs with counts](search/TASKS.md#q3)
+- [ ] [Q4 — /search, signed out](search/TASKS.md#q4)
+- [ ] [Q5 — /search, signed in](search/TASKS.md#q5)
+- [ ] [Q6 — Landing pages and the sitemap](search/TASKS.md#q6)
+- [ ] [Q7 — Naukri on company pages](search/TASKS.md#q7)
