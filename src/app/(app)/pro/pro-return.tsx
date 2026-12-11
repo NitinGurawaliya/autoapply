@@ -2,35 +2,22 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icons";
+import { LOGO_ACCENT } from "@/components/brand/logo";
+import { CompanyMark } from "@/components/ui/marks";
 import { openCheckout } from "@/components/pro/checkout";
+import { PRO_APPLIES_PER_DAY, ProMark, WingmanSays } from "@/components/pro/upgrade-sheet";
 import { clearPendingApply, readPendingApply, type PendingApply } from "@/components/pro/pending";
 import { useRouter } from "next/navigation";
 import { PRO_PRICE, shortDate } from "@/modules/billing/price";
 import type { BillingView } from "@/modules/billing/manage";
 
-export type ReturnState = "active" | "pending" | "failed" | "closed";
+export type ReturnState = "pay" | "active" | "pending" | "failed" | "closed";
 
 const POLL_MS = 3000;
 const POLL_FOR_MS = 3 * 60 * 1000;
-
-/** The round mark: ink with a check once Pro, a dashed outline when nothing went through (CLAUDE.md, status). */
-function Mark({ done }: { done: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "flex size-14 items-center justify-center rounded-full",
-        done ? "bg-foreground text-background" : "border border-dashed border-line-strong text-muted-foreground",
-      )}
-    >
-      <Icon name={done ? "check" : "info"} size={26} />
-    </span>
-  );
-}
 
 export function ProReturn({ initial, view: initialView }: { initial: ReturnState; view: BillingView }) {
   const [state, setState] = useState(initial);
@@ -112,59 +99,139 @@ export function ProReturn({ initial, view: initialView }: { initial: ReturnState
   }
 
   const until = shortDate(view.until);
+  // Pay page only: checkout charges today and renews a month on (Dodo's monthly plan), so the date is today's plus one.
+  const renews = shortDate(new Date(new Date().setMonth(new Date().getMonth() + 1)).toISOString());
 
-  return (
-    <div className="mx-auto flex min-h-0 w-full max-w-120 flex-1 flex-col px-6 pt-10 pb-6" aria-live="polite">
-      <div className="my-auto flex flex-col items-start">
-        {state === "active" ? (
-          <>
-            <Mark done />
-            <h1 className="m-0 mt-5 type-heading">You&apos;re on Pro</h1>
-            <p className="m-0 mt-2 type-body text-muted-foreground">
-              {pending ? `${pending.title} at ${pending.company} can go now, and every right swipe after it.` : "Every right swipe goes out now, no daily limit."}{until ? ` Renews on ${until} at ${PRO_PRICE}.` : ""} Cancel anytime in Account.
-            </p>
-          </>
-        ) : state === "pending" ? (
-          <>
-            <h1 className="m-0 type-heading">Waiting for your bank to confirm</h1>
-            <p className="m-0 mt-2 type-body text-muted-foreground">
-              This can take a minute. If you paid by UPI, approve the {PRO_PRICE} monthly mandate in your UPI app.
-            </p>
-            <span aria-hidden="true" className="mt-6 block h-1 w-full overflow-hidden rounded-xs bg-track">
-              <span className="block h-full w-1/3 bg-bar motion-safe:animate-pulse" />
-            </span>
-            <p className="m-0 mt-3 type-meta text-muted-foreground">
-              {stillWaiting ? "Still waiting. You can close this: Pro starts when your bank confirms, and we'll show it here." : "You can close this. Pro starts when your bank confirms."}
-            </p>
-          </>
-        ) : state === "failed" ? (
-          <>
-            <Mark done={false} />
-            <h1 className="m-0 mt-5 type-heading">Payment didn&apos;t go through</h1>
-            <p className="m-0 mt-2 type-body text-muted-foreground">Nothing was charged. Try again, or use another UPI app or card.</p>
-          </>
-        ) : (
-          <>
-            <Mark done={false} />
-            <h1 className="m-0 mt-5 type-heading">Checkout closed</h1>
-            <p className="m-0 mt-2 type-body text-muted-foreground">Nothing was charged. You&apos;re on Free, {view.freePerDay} applications a day.</p>
-          </>
-        )}
+  if (state === "pay") {
+    return (
+      <div className="mx-auto flex min-h-0 w-full max-w-120 flex-1 flex-col px-6 pt-4 pb-6">
+        <button
+          type="button"
+          onClick={() => (window.history.length > 1 ? router.back() : router.push("/feed"))}
+          className="flex h-8 items-center gap-1 self-start border-0 bg-transparent p-0 type-body text-muted-foreground"
+        >
+          <Icon name="back" size={18} />
+          Back
+        </button>
+        <h1 className="m-0 mt-4 type-heading">Wingman Pro</h1>
+        <p className="m-0 mt-2 type-body text-muted-foreground">Up to {PRO_APPLIES_PER_DAY} applications a day.</p>
+        <dl className="m-0 mt-4 flex flex-col gap-3 rounded-panel bg-surface p-4.5 shadow-soft">
+          {[
+            ["Plan", "Pro, monthly"],
+            ["Today", PRO_PRICE],
+            ["Renews", `${renews}, ${PRO_PRICE}`],
+          ].map(([term, value]) => (
+            <div key={term} className="flex justify-between type-body">
+              <dt className="text-muted-foreground">{term}</dt>
+              <dd className="m-0 font-semibold">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="m-0 mt-3.5 type-meta text-muted-foreground">UPI, card or netbanking: you pick on the next page.</p>
         {error ? <FieldError className="mt-3">{error}</FieldError> : null}
+        <div className="mt-auto flex flex-col gap-2 pt-8">
+          <Button variant="primary" size="xl" className="w-full bg-foreground text-background active:bg-foreground/85" disabled={busy} onClick={() => void retry()}>
+            {busy ? "Opening checkout…" : `Pay ${PRO_PRICE}`}
+          </Button>
+          <p className="m-0 text-center type-meta text-faint">Cancel anytime; Pro stays until the date you paid for.</p>
+        </div>
       </div>
-      <div className="flex flex-col gap-2">
-        {state === "active" && pending ? (
-          <>
-            <Button variant="primary" size="xl" className="w-full" disabled={sending} onClick={() => void sendPending(pending)}>
-              {sending ? "Sending…" : `Send it to ${pending.company} now`}
-            </Button>
-            <Link href="/feed" onClick={clearPendingApply} className={buttonVariants({ variant: "quiet", size: "text", className: "w-full" })}>
+    );
+  }
+
+  if (state === "active") {
+    return (
+      <div className="mx-auto flex min-h-0 w-full max-w-120 flex-1 flex-col px-6 pt-6 pb-6" aria-live="polite">
+        <WingmanSays expression="wink">Thank you. Let&apos;s go.</WingmanSays>
+        <h1 className="m-0 mt-4 type-heading">Pro is on</h1>
+        <p className="m-0 mt-2 type-body text-muted-foreground">
+          The {view.freePerDay}-a-day limit is off. Swipe right up to {PRO_APPLIES_PER_DAY} times a day.
+        </p>
+        <div className="mt-4.5 rounded-card bg-inverse p-5.5 text-inverse-foreground motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-3 motion-safe:duration-600 motion-safe:ease-calm dark:bg-surface dark:text-foreground dark:shadow-[var(--face-ring)]">
+          <span className="flex items-center gap-2 type-body font-semibold">
+            <ProMark size={20} />
+            Wingman Pro
+          </span>
+          <div className="my-4 flex items-end gap-4.5">
+            <div>
+              <s className="text-[2.125rem] leading-none font-semibold tabular-nums opacity-55">{view.freePerDay}</s>
+              <span className="mt-1 block type-meta opacity-70">a day on Free</span>
+            </div>
+            <div>
+              <span className="block type-score text-[4rem] leading-[0.9] font-semibold tabular-nums" style={{ color: LOGO_ACCENT }}>{PRO_APPLIES_PER_DAY}</span>
+              <span className="mt-1 block type-meta opacity-70">a day on Pro</span>
+            </div>
+          </div>
+          <div className="flex justify-between border-t border-current/15 pt-3 type-body opacity-80">
+            <span>{PRO_PRICE} a month</span>
+            {until ? <span>Renews {until}</span> : null}
+          </div>
+        </div>
+        {pending ? (
+          <div className="mt-3.5 flex items-center gap-3 rounded-panel bg-sunk p-3.5">
+            <CompanyMark name={pending.company} size={40} />
+            <div className="min-w-0">
+              <b className="block truncate type-body leading-tight font-semibold">{pending.company} goes out now</b>
+              <span className="block truncate type-meta text-muted-foreground">{pending.title}</span>
+            </div>
+          </div>
+        ) : null}
+        {error ? <FieldError className="mt-3">{error}</FieldError> : null}
+        <div className="mt-auto flex flex-col gap-2 pt-8">
+          {pending ? (
+            <>
+              <Button variant="primary" size="xl" className="w-full" disabled={sending} onClick={() => void sendPending(pending)}>
+                {sending ? "Sending…" : `Send it to ${pending.company} now`}
+              </Button>
+              <Link href="/feed" onClick={clearPendingApply} className={buttonVariants({ variant: "quiet", size: "text", className: "w-full" })}>
+                Back to your jobs
+              </Link>
+            </>
+          ) : (
+            <Link href="/feed" className={buttonVariants({ variant: "primary", size: "xl", className: "w-full" })}>
               Back to your jobs
             </Link>
-          </>
-        ) : state === "active" || state === "pending" ? (
-          <Link href="/feed" className={buttonVariants({ variant: state === "active" ? "primary" : "line", size: "xl", className: "w-full" })}>
-            {state === "active" ? "Back to your jobs" : "Back to your jobs for now"}
+          )}
+          <p className="m-0 text-center type-meta text-faint">Your plan and invoices are in Account. Cancel anytime.</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto flex min-h-0 w-full max-w-120 flex-1 flex-col px-6 pt-6 pb-6" aria-live="polite">
+      {state === "pending" ? (
+        <>
+          <WingmanSays expression="read">Waiting on your bank.</WingmanSays>
+          <h1 className="m-0 mt-4 type-heading">Almost there</h1>
+          <p className="m-0 mt-2 type-body text-muted-foreground">
+            This can take a minute. If you paid by UPI, approve the {PRO_PRICE} monthly mandate in your UPI app.
+          </p>
+          <span aria-hidden="true" className="mt-6 block h-1 w-full overflow-hidden rounded-xs bg-track">
+            <span className="block h-full w-1/3 bg-bar motion-safe:animate-pulse" />
+          </span>
+          <p className="m-0 mt-3 type-meta text-muted-foreground">
+            {stillWaiting ? "Still waiting. You can close this: Pro starts when your bank confirms, and we'll show it here." : "You can close this. Pro starts when your bank confirms."}
+          </p>
+        </>
+      ) : state === "failed" ? (
+        <>
+          <WingmanSays expression="sad">That didn&apos;t go through.</WingmanSays>
+          <h1 className="m-0 mt-4 type-heading">Payment didn&apos;t go through</h1>
+          <p className="m-0 mt-2 type-body text-muted-foreground">Nothing was charged. Try again, or use another UPI app or card.</p>
+        </>
+      ) : (
+        <>
+          <WingmanSays expression="idle">No problem.</WingmanSays>
+          <h1 className="m-0 mt-4 type-heading">Checkout closed</h1>
+          <p className="m-0 mt-2 type-body text-muted-foreground">Nothing was charged. You&apos;re on Free, {view.freePerDay} applications a day.</p>
+        </>
+      )}
+      {error ? <FieldError className="mt-3">{error}</FieldError> : null}
+      <div className="mt-auto flex flex-col gap-2 pt-8">
+        {state === "pending" ? (
+          <Link href="/feed" className={buttonVariants({ variant: "line", size: "xl", className: "w-full" })}>
+            Back to your jobs for now
           </Link>
         ) : (
           <>

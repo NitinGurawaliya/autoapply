@@ -417,7 +417,7 @@ Onboarding on WhatsApp and the phone number as the account (owner, 5 Dec): desig
 - [ ] [D6 — The feed talks: Wingman's line, the reactions, the end of the list](tasks/12-journey.md#d6)
 - [ ] [D7 — Applying and Sent: the scanning face, the counts, the line, the receipt](tasks/12-journey.md#d7)
 - [ ] [D8 — The application page: the receipt (L3), and the stickers](tasks/12-journey.md#d8)
-- [ ] [D9 — Pro: the sleepy ask, paying, Pro is on](tasks/12-journey.md#d9)
+- [x] [D9 — Pro: the sleepy ask, paying, Pro is on](tasks/12-journey.md#d9)
 
 ## Phase B — Wingman Pro, paid through Dodo Payments (owner, 9 Dec)
 
