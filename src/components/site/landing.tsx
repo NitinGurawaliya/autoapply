@@ -3,17 +3,17 @@ import Link from "next/link";
 import { cn } from "cn";
 import { Wings } from "@/components/brand/logo";
 import { buttonVariants } from "@/components/ui/button";
-import { Tag } from "@/components/ui/chip";
 import { Icon } from "@/components/ui/icons";
 import { CompanyMark, StatusMark } from "@/components/ui/marks";
 import { SourceBadge } from "@/components/ui/source-badge";
 import { Cover, ResumeStart, SectionHead, WhatsAppStart } from "@/components/site/chrome";
+import { DemoVideo, PhoneLoop } from "@/components/site/media";
 import { dateLabel, type Post } from "@/lib/content";
 import type { EmployerRow } from "@/modules/jobs/employer-pages";
 
 // The landing page's sections below the hero (design/landing.html, L1), in the order the page shows them. Cut back on
 // 11 Dec (owner: "a lot of info at a few places"): each section says one thing, and the one action comes back once in
-// the middle and once at the end. The person, the resume and the conversation drawn here are examples; the counts and
+// the middle and once at the end. The clips and pictures (L2, 11 Dec) are made from placeholder data; the counts and
 // companies are real.
 
 const count = (n: number) => n.toLocaleString("en-IN");
@@ -31,19 +31,46 @@ export function Numbers({ items }: { items: Array<{ value: string; label: string
   );
 }
 
-const BOARDS = ["Greenhouse", "Workday", "Naukri", "Ashby", "SmartRecruiters", "Keka", "Workable", "Zoho Recruit", "Hirist"];
+// The nine boards it applies on, with each board's own icon (public/boards, from the board's website).
+const BOARDS: Array<[string, string]> = [
+  ["Greenhouse", "greenhouse.png"],
+  ["Workday", "workday.png"],
+  ["Naukri", "naukri.png"],
+  ["Ashby", "ashby.png"],
+  ["SmartRecruiters", "smartrecruiters.png"],
+  ["Keka", "keka.svg"],
+  ["Workable", "workable.svg"],
+  ["Zoho Recruit", "zohorecruit.png"],
+  ["Hirist", "hirist.png"],
+];
 
-/** The job sites it fills forms on, as one quiet line under the numbers. */
 export function Boards() {
   return (
-    <p className="m-0 flex flex-wrap items-baseline gap-x-5 gap-y-1.5 pt-6 type-body text-muted-foreground">
-      <span>Fills in forms on</span>
-      {BOARDS.map((board) => (
-        <span key={board} className="font-medium text-foreground">
-          {board}
-        </span>
-      ))}
-    </p>
+    <section className="pt-10">
+      <div className="mb-4 flex flex-col gap-0.5 lg:flex-row lg:items-baseline lg:justify-between">
+        <h2 className="m-0 type-section">Applies on {BOARDS.length} job boards</h2>
+        <span className="type-meta text-muted-foreground">On the company&apos;s own form, on each one</span>
+      </div>
+      <ul className="m-0 grid list-none grid-cols-3 gap-2.5 p-0 lg:grid-cols-9">
+        {BOARDS.map(([name, file]) => (
+          <li key={name} className="flex flex-col items-center gap-2.5 rounded-card border border-line bg-surface px-2 pt-4 pb-3.5 text-center type-meta font-medium">
+            {/* eslint-disable-next-line @next/next/no-img-element -- a small static icon; next/image adds nothing here */}
+            <img src={`/boards/${file}`} alt="" width={40} height={40} className="size-10 rounded-control object-contain" />
+            {name}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** "Watch it apply": the demo right under the proof. */
+export function Demo() {
+  return (
+    <section className="pt-16 lg:pt-26">
+      <SectionHead title="Watch it apply" sub="From a job to Sent, on the recruiter's own form. 30 seconds." />
+      <DemoVideo />
+    </section>
   );
 }
 
@@ -60,10 +87,10 @@ function Again({ title, sub }: { title: string; sub: string }) {
   );
 }
 
-function Panel({ step, time, title, children, art }: { step: number; time: string; title: string; children: ReactNode; art: ReactNode }) {
+function Panel({ step, time, title, children, art, phone = false }: { step: number; time: string; title: string; children: ReactNode; art: ReactNode; phone?: boolean }) {
   return (
     <li className="flex flex-col overflow-hidden rounded-card border border-line bg-surface">
-      <div aria-hidden="true" className="flex h-56 items-center justify-center bg-sunk p-6">
+      <div aria-hidden={phone ? undefined : true} className={cn("flex h-72 justify-center bg-sunk", phone ? "items-end px-6 pt-8" : "items-center p-6")}>
         {art}
       </div>
       <div className="p-6">
@@ -87,7 +114,6 @@ const Fact = ({ label, value }: { label: string; value: string }) => (
 );
 
 export function HowItWorks({ minutes }: { minutes: number }) {
-  const trail = ["You picked this job", "Read the application form", "Wrote your answers", "Filled in the form", "Submitted"];
   return (
     <section id="how" className="scroll-mt-24 py-16 lg:py-26">
       <SectionHead title="How it works" sub="Three steps. Only the first two are yours." />
@@ -117,19 +143,8 @@ export function HowItWorks({ minutes }: { minutes: number }) {
           step={2}
           time="2 seconds a job"
           title="Swipe right on the ones you want"
-          art={
-            <Mini className="max-w-60 rotate-3">
-              <div className="flex items-center justify-between">
-                <span className="type-body font-medium">Product Security Engineer</span>
-                <span className="type-section text-brand-text">78</span>
-              </div>
-              <span className="text-muted-foreground">Noida, 1 to 3 years</span>
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <span className="flex h-9 items-center justify-center rounded-control border border-line-strong font-semibold">Skip</span>
-                <span className="flex h-9 items-center justify-center rounded-control bg-primary font-semibold text-primary-foreground">Apply</span>
-              </div>
-            </Mini>
-          }
+          phone
+          art={<PhoneLoop peek name="phone-swipe" label="The feed: a job card with its match, swiped right, and Sent" className="w-52" />}
         >
           Each card says why the job fits you. Nothing goes to a company you didn&apos;t pick.
         </Panel>
@@ -137,16 +152,8 @@ export function HowItWorks({ minutes }: { minutes: number }) {
           step={3}
           time={`About ${minutes} minutes, without you`}
           title="The form gets filled and sent"
-          art={
-            <Mini>
-              {trail.map((line, index) => (
-                <div key={line} className="flex items-center gap-2.5 py-1">
-                  <Icon name="check" size={14} className="flex-none" />
-                  <span className={index === trail.length - 1 ? "font-semibold" : undefined}>{line}</span>
-                </div>
-              ))}
-            </Mini>
-          }
+          phone
+          art={<PhoneLoop peek name="phone-apply" label="An application filling in: each answer with where it came from, then Sent" className="w-52" />}
         >
           On the company&apos;s own careers page. If it truly needs you, it asks.
         </Panel>
@@ -156,23 +163,7 @@ export function HowItWorks({ minutes }: { minutes: number }) {
   );
 }
 
-function Bubble({ me = false, children, className }: { me?: boolean; children: ReactNode; className?: string }) {
-  return <div className={cn("max-w-[86%] rounded-card px-3.5 py-3 type-body", me ? "self-end bg-inverse text-inverse-foreground" : "border border-line bg-surface", className)}>{children}</div>;
-}
-
-function Replies({ items, lead }: { items: string[]; lead?: string }) {
-  return (
-    <span className="mt-2.5 flex gap-2">
-      {items.map((item) => (
-        <span key={item} className={cn("flex h-9 flex-1 items-center justify-center rounded-control type-meta font-medium", item === lead ? "bg-primary text-primary-foreground" : "border border-line-strong")}>
-          {item}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-/** "Or do all of it on WhatsApp": the way in beside the conversation, which shows the steps itself. */
+/** "Or do all of it on WhatsApp": the way in beside a phone playing the conversation, which shows the steps itself. */
 export function WhatsAppSection({ number, qr }: { number: string; qr: boolean }) {
   return (
     <section id="whatsapp" className="grid scroll-mt-24 gap-8 pb-16 lg:grid-cols-2 lg:items-center lg:gap-20 lg:pb-26">
@@ -190,45 +181,17 @@ export function WhatsAppSection({ number, qr }: { number: string; qr: boolean })
           </div>
         </div>
       </div>
-      <div className="flex w-full max-w-115 flex-col gap-2.5 rounded-card bg-sunk px-5 pb-6 lg:ml-auto">
-        <div className="mb-1.5 flex items-center gap-3 border-b border-line-strong py-4">
-          <span className="flex size-10 flex-none items-center justify-center rounded-control bg-inverse text-inverse-foreground">
-            <Wings size={22} />
-          </span>
-          <span className="flex flex-col">
-            <span className="type-body font-semibold">Wingman</span>
-            <span className="type-meta text-muted-foreground">An example conversation</span>
-          </span>
-        </div>
-        <Bubble me>Hi</Bubble>
-        <Bubble me className="flex items-center gap-2.5">
-          <Icon name="file" size={18} />
-          <span className="flex flex-col">
-            <span className="font-medium">Resume.pdf</span>
-            <span className="type-meta opacity-70">212 KB</span>
-          </span>
-        </Bubble>
-        <Bubble>
-          <span className="font-medium">Security analyst, under a year of experience.</span>
-          <span className="block type-meta text-muted-foreground">603 open jobs for these roles.</span>
-          <Replies items={["Looks right", "Change something"]} />
-        </Bubble>
-        <Bubble className="min-w-70">
-          <span className="font-medium">Security Analyst, SOC</span>
-          <span className="block type-meta text-muted-foreground">Bengaluru, 0 to 2 years, 86 match</span>
-          <Replies items={["Apply", "Skip"]} lead="Apply" />
-        </Bubble>
-        <Bubble>Sent. 24 questions answered.</Bubble>
-      </div>
+      <PhoneLoop name="phone-whatsapp" label="A WhatsApp chat with Wingman: hi, a resume, a job card, Apply, and Sent" className="mx-auto w-full max-w-72 lg:mr-0 lg:ml-auto" />
     </section>
   );
 }
 
-function Feature({ title, children, specimen }: { title: string; children: ReactNode; specimen: ReactNode }) {
+function Feature({ title, children, picture, alt }: { title: string; children: ReactNode; picture: string; alt: string }) {
   return (
     <li className="rounded-card border border-line bg-surface p-5 lg:p-6">
-      <div aria-hidden="true" className="mb-5 flex min-h-24 flex-wrap content-center items-center gap-2 rounded-control bg-sunk p-4">
-        {specimen}
+      <div className="mb-5 h-52 overflow-hidden rounded-control bg-sunk px-5 pt-5">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a static picture of the product, already sized for its box */}
+        <img src={`/landing/${picture}`} alt={alt} loading="lazy" className="block w-full rounded-t-control object-cover object-top shadow-lift" />
       </div>
       <h3 className="m-0 mb-1.5 type-section">{title}</h3>
       <p className="m-0 type-body text-muted-foreground">{children}</p>
@@ -243,34 +206,22 @@ export function Features() {
       <ul className="m-0 mt-8 grid list-none gap-3 p-0 lg:mt-10 lg:grid-cols-3 lg:gap-5">
         <Feature
           title="Jobs that fit, with the reason"
-          specimen={
-            <>
-              <span className="mr-2 type-score text-brand-text">86</span>
-              <span className="min-w-0 flex-1 type-body">Your Burp Suite work is what this team asks for first.</span>
-            </>
-          }
+          picture="still-feed-card.webp"
+          alt="A job card in the feed: 86 match, what you have, what is missing and why it fits"
         >
           A match number and one line on why. Roles that aren&apos;t yours are kept out.
         </Feature>
         <Feature
           title="Answer a question once"
-          specimen={["resume", "user", "matched"].map((source) => (
-            <SourceBadge key={source} source={source} />
-          ))}
+          picture="still-form-filled.webp"
+          alt="The recruiter's form filled in, each answer marked Resume, You, AI draft or Best guess"
         >
           Reused when another form asks the same thing. Every answer shows where it came from.
         </Feature>
         <Feature
           title="One list of everything sent"
-          specimen={
-            <>
-              <Tag className="gap-1.5 bg-surface">
-                <Icon name="check" size={12} />
-                Sent
-              </Tag>
-              <Tag className="bg-primary text-primary-foreground">Needs you</Tag>
-            </>
-          }
+          picture="still-application-detail.webp"
+          alt="An application after it was sent: every answer with where it came from, and the Sent check"
         >
           Each application with its answers and a picture of the form as it was sent.
         </Feature>

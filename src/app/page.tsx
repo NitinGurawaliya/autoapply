@@ -6,7 +6,7 @@ import { Wings } from "@/components/brand/logo";
 import { JsonLd } from "@/components/patterns/json-ld";
 import { Reassurances, SiteFooter, SiteHeader, Starts, StickyStart, Wrap } from "@/components/site/chrome";
 import { HeroDeck, type DeckCard } from "@/components/site/hero-deck";
-import { Boards, Features, FromTheBlog, Hiring, HowItWorks, InCharge, Numbers, Questions, WhatsAppSection } from "@/components/site/landing";
+import { Boards, Demo, Features, FromTheBlog, Hiring, HowItWorks, InCharge, Numbers, Questions, WhatsAppSection } from "@/components/site/landing";
 import { allPosts } from "@/lib/content";
 import { daysSince, postedLabel } from "@/lib/job-facts";
 import { absoluteUrl } from "@/lib/job-slug";
@@ -39,7 +39,7 @@ const landingData = unstable_cache(
     const cards: DeckCard[] = deck.map((job) => ({ id: job.id, title: job.title, company: job.company, logoUrl: job.logoUrl, location: job.location.charAt(0).toUpperCase() + job.location.slice(1), experience: experienceLabel(job.experienceMin), posted: postedLabel(daysSince(job.postedAt)) }));
     return { stats, cards, employers, companies: letters.reduce((sum, row) => sum + row.count, 0) };
   },
-  ["landing-page-v3"],
+  ["landing-page-v4"],
   { revalidate: 600 },
 );
 
@@ -104,6 +104,7 @@ export default async function LandingPage() {
             ]}
           />
           <Boards />
+          <Demo />
           <HowItWorks minutes={minutes} />
           <WhatsAppSection number={whatsappDisplay()} qr={qr} />
           <Features />

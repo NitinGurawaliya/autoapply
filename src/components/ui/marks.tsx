@@ -57,18 +57,24 @@ export function CompanyMark({
   );
 }
 
-// The boards' own icons, from each board's website (1 Nov), served from public/boards.
+// The boards' own icons, from each board's website (1 Nov; Workday, Naukri, Workable, Zoho Recruit and Hirist 11 Dec),
+// served from public/boards.
 const BOARD_LOGOS: Record<string, string> = {
   greenhouse: "/boards/greenhouse.png",
   ashby: "/boards/ashby.png",
   keka: "/boards/keka.svg",
   lever: "/boards/lever.png",
   smartrecruiters: "/boards/smartrecruiters.png",
+  workday: "/boards/workday.png",
+  naukri: "/boards/naukri.png",
+  workable: "/boards/workable.svg",
+  zohorecruit: "/boards/zohorecruit.png",
+  hirist: "/boards/hirist.png",
 };
 
 /**
- * The job board's mark beside "via Greenhouse": the board's own icon, or for a board without one here (Workday, Zoho
- * Recruit) its first letter in a hairline square. `board` is the label ("Greenhouse") or the id ("greenhouse").
+ * The job board's mark beside "via Greenhouse": the board's own icon, or for a board without one here
+ * its first letter in a hairline square. `board` is the label ("Greenhouse") or the id ("greenhouse").
  */
 export function BoardMark({ board, className, size = 20 }: { board: string; className?: string; size?: number }) {
   const logo = BOARD_LOGOS[board.toLowerCase().replace(/\s+/g, "")];

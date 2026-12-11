@@ -403,6 +403,7 @@ Onboarding on WhatsApp and the phone number as the account (owner, 5 Dec): desig
 - [x] [Z1 — Large screens: Discover and Applications in two columns](tasks/10-large-screens.md#z1)
 - [x] [Z2 — Large screens: the profile pages and the company pages](tasks/10-large-screens.md#z2)
 - [x] [L1 — The public site: landing page, blog, Privacy and Terms](tasks/11-landing.md#l1)
+- [x] [L2 — The landing page with the product moving: board logos, the demo, phone loops](tasks/11-landing.md#l2)
 
 ## Phase B — Wingman Pro, paid through Dodo Payments (owner, 9 Dec)
 
