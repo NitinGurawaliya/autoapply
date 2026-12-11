@@ -6,7 +6,7 @@ Rules from CLAUDE.md still apply: mobile first at 390 px, centred at 480 px on d
 
 **The journey (owner, 12 Dec; Phase D, `docs/tasks/12-journey.md`): `design/journey.html` is the spec, and wins over everything below where they differ.** "There is a reason it's made like this." What it changes in look `b`:
 - **Page and fills:** light page white (`#ffffff`), cards white, the sunk fill `#f5f4f1`, muted text `#6f6a62`; dark unchanged.
-- **Type:** heavy display. `type-banner` 44 to 90 / 900 / -0.06em, `type-headline` 36 to 58 / 900, `type-heading` 32 / 800 / -0.05em, `type-score` 40 / 900; the rest as below.
+- **Type:** heavy display. `type-banner` 44 to 90 / 600 / -0.055em and `type-headline` 36 to 58 / 600 on the site (the journey's landing is semibold), `type-heading` 32 / 800 / -0.05em, `type-score` 40 / 900; the rest as below.
 - **Shapes:** `rounded-card` 24, `rounded-control` 12; `shadow-lift` deeper (0 40px 80px -30px at 28 %).
 - **Orange:** also on Wingman's lines (the bold part of a speech bubble, `brand-text`) and the "0 typed by you" tile, as the journey draws them; still never on status, gaps or icons.
 - **Wingman's face** (`components/brand/face.tsx`): the W on an ink tile with two eyes; nine expressions (idle, read, wow, wink, happy, side, think, sad, sleepy), one per moment, never two on a screen; eyes follow the pointer and blink; still under reduced motion. The top bars show it with the word Wingman. Failure, needs-you and end states get a sticker: the face with a one-line caption, meme-shaped copy, no GIFs.
