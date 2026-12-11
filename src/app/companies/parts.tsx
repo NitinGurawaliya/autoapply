@@ -5,7 +5,7 @@ import { Icon } from "@/components/ui/icons";
 import { CompanyMark } from "@/components/ui/marks";
 export { JsonLd } from "@/components/patterns/json-ld";
 import type { DepartmentId } from "@/lib/department";
-import { LETTERS, type EmployerFilters, type EmployerRow } from "@/modules/jobs/employer-pages";
+import { LETTERS, type DirectoryRow, type EmployerFilters, type HiringRow as HiringRowData } from "@/modules/jobs/employer-pages";
 
 // The company pages' parts (design/companies.html, Phase W5): public, outside the signed-in shell.
 
@@ -24,23 +24,24 @@ export function Crumbs() {
   );
 }
 
-/** A to Z and #: a letter with a company is a tag; one with none is plain grey text, not a dead button. */
-export function LetterStrip({ counts, current }: { counts: Array<{ letter: string; count: number }>; current?: string }) {
+const ALL_LETTERS = [...LETTERS, "0"];
+
+/** A to Z and # as a grid of tiles (the directory, design/companies-v2.html 5): a letter with no company is grey text. */
+export function LetterGrid({ counts }: { counts: Array<{ letter: string; count: number }> }) {
   const has = new Set(counts.filter((row) => row.count > 0).map((row) => row.letter));
   return (
-    <nav aria-label="Companies by letter" className="mt-4 grid grid-cols-7 gap-1.5 lg:mt-6 lg:grid-cols-[repeat(27,minmax(0,1fr))] lg:gap-1">
-      {[...LETTERS, "0"].map((letter) =>
+    <nav aria-label="Companies by letter" className="mt-3 grid grid-cols-9 gap-1.5 lg:grid-cols-[repeat(27,minmax(0,1fr))]">
+      {["0", ...LETTERS].map((letter) =>
         has.has(letter) ? (
           <Link
             key={letter}
             href={`/companies/browse/${letter}`}
-            aria-current={letter === current ? "page" : undefined}
-            className={cn("flex h-11 items-center justify-center rounded-tag type-body font-medium lg:h-9", letter === current ? "bg-inverse text-inverse-foreground" : "bg-sunk active:bg-line")}
+            className="flex aspect-square items-center justify-center rounded-control bg-surface type-body font-semibold shadow-lift transition-transform active:scale-[0.97] active:bg-sunk"
           >
             {letterLabel(letter)}
           </Link>
         ) : (
-          <span key={letter} aria-hidden="true" className="flex h-11 items-center justify-center type-body text-faint lg:h-9">
+          <span key={letter} aria-hidden="true" className="flex aspect-square items-center justify-center type-body text-faint">
             {letterLabel(letter)}
           </span>
         ),
@@ -49,25 +50,76 @@ export function LetterStrip({ counts, current }: { counts: Array<{ letter: strin
   );
 }
 
-/** One card of employers, rows split by hairlines: tile, name, places, open jobs. */
-export function EmployerList({ rows }: { rows: EmployerRow[] }) {
+/**
+ * A strip to hop letters (a letter page, design/companies-v2.html 7): on a phone the eight letters around this one, on
+ * a large screen all of them; the open one filled.
+ */
+export function LetterStrip({ counts, current }: { counts: Array<{ letter: string; count: number }>; current: string }) {
+  const has = new Set(counts.filter((row) => row.count > 0).map((row) => row.letter));
+  const at = Math.max(0, ALL_LETTERS.indexOf(current));
+  const from = Math.min(Math.max(0, at - 3), ALL_LETTERS.length - 8);
   return (
-    <ul className="m-0 list-none overflow-hidden rounded-card bg-surface p-0 shadow-lift lg:columns-3 lg:gap-10 lg:overflow-visible lg:rounded-none lg:bg-transparent lg:shadow-none">
+    <nav aria-label="Companies by letter" className="mt-4 flex gap-1.5 lg:mt-6 lg:grid lg:grid-cols-[repeat(27,minmax(0,1fr))]">
+      {ALL_LETTERS.map((letter, i) => {
+        const near = i >= from && i < from + 8;
+        const shape = cn("h-10 flex-1 items-center justify-center rounded-control type-body font-semibold lg:flex", near ? "flex" : "hidden");
+        return has.has(letter) ? (
+          <Link
+            key={letter}
+            href={`/companies/browse/${letter}`}
+            aria-current={letter === current ? "page" : undefined}
+            className={cn(shape, letter === current ? "bg-inverse text-inverse-foreground" : "bg-surface shadow-lift active:bg-sunk")}
+          >
+            {letterLabel(letter)}
+          </Link>
+        ) : (
+          <span key={letter} aria-hidden="true" className={cn(shape, "font-normal text-faint")}>
+            {letterLabel(letter)}
+          </span>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Who is hiring the most (design/companies-v2.html 5): a row of cards that scrolls sideways, this week's count in orange. */
+export function HiringRow({ rows }: { rows: HiringRowData[] }) {
+  return (
+    <ul className="-mx-5 m-0 mt-3 flex list-none snap-x snap-mandatory scroll-px-5 gap-2.5 overflow-x-auto px-5 pt-0.5 pb-3 [scrollbar-width:none] lg:mx-0 lg:grid lg:grid-cols-6 lg:overflow-visible lg:px-0">
       {rows.map((row) => (
-        <li key={row.slug} className="border-t border-line first:border-t-0 lg:break-inside-avoid lg:first:border-t">
-          <Link href={`/companies/${row.slug}`} className="flex min-h-16 items-center gap-3 px-3.5 py-3 active:bg-sunk lg:px-0">
-            <CompanyMark name={row.name} logoUrl={row.logoUrl} size={40} />
-            <span className="flex min-w-0 flex-1 flex-col">
+        <li key={row.slug} className="w-38 flex-none snap-start lg:w-auto">
+          <Link href={`/companies/${row.slug}`} className="flex h-full flex-col gap-2.5 rounded-card bg-surface p-3.5 shadow-lift transition-transform active:scale-[0.98]">
+            <CompanyMark name={row.name} logoUrl={row.logoUrl} size={44} />
+            <span className="flex min-w-0 flex-col">
               <span className="truncate type-body font-semibold" title={row.name}>
                 {row.name}
               </span>
-              {row.places ? (
-                <span className="truncate type-meta text-muted-foreground" title={row.places}>
-                  {row.places}
-                </span>
-              ) : null}
+              <span className="type-meta text-muted-foreground">{row.jobs.toLocaleString("en-IN")} roles</span>
             </span>
-            <span className="flex-none type-body font-medium tabular-nums">{row.openJobs.toLocaleString("en-IN")}</span>
+            {row.week > 0 ? (
+              <span className="mt-auto self-start rounded-full bg-primary/15 px-2 py-0.5 type-meta font-semibold text-brand-text">
+                +{row.week.toLocaleString("en-IN")} this week
+              </span>
+            ) : null}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Companies in one card, rows split by hairlines: logo, name, open jobs. `columns`: three columns on a large screen. */
+export function DirectoryRows({ rows, className, columns }: { rows: DirectoryRow[]; className?: string; columns?: boolean }) {
+  return (
+    <ul className={cn("m-0 list-none rounded-card bg-surface px-3.5 py-0 shadow-lift", columns && "lg:columns-3 lg:gap-8 lg:px-5", className)}>
+      {rows.map((row) => (
+        <li key={row.slug} className="border-t border-line first:border-t-0 lg:break-inside-avoid">
+          <Link href={`/companies/${row.slug}`} className="flex min-h-14 items-center gap-3 py-2 active:opacity-70">
+            <CompanyMark name={row.name} logoUrl={row.logoUrl} size={36} />
+            <span className="min-w-0 flex-1 truncate type-body" title={row.name}>
+              {row.name}
+            </span>
+            <span className="flex-none type-meta text-muted-foreground tabular-nums">{row.jobs.toLocaleString("en-IN")}</span>
             <Icon name="chevronRight" size={16} className="flex-none text-faint" />
           </Link>
         </li>

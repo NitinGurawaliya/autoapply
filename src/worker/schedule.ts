@@ -1,4 +1,4 @@
-import { BILLING_SYNC_QUEUE, WHATSAPP_NUDGE_QUEUE } from "@/lib/queue";
+import { BILLING_SYNC_QUEUE, COMPANY_PROFILE_QUEUE, WHATSAPP_NUDGE_QUEUE } from "@/lib/queue";
 import type { PgBoss } from "pg-boss";
 
 // Every 3 hours, keeping jobs posted in the last 60 days: an open job stays in the feed while it is listed (T79).
@@ -16,6 +16,8 @@ export const DEFAULT_SOURCE_INGEST_CRON = "0 */8 * * *";
 export const DEFAULT_WHATSAPP_NUDGE_CRON = "*/5 * * * *";
 // Phase B (docs/payments/TDD.md 4.7): the billing reconcile, hourly at :17; on wherever Dodo's key is set.
 export const DEFAULT_BILLING_SYNC_CRON = "17 * * * *";
+// Phase C (docs/companies/TDD.md 4.2): company facts, nightly between discovery and the 03:00 ingest.
+export const DEFAULT_COMPANY_PROFILE_CRON = "15 2 * * *";
 
 type Env = Record<string, string | undefined>;
 
@@ -46,6 +48,7 @@ export function schedulePlan(env: Env = process.env) {
     source: cronOf(env.SOURCE_INGEST_CRON, DEFAULT_SOURCE_INGEST_CRON),
     whatsapp: env.WHATSAPP_ENABLED === "1" ? DEFAULT_WHATSAPP_NUDGE_CRON : null,
     billing: env.DODO_PAYMENTS_API_KEY ? DEFAULT_BILLING_SYNC_CRON : null,
+    companyProfile: cronOf(env.COMPANY_PROFILE_CRON, DEFAULT_COMPANY_PROFILE_CRON),
     days: Number(env.INGEST_DAYS) || DEFAULT_INGEST_DAYS,
   };
 }
@@ -71,6 +74,8 @@ export async function registerSchedules(boss: PgBoss) {
   await set(WHATSAPP_NUDGE_QUEUE, plan.whatsapp, {}, { expireInSeconds: 240, retryLimit: 0 });
   // A worker without Dodo's key leaves the schedule alone (another worker with it keeps it), rather than taking it away.
   if (plan.billing) await set(BILLING_SYNC_QUEUE, plan.billing, {}, { expireInSeconds: 900, retryLimit: 0 });
+  // Workers older than Phase C do not know this schedule; one switched off here is taken away like the others.
+  await set(COMPANY_PROFILE_QUEUE, plan.companyProfile, {}, { expireInSeconds: 3 * 3600, retryLimit: 0 });
   const off = "off (GitHub Actions)";
   return { mode: plan.mode, cron: plan.tick ?? plan.ingest ?? off, timezone: "UTC", days: plan.days, discoverCron: plan.discover ?? off, boardDayCron: plan.boardDay ?? off, sourceCron: plan.source ?? off };
 }

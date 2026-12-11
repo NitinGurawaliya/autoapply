@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { employerSlug, nameKeyOf, slugBase } from "@/lib/employer-slug";
 import { employerDomain, isGenericCompanyName } from "./domains";
 import { plainName } from "./logos";
-import { PRIVATE_SOURCES } from "./private-sources";
+import { PRIVATE_SOURCES, SIGNED_IN_LISTED } from "./private-sources";
 
 // Employers: one real business above its board accounts (Phase W, docs/employers/TDD.md 4.4 and 4.6). An Employer is
 // one website domain; every Company row belongs to one; names never merge rows on their own; Job stays under Company.
@@ -244,6 +244,8 @@ export async function relinkDomains(): Promise<{ domainSet: number; joined: numb
  * count; neither does a company not read in the last 3 days. Returns the employers whose counts changed.
  */
 export async function refreshEmployerCounts(): Promise<number> {
+  // privateJobs (C4, docs/companies/TDD.md 4.1): the signed-in sources' open jobs (Naukri), counted for the directory.
+  // Open is open there: Naukri's companies are not read one by one, so the 3-day rule of the public boards does not apply.
   return db.$executeRaw`
     WITH counts AS (
       SELECT c."employerId" AS id, count(*)::int AS open,
@@ -252,10 +254,15 @@ export async function refreshEmployerCounts(): Promise<number> {
       WHERE j."closedAt" IS NULL AND c."employerId" IS NOT NULL
         AND j.source <> ALL(${[...PRIVATE_SOURCES]}::text[])
         AND c."lastFetchedAt" > now() - interval '3 days'
+      GROUP BY 1),
+    private AS (
+      SELECT c."employerId" AS id, count(*)::int AS open
+      FROM "Job" j JOIN "Company" c ON c.id = j."companyId"
+      WHERE j."closedAt" IS NULL AND c."employerId" IS NOT NULL AND j.source = ANY(${[...SIGNED_IN_LISTED]}::text[])
       GROUP BY 1)
-    UPDATE "Employer" e SET "openJobs" = coalesce(k.open, 0), "openIndia" = coalesce(k.india, 0), "updatedAt" = now()
-    FROM "Employer" e2 LEFT JOIN counts k ON k.id = e2.id
-    WHERE e.id = e2.id AND (e."openJobs" <> coalesce(k.open, 0) OR e."openIndia" <> coalesce(k.india, 0))`;
+    UPDATE "Employer" e SET "openJobs" = coalesce(k.open, 0), "openIndia" = coalesce(k.india, 0), "privateJobs" = coalesce(p.open, 0), "updatedAt" = now()
+    FROM "Employer" e2 LEFT JOIN counts k ON k.id = e2.id LEFT JOIN private p ON p.id = e2.id
+    WHERE e.id = e2.id AND (e."openJobs" <> coalesce(k.open, 0) OR e."openIndia" <> coalesce(k.india, 0) OR e."privateJobs" <> coalesce(p.open, 0))`;
 }
 
 type BuildRow = { id: string; source: string; slug: string; name: string; domain: string | null; domainBasis: string | null; stage: string | null; logoUrl: string | null; indiaOpen: number; lastFetchCount: number | null };

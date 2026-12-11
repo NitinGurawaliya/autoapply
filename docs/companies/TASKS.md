@@ -12,24 +12,30 @@ Done 11 Dec: third drawing approved ("Yes, build it") after two redraws (owner: 
 header with three numbers, Roles and About tabs, match rings, one sticky action, a hiring-now carousel, a command palette.
 
 <a id="c2"></a>
-## [ ] C2 — Fast company pages
+## [x] C2 — Fast company pages
 Do: `employer-pages.ts` (cached signed-out reads), `app/companies/[slug]/page.tsx` (the match streamed from cached
 verdicts, never the model in the request), the letter page's HTML slimmed.
 Design: [TDD 3.3](TDD.md#33-speed).
 Done when: signed in, a company page renders with no model call; warm production first byte under 400 ms signed out.
+Done 11 Dec: local warm first byte 0.23-0.31 s signed out (was 2-4 s; database across the world); signed in, the match is
+cached verdicts only, the model after the response. `employer-pages.ts` (page and route kept 10 min), `[slug]/page.tsx`,
+`scripts/company-speed-check.ts`. Production, warm, from India: median 397 ms (was 480-720 ms).
 
 <a id="c3"></a>
-## [ ] C3 — Company facts
-Do: `EmployerProfile` (migration), `modules/jobs/company-facts.ts`, `worker/handlers/company-facts.ts`,
-`scripts/company-facts-test.ts`.
-Design: [TDD 4.1](TDD.md#41-data), [TDD 4.2](TDD.md#42-company-facts-modulesjobscompany-factsts-worker-queue-company-facts).
+## [~] C3 — Company facts
+Do: `EmployerProfile` (migration), `modules/jobs/company-profile.ts`, `worker/handlers/company-profile.ts`,
+`scripts/company-profile-test.ts`.
+Design: [TDD 4.1](TDD.md#41-data), [TDD 4.2](TDD.md#42-company-facts-modulesjobscompany-profilets-worker-queue-company-profile).
 Done when: the 943 employers with 20+ jobs have been read; the share with an industry or About is measured and pasted.
 
 <a id="c4"></a>
-## [ ] C4 — The A–Z directory
+## [x] C4 — The A–Z directory
 Do: `Employer.privateJobs` (migration, `refreshEmployerCounts`), `app/companies/(index)`, `app/companies/browse/[letter]`.
 Design: [TDD 4.4](TDD.md#44-directory).
 Done when: every hiring company is under its letter with its count; the index's box suggests companies.
+Done 11 Dec: 12,929 hiring companies (10,363 with Naukri jobs, `privateJobs`) across the letters, I = 609 on 3 pages;
+"ici" suggests 6 ICICI companies, "infosis" finds Infosys. `employer-pages.ts` (directory reads, hourly), `api/companies/suggest`,
+`companies/company-palette.tsx`, `(index)/page.tsx`, `browse/[letter]/page.tsx`, `parts.tsx`; migration `20261211040000_company_profiles`.
 
 <a id="c5"></a>
 ## [ ] C5 — The company page, rebuilt

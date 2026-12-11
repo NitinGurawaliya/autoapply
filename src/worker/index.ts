@@ -11,6 +11,7 @@ import { sharedReaderOn } from "@/modules/sources";
 import { whatsappEnabled } from "@/modules/whatsapp";
 import { handleApply } from "./handlers/apply";
 import { handleBoardDay } from "./handlers/board-day";
+import { handleCompanyProfile } from "./handlers/company-profile";
 import { handleDiscover } from "./handlers/discover";
 import { handleIngest } from "./handlers/ingest";
 import { handleIngestCompany } from "./handlers/ingest-company";
@@ -122,6 +123,7 @@ async function main() {
   // The daily run hands each board its own job; this takes them one at a time (handlers/discover.ts).
   await boss.work("discover", handleDiscover);
   await boss.work("board-day", handleBoardDay);
+  await boss.work("company-profile", handleCompanyProfile);
   // Tick mode (M2): reads of different boards run side by side; at most INGEST_PER_HOST of one board at once, across
   // every worker (pg-boss group concurrency, the group being the board).
   await boss.work("ingest-tick", handleIngestTick);

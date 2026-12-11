@@ -48,6 +48,8 @@ const PRESCAN_QUEUE = "prescan";
 const DISCOVER_QUEUE = "discover";
 /** The daily per-board measurement (Phase M, M1; modules/jobs/boardDay.ts). */
 export const BOARD_DAY_QUEUE = "board-day";
+// Phase C (docs/companies/TDD.md 4.2): each night, the facts of the companies due (Wikidata, their own site).
+export const COMPANY_PROFILE_QUEUE = "company-profile";
 /** Tick mode (INGEST_MODE=tick, M2): every few minutes the tick sends each company due for a read its own job. */
 export const INGEST_TICK_QUEUE = "ingest-tick";
 export const INGEST_COMPANY_QUEUE = "ingest-company";
@@ -91,7 +93,7 @@ export function getBoss(role: "web" | "worker" = "web") {
     boss.on("error", (error: Error) => console.error(`queue: ${error.message.slice(0, 160)}`));
     const starting = boss.start().then(async (started) => {
       await Promise.all([
-        ...[...APPLY_QUEUES, INGEST_QUEUE, PRESCAN_QUEUE, DISCOVER_QUEUE, BOARD_DAY_QUEUE, INGEST_TICK_QUEUE, SOURCE_CONNECT_QUEUE, INGEST_SOURCE_QUEUE, SOURCE_INGEST_TICK, READER_PLAN_QUEUE, READER_RUN_QUEUE, WHATSAPP_INBOUND_QUEUE, WHATSAPP_NUDGE_QUEUE, WHATSAPP_SEND_QUEUE, WHATSAPP_RESUME_QUEUE, WHATSAPP_WARM_QUEUE, BILLING_SYNC_QUEUE].map((name) => ensureQueue(started, name)),
+        ...[...APPLY_QUEUES, INGEST_QUEUE, PRESCAN_QUEUE, DISCOVER_QUEUE, BOARD_DAY_QUEUE, COMPANY_PROFILE_QUEUE, INGEST_TICK_QUEUE, SOURCE_CONNECT_QUEUE, INGEST_SOURCE_QUEUE, SOURCE_INGEST_TICK, READER_PLAN_QUEUE, READER_RUN_QUEUE, WHATSAPP_INBOUND_QUEUE, WHATSAPP_NUDGE_QUEUE, WHATSAPP_SEND_QUEUE, WHATSAPP_RESUME_QUEUE, WHATSAPP_WARM_QUEUE, BILLING_SYNC_QUEUE].map((name) => ensureQueue(started, name)),
         // One job per company at most, queued or running: a company still waiting is not sent again by the next tick.
         ensureQueue(started, INGEST_COMPANY_QUEUE, { policy: "exclusive" }),
       ]);

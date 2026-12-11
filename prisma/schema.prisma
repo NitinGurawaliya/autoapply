@@ -281,14 +281,33 @@ model Employer {
   stage       String?   // startup | midsize | mnc: the most common among its rows
   openJobs    Int       @default(0) // open public jobs (TDD 4.9), refreshEmployerCounts
   openIndia   Int       @default(0) // of those, eligibility india | remote_india
+  privateJobs Int       @default(0) // open jobs on the signed-in sources (Naukri), counted in the directory (C4)
   nameKey     String    // sort key: lower-case ASCII of name; its first character is the letter ("0" for a digit)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   companies   Company[]
   aliases     EmployerAlias[]
+  profile     EmployerProfile?
 
   @@index([nameKey, openJobs])
   @@index([openIndia])
+}
+
+// What we know about an employer (Phase C, docs/companies/TDD.md 4.1): from Wikidata and the company's own website,
+// written only by modules/jobs/company-profile.ts. `about` is ours, one or two sentences. Nothing about a user.
+model EmployerProfile {
+  employerId String   @id
+  about      String?
+  industry   String?
+  hq         String?
+  founded    Int? // year
+  size       String? // employee band: 1-10 | 11-50 | 51-200 | 201-1K | 1K-5K | 5K-10K | 10K+
+  listed     String? // "NSE: INFY"
+  website    String?
+  wikidataId String?
+  sources    Json     @default("{}") // which field came from where; { owner: true } keeps a cleared match cleared
+  checkedAt  DateTime @default(now())
+  employer   Employer @relation(fields: [employerId], references: [id], onDelete: Cascade)
 }
 
 model EmployerAlias {

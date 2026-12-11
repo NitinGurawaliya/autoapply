@@ -154,6 +154,82 @@ export async function employersByLetter(letter: string, page: number): Promise<{
   return { rows: await withPlaces(rows), total, pages };
 }
 
+// The A-Z directory (Phase C, C4, docs/companies/TDD.md 4.4): every company hiring now, Naukri-only ones included
+// (counted, Q7), by open jobs on every listed source: openJobs (public boards) + privateJobs (Naukri). Names, logos and
+// counts only, so a letter page of 300 stays light. Read at most once an hour per instance; the counts move hourly.
+
+export const DIRECTORY_PER_PAGE = 300;
+export type DirectoryRow = { slug: string; name: string; logoUrl: string | null; jobs: number };
+export type HiringRow = DirectoryRow & { week: number };
+
+const DIRECTORY_TTL_MS = 60 * 60 * 1000;
+const directoryCache = new Map<string, { at: number; value: Promise<unknown> }>();
+function hourly<T>(key: string, read: () => Promise<T>): Promise<T> {
+  const hit = directoryCache.get(key);
+  if (hit && Date.now() - hit.at < DIRECTORY_TTL_MS) return hit.value as Promise<T>;
+  const value = read();
+  directoryCache.set(key, { at: Date.now(), value });
+  value.catch(() => directoryCache.delete(key));
+  return value;
+}
+
+/** How many hiring companies start with each letter ("0" for the rest). */
+export function directoryLetters(): Promise<Array<{ letter: string; count: number }>> {
+  return hourly("letters", () =>
+    db.$queryRaw<Array<{ letter: string; count: number }>>`
+      SELECT CASE WHEN left("nameKey", 1) ~ '[a-z]' THEN left("nameKey", 1) ELSE '0' END AS letter, count(*)::int AS count
+      FROM "Employer" WHERE "openJobs" + "privateJobs" > 0 GROUP BY 1 ORDER BY 1`,
+  );
+}
+
+/** The companies with the most open jobs in India (Naukri's are India's), with how many were posted this week. */
+export function hiringMost(n = 18): Promise<HiringRow[]> {
+  return hourly(`top:${n}`, async () => {
+    const rows = await db.$queryRaw<Array<DirectoryRow & { id: string }>>`
+      SELECT id, slug, name, "logoUrl", ("openIndia" + "privateJobs")::int AS jobs FROM "Employer"
+      WHERE "openIndia" + "privateJobs" > 0 ORDER BY "openIndia" + "privateJobs" DESC, "nameKey" ASC LIMIT ${n}`;
+    const weeks = await db.$queryRaw<Array<{ id: string; week: number }>>`
+      SELECT c."employerId" AS id, count(*)::int AS week FROM "Company" c JOIN "Job" j ON j."companyId" = c.id
+      WHERE c."employerId" = ANY(${rows.map((row) => row.id)}::text[]) AND j."closedAt" IS NULL
+        AND j."postedAt" > now() - interval '7 days' AND j.eligibility IN ('india', 'remote_india')
+        AND (j.source = ANY(${LISTED}::text[]) OR (j.source <> ALL(${PRIVATE}::text[]) AND c."lastFetchedAt" > now() - interval '3 days'))
+      GROUP BY 1`;
+    const week = new Map(weeks.map((row) => [row.id, row.week]));
+    return rows.map(({ id, ...row }) => ({ ...row, week: week.get(id) ?? 0 }));
+  });
+}
+
+/** Hiring companies whose name starts with `letter` ("a"-"z", or "0" for the rest), alphabetical, 300 a page. */
+export function directoryLetter(letter: string, page: number): Promise<{ rows: DirectoryRow[]; total: number; pages: number; page: number }> {
+  if (letter !== "0" && !LETTERS.includes(letter)) return Promise.resolve({ rows: [], total: 0, pages: 0, page: 1 });
+  const like = letter === "0" ? null : `${letter}%`;
+  return hourly(`letter:${letter}:${Math.max(1, Math.floor(page) || 1)}`, async () => {
+    const [counted] = await db.$queryRaw<Array<{ n: number }>>`
+      SELECT count(*)::int AS n FROM "Employer"
+      WHERE "openJobs" + "privateJobs" > 0 AND (${like}::text IS NULL AND left("nameKey", 1) !~ '[a-z]' OR "nameKey" LIKE ${like})`;
+    const total = counted?.n ?? 0;
+    const pages = Math.max(1, Math.ceil(total / DIRECTORY_PER_PAGE));
+    const at = Math.min(Math.max(1, Math.floor(page) || 1), pages);
+    const rows = await db.$queryRaw<DirectoryRow[]>`
+      SELECT slug, name, "logoUrl", ("openJobs" + "privateJobs")::int AS jobs FROM "Employer"
+      WHERE "openJobs" + "privateJobs" > 0 AND (${like}::text IS NULL AND left("nameKey", 1) !~ '[a-z]' OR "nameKey" LIKE ${like})
+      ORDER BY "nameKey" ASC, slug ASC LIMIT ${DIRECTORY_PER_PAGE} OFFSET ${(at - 1) * DIRECTORY_PER_PAGE}`;
+    return { rows, total, pages, page: at };
+  });
+}
+
+/** The company box (C4): hiring companies for a typed name, misspelt or not, with their logo and open jobs. */
+export async function suggestCompanies(term: string): Promise<DirectoryRow[]> {
+  const typed = term.replace(/\s+/g, " ").trim().toLowerCase().slice(0, 60);
+  if (typed.length < 2) return [];
+  const prefix = `${typed.replace(/[%_\\]/g, "")}%`;
+  return db.$queryRaw<DirectoryRow[]>`
+    SELECT slug, name, "logoUrl", ("openJobs" + "privateJobs")::int AS jobs FROM "Employer"
+    WHERE "openJobs" + "privateJobs" > 0 AND (lower(name) % ${typed} OR lower(name) LIKE ${prefix})
+    ORDER BY (lower(name) LIKE ${prefix}) DESC, similarity(lower(name), ${typed}) DESC, "openJobs" + "privateJobs" DESC, name
+    LIMIT 6`;
+}
+
 /**
  * Whether a company address leads anywhere, before the page streams (a layout asks, so a missing company is a real 404
  * and an old slug a real 308: a status cannot change once a loading screen has started the response). Two small reads.

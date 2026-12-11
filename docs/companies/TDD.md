@@ -54,7 +54,7 @@ Glassdoor, Crunchbase; owner chose own and open data, 11 Dec). Editing company f
 
 ## 4. Architecture
 ### 4.1 Data
-New table `EmployerProfile` (one row per employer, written only by `modules/jobs/company-facts.ts`):
+New table `EmployerProfile` (one row per employer, written only by `modules/jobs/company-profile.ts`):
 `employerId` (key), `about` (one or two sentences, ours), `industry`, `hq`, `founded` (year), `size` (an employee
 band: 1-10, 11-50, 51-200, 201-1K, 1K-5K, 5K-10K, 10K+), `listed` (ticker and exchange), `website`, `wikidataId`,
 `sources` (Json: which field came from where), `checkedAt`. Nothing user-related.
@@ -62,7 +62,7 @@ band: 1-10, 11-50, 51-200, 201-1K, 1K-5K, 5K-10K, 10K+), `listed` (ticker and ex
 `Employer.privateJobs` (Naukri's open jobs, kept by `refreshEmployerCounts`) so the directory can list and count
 Naukri-only companies without a live count per row; the company page keeps Q7's live count.
 
-### 4.2 Company facts (`modules/jobs/company-facts.ts`, worker queue `company-facts`)
+### 4.2 Company facts (`modules/jobs/company-profile.ts`, worker queue `company-profile`)
 1. Wikidata: by website when the employer has a domain; else by name, accepted only when the entity is a company
    (P31 business/enterprise) with India in its countries or HQ, and the name matches after `nameKey` folding. One
    SPARQL call per 50 employers; a descriptive User-Agent; at most 1 request a second.
@@ -93,7 +93,7 @@ A failed facts read leaves the old row; the page shows what it has and hides the
 logged per run (no text).
 
 ### 4.7 Code map
-`modules/jobs/company-facts.ts` (new), `worker/handlers/company-facts.ts` (new), `modules/jobs/employer-pages.ts`
+`modules/jobs/company-profile.ts` (new), `worker/handlers/company-profile.ts` (new), `modules/jobs/employer-pages.ts`
 (stats, directory, cache), `modules/jobs/employers.ts` (`privateJobs`), `app/companies/*`, `app/search/parts.tsx`.
 
 ## 5. UI
@@ -102,7 +102,7 @@ top companies), a letter page, and a company page (header with facts line, About
 hire, jobs, sign-in card), phone 390 and desktop 1080, light and dark, loading and empty states.
 
 ## 6. Testing
-`scripts/company-facts-test.ts` (Wikidata match rules on fixtures), `scripts/company-pages-smoke.ts` extended, and a
+`scripts/company-profile-test.ts` (Wikidata match rules on fixtures), `scripts/company-pages-smoke.ts` extended, and a
 timing check: warm production first byte under 400 ms for a company page signed out, and a signed-in page that renders
 without a model call.
 
