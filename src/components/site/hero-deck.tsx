@@ -8,7 +8,7 @@ import { PhoneLoop } from "@/components/site/media";
 import { ease } from "@/lib/motion";
 
 // The landing hero's picture (owner, 12 Dec: "the jobs around the mobile ... like they are sent and connected"): the
-// phone plays the swipe, and one by one an application leaves it along a thin line to a company's card, which reads
+// phone plays the swipe, and one by one an application leaves it along a dotted flight route to a company's card, which reads
 // "Filling the form" and then "Sent" with the ink check. When all six are sent the picture rests, clears and starts
 // again. The companies are the journey's sample ones (Lumen Pay and friends), the same placeholder world as the clips,
 // so the page never says it sent something to a real company. Under reduced motion it shows the finished state, still.
@@ -29,14 +29,24 @@ const SMALL = 4;
 
 // The picture's size in px at each width, the cards' and phone's widths with it, so the lines can be drawn to the
 // cards' inner edges. Kept in step with the classes below (h-110 w-88 / lg:h-135 lg:w-140, cards w-38 / lg:w-44 at
-// 0 / -40 px, phone w-48: on a wide screen the cards sit clear of the phone, with room for the line between).
+// 0 / -56 px, phone w-48: on a wide screen the cards sit clear of the phone, with room for the route between).
 const BOX = {
   small: { w: 352, h: 440, card: 152, out: 0, phone: 192 },
-  large: { w: 560, h: 540, card: 176, out: 40, phone: 192 },
+  large: { w: 560, h: 540, card: 176, out: 56, phone: 192 },
 };
 
 const STEP = 1500; // ms from one application to the next
 const REST = 3; // steps the finished picture rests before it starts again
+
+/** A soft flight arc from the phone's outer edge (a little below the card, towards Apply) up and over to the card. */
+function route(b: (typeof BOX)["large"], spot: Spot) {
+  const left = spot.side === "left";
+  const sx = left ? b.w / 2 - b.phone / 2 - 4 : b.w / 2 + b.phone / 2 + 4;
+  const ex = left ? b.card - b.out + 6 : b.w - b.card + b.out - 6;
+  const ey = spot.y * b.h;
+  const sy = ey + 34;
+  return `M ${sx} ${sy} Q ${(sx + ex) / 2} ${ey - 30} ${ex} ${ey}`;
+}
 
 function Lines({ size, tick, still, count }: { size: keyof typeof BOX; tick: number; still: boolean; count: number }) {
   const b = BOX[size];
@@ -44,28 +54,36 @@ function Lines({ size, tick, still, count }: { size: keyof typeof BOX; tick: num
   const ax = b.w / 2;
   const ay = (b.h - phoneH) / 2 + phoneH * 0.74; // about where the Apply button is on the phone's screen
   return (
-    <svg aria-hidden="true" viewBox={`0 0 ${b.w} ${b.h}`} className={cn("pointer-events-none absolute inset-0 z-3 h-full w-full text-primary", size === "small" ? "lg:hidden" : "hidden lg:block")}>
-      {/* Each line runs from the phone's outer edge, on its card's side and at its card's height, out to the card: the
-          screen itself stays clean. None on a phone, where the cards sit over the phone's edges. */}
+    <svg aria-hidden="true" viewBox={`0 0 ${b.w} ${b.h}`} className={cn("pointer-events-none absolute inset-0 z-3 h-full w-full overflow-visible text-primary", size === "small" ? "lg:hidden" : "hidden lg:block")}>
+      {/* The flight theme's routes (design/journey.html `.routes`, `.fly`): dotted arcs from the phone's outer edge, never
+          over its screen, out to each card, and a small dot flying along one as its application leaves. None on a
+          phone, where the cards sit over the phone's edges and there is no room for a route. */}
       {(size === "small" ? [] : SPOTS.slice(0, count)).map((spot, index) => {
-        const left = spot.side === "left";
-        const sx = left ? ax - b.phone / 2 - 2 : ax + b.phone / 2 + 2;
-        const ex = left ? b.card - b.out : b.w - b.card + b.out;
-        const ey = spot.y * b.h;
+        const d = route(b, spot);
         const on = still || tick >= index;
         return (
           <g key={spot.company}>
             <motion.path
-              d={`M ${sx} ${ey} L ${ex} ${ey}`}
+              d={d}
               fill="none"
               stroke="currentColor"
-              strokeWidth={1.5}
+              strokeWidth={2}
+              strokeDasharray="2 9"
               strokeLinecap="round"
               initial={false}
-              animate={{ pathLength: on ? 1 : 0, opacity: on ? 0.7 : 0 }}
-              transition={still ? { duration: 0 } : { duration: 0.4, ease: ease.calm }}
+              animate={{ opacity: on ? 0.75 : 0 }}
+              transition={still ? { duration: 0 } : { duration: 0.3, ease: ease.calm }}
             />
-            <motion.circle cx={sx} cy={ey} r={3} className="fill-primary" initial={false} animate={{ opacity: on ? 1 : 0 }} transition={still ? { duration: 0 } : { duration: 0.2, ease: ease.calm }} />
+            {!still && tick === index ? (
+              <motion.circle
+                r={4}
+                className="fill-primary"
+                style={{ offsetPath: `path("${d}")`, offsetRotate: "0deg" }}
+                initial={{ offsetDistance: "0%", opacity: 1 }}
+                animate={{ offsetDistance: "100%", opacity: [1, 1, 0] }}
+                transition={{ duration: 1.1, delay: 0.15, ease: ease.calm, opacity: { duration: 1.3, delay: 0.15, times: [0, 0.85, 1] } }}
+              />
+            ) : null}
           </g>
         );
       })}
@@ -101,7 +119,7 @@ function Card({ spot, index, phase, still }: { spot: Spot; index: number; phase:
       style={{ top: `${spot.y * 100}%` }}
       className={cn(
         "absolute z-4 flex w-38 -translate-y-1/2 items-center gap-2.5 rounded-panel bg-surface py-2 pr-2.5 pl-2 text-left shadow-lift lg:w-44 lg:py-2.5 lg:pr-3",
-        spot.side === "left" ? "left-0 lg:-left-10" : "right-0 lg:-right-10",
+        spot.side === "left" ? "left-0 lg:-left-14" : "right-0 lg:-right-14",
         index >= SMALL && "max-lg:hidden",
       )}
     >
@@ -117,7 +135,7 @@ function Card({ spot, index, phase, still }: { spot: Spot; index: number; phase:
               </motion.span>
             ) : (
               <motion.span key="filling" exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2, ease: ease.calm }} className="flex items-center gap-1.5 whitespace-nowrap">
-                <span aria-hidden="true" className="size-1.5 flex-none rounded-[50%] bg-primary" />
+                <motion.span aria-hidden="true" animate={still ? undefined : { opacity: [1, 0.3, 1] }} transition={{ duration: 1, repeat: Infinity, ease: ease.sway }} className="size-1.5 flex-none rounded-[50%] bg-primary" />
                 Filling the form
               </motion.span>
             )}
@@ -144,7 +162,7 @@ export function HeroScene({ className }: { className?: string }) {
       ref={ref}
       role="img"
       aria-label="Applications leaving the phone one by one for six companies, each marked Sent"
-      className={cn("relative mx-auto h-110 w-88 max-w-full lg:h-135 lg:w-140", className)}
+      className={cn("relative mx-auto h-110 w-88 max-w-full lg:h-135 lg:w-140 lg:max-xl:scale-85", className)}
     >
       <PhoneLoop name="phone-swipe" label="Swiping right on a job card" className="absolute top-1/2 left-1/2 z-2 w-48 -translate-x-1/2 -translate-y-1/2" />
       <Lines size="small" tick={tick} still={still} count={SMALL} />
