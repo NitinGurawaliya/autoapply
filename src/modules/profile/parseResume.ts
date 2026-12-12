@@ -32,6 +32,15 @@ type PdfWorkerModule = { getData: () => string; CanvasFactory: unknown };
 const blankable = (max: number) => z.unknown().transform((value) => (typeof value === "string" && !placeholder(value) ? value.trim().slice(0, max) : ""));
 const readSchema = profileSchema.extend({ fullName: blankable(200), email: blankable(254) });
 
+/** Whole years from the earliest start year in the roles to now (or the latest end), null with no year at all. */
+export function yearsFromRoles(roles: Array<{ start: string | null; end: string | null }>, now = new Date()) {
+  const starts = roles.map((role) => Number(role.start?.match(/(19|20)\d{2}/)?.[0])).filter((year) => year > 1950);
+  if (!starts.length) return null;
+  const ends = roles.map((role) => (role.end && !/present|now|current|today/i.test(role.end) ? Number(role.end.match(/(19|20)\d{2}/)?.[0]) : now.getFullYear())).filter((year) => year > 1950);
+  const span = Math.max(...ends) - Math.min(...starts);
+  return span >= 0 && span <= 60 ? span : null;
+}
+
 let workerReady = false;
 
 async function extractText(bytes: Uint8Array) {
@@ -92,6 +101,8 @@ export async function parseResumePdf(bytes: Uint8Array): Promise<
       console.error("resume: no title, skills, roles or education in the text");
       return { ok: false, failure: "nothing_found" };
     }
+    // No stated total (12 Dec: a 2019-to-now resume read as a fresher): the span from the earliest role's start year.
+    if (profile.yearsExperience == null) profile.yearsExperience = yearsFromRoles(profile.experience);
     return { ok: true, profile, resumeText, usedFallback: false };
   } catch (error) {
     console.error(`resume: could not read the facts from the text (${reason(error)})`);

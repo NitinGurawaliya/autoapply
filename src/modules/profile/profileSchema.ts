@@ -45,7 +45,9 @@ export function invalidLinks(raw: Record<string, unknown> | null): string[] {
   });
 }
 
-const short =(max: number) => z.string().default("").transform((value) => value.slice(0, max));
+// A missing value comes back from the model as null as often as absent (12 Dec: a degree with no school name failed the
+// whole resume read), so both are "".
+const short = (max: number) => z.preprocess((value) => (value == null ? "" : value), z.string()).transform((value) => value.slice(0, max));
 
 export const experienceItemSchema = z.object({
   title: short(200),
@@ -94,7 +96,7 @@ export const profileSchema = z.object({
   education: z.preprocess((value) => {
     if (!Array.isArray(value)) return [];
     return value.filter((item) => item && typeof item === "object").slice(0, 20);
-  }, z.array(educationItemSchema)).transform((items) => items.filter((item) => item.school)),
+  }, z.array(educationItemSchema)).transform((items) => items.filter((item) => item.school || item.degree)),
 });
 
 export type ParsedProfile = z.infer<typeof profileSchema>;

@@ -35,7 +35,8 @@ export async function PUT(req: Request) {
   await upsert(guest.userId, { key: ACKNOWLEDGEMENT_KEY, question: ACKNOWLEDGEMENT_QUESTION, answer: "Yes", source: "user" });
 
   const saved = new Set((await getAll(guest.userId)).filter((answer) => answer.answer.trim()).map((answer) => answer.key));
-  const fresher = (profile.yearsExperience ?? 0) < 1;
+  // Only a resume that says under a year is a fresher; unknown years never get a current pay of 0 (12 Dec).
+  const fresher = profile.yearsExperience != null && profile.yearsExperience < 1;
   const country = profile.country?.trim() || "India";
   const defaults = [
     ...(fresher ? [{ key: "current_ctc", question: "Current CTC", answer: "0" }] : []),

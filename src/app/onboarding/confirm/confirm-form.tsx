@@ -403,7 +403,7 @@ export function ConfirmForm({
     { label: "Looking for", value: values.currentTitle || trackNames[0] || notListed, small: values.currentTitle && trackNames.length ? `Jobs in ${trackNames.join(", ")}` : null },
     {
       label: "Experience",
-      value: yearsKnown && years >= 1 ? `${years} ${years === 1 ? "year" : "years"}` : "Fresher",
+      value: !yearsKnown ? notListed : years >= 1 ? `${years} ${years === 1 ? "year" : "years"}` : "Fresher",
       small: [values.currentCompany || first?.company, since ? `${since} to ${first?.end?.match(/\d{4}/)?.[0] ?? "now"}` : null].filter(Boolean).join(", ") || null,
     },
     { label: "Top skills", value: skills.length ? skills.slice(0, 2).join(", ") : notListed, small: skills.length > 2 ? `and ${skills.length - 2} more` : null },
