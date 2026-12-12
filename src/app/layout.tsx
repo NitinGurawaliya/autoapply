@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, Geist, Geist_Mono, Schibsted_Grotesk } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 import { ThemeProvider } from "next-themes";
 import { Suspense } from "react";
 import { NavTrail } from "@/components/site/nav-trail";
@@ -65,6 +66,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </Suspense>
           <Toaster />
         </ThemeProvider>
+        {/* Vercel Web Analytics (owner, 12 Dec): cookieless page views only; no custom events, nothing personal. */}
+        <Analytics />
       </body>
     </html>
   );

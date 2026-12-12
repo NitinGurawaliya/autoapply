@@ -24,6 +24,7 @@ Read PRD.md first. This doc is the source of truth for structure, data model and
 | Auth | Auth.js (NextAuth v5) with Google provider + Prisma adapter | Users in our DB, no vendor lock-in |
 | LLM | Gemini on Vertex AI by default (2 Dec, owner: "make all use vertex ai"; `gemini-2.5-flash`, embeddings `gemini-embedding-001`, §8), JSON-only + Zod. Before that: OpenAI Chat Completions, `gpt-4o-mini` (override with `OPENAI_MODEL`); or Google Gemini through its OpenAI-compatible endpoint with `LLM_PROVIDER=gemini` (21 Nov, §8). Embeddings stay on OpenAI either way | The hackathon key on hand is OpenAI, not Anthropic; Gemini added as a switchable provider (owner, 21 Nov) |
 | PDF text | `pdf-parse` | Simple |
+| Analytics | Vercel Web Analytics, `@vercel/analytics` `<Analytics />` in `src/app/layout.tsx` (owner, 12 Dec) | Cookieless page views, referrers, countries and devices, no banner needed; no custom events and nothing personal is sent. Google Analytics may follow later |
 | Push | `web-push` (Web Push protocol, VAPID) + `public/sw.js` | Reaches users with the app closed (owner's choice, 11 Oct); the protocol's encryption is not something to hand-roll |
 
 ## 3. Folder structure
