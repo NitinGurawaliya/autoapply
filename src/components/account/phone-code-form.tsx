@@ -24,7 +24,7 @@ const ENDPOINTS: Record<Mode, { send: string; verify: string }> = {
   change: { send: "/api/whatsapp/number", verify: "/api/whatsapp/number" },
 };
 
-type Problem = { text: string; tone: "error" | "plain" } | null;
+export type Problem = { text: string; tone: "error" | "plain" } | null;
 
 const NETWORK = "That didn't go through. Try again.";
 
@@ -37,7 +37,7 @@ function waitWords(seconds: number) {
   return minutes === 1 ? "a minute" : `${minutes} minutes`;
 }
 
-function sendProblem(error: string, retryAfterSeconds?: number): Problem {
+export function sendProblem(error: string, retryAfterSeconds?: number): Problem {
   switch (error) {
     case "invalid_number":
       return { text: "Enter your 10-digit mobile number.", tone: "error" };
@@ -68,7 +68,7 @@ function sendProblem(error: string, retryAfterSeconds?: number): Problem {
   }
 }
 
-function verifyProblem(error: string, triesLeft?: number): Problem {
+export function verifyProblem(error: string, triesLeft?: number): Problem {
   switch (error) {
     case "wrong":
       return {
@@ -96,17 +96,17 @@ function verifyProblem(error: string, triesLeft?: number): Problem {
 }
 
 /** 98765 43210 as typed; a pasted +91 or 0 in front is dropped. */
-function digitsOf(value: string) {
+export function digitsOf(value: string) {
   let digits = value.replace(/\D/g, "");
   if (digits.length > 10 && digits.startsWith("91")) digits = digits.slice(2);
   if (digits.length > 10 && digits.startsWith("0")) digits = digits.slice(1);
   return digits.slice(0, 10);
 }
-const shown = (digits: string) =>
+export const shown = (digits: string) =>
   digits.length > 5 ? `${digits.slice(0, 5)} ${digits.slice(5)}` : digits;
 const masked = (digits: string) => `+91 ••••• ••${digits.slice(-3)}`;
 
-function Spinner() {
+export function Spinner() {
   return (
     <svg className="size-4 shrink-0 animate-spin motion-reduce:animate-none" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path d="M12 3a9 9 0 1 1-9 9" stroke="currentColor" strokeWidth={2.25} strokeLinecap="round" />
@@ -114,7 +114,7 @@ function Spinner() {
   );
 }
 
-function Message({ problem }: { problem: Problem }) {
+export function Message({ problem }: { problem: Problem }) {
   if (!problem) return null;
   return (
     <p

@@ -245,14 +245,7 @@ function ResumeChangesPanel() {
  * Only what was read from the resume, to check: saved answers are not here (the Answers page has them), and saving
  * sends the profile alone; a detail changed here updates its answer on the server (api/profile PUT).
  */
-export function ConfirmForm({
-  initial,
-  answers: initialAnswers,
-  trackOptions,
-  suggestedTracks = [],
-  nearbyTracks = {},
-  next,
-}: {
+export type ConfirmFormProps = {
   /** Where Save goes instead of the feed: the job of a share link's Apply (Phase U4). */
   next?: { href: string };
   initial: ConfirmValues;
@@ -261,14 +254,30 @@ export function ConfirmForm({
   suggestedTracks?: string[];
   /** Each track's adjacent tracks (modules/jobs/functions.ts ADJACENT), to name what "nearby" adds. */
   nearbyTracks?: Record<string, string[]>;
-}) {
+};
+
+/**
+ * D5 (docs/journey/TDD.md 4.5 step 4): signed out, the fixes save to the guest (PUT /api/guest/profile), "That's me"
+ * goes on to the count in place (`onSaved`), and "Start over" deletes the guest (`onStartOver`).
+ */
+export type GuestConfirm = { onSaved: () => void; onStartOver: () => void; startingOver: boolean };
+
+export function ConfirmForm({
+  initial,
+  answers: initialAnswers,
+  trackOptions,
+  suggestedTracks = [],
+  nearbyTracks = {},
+  next,
+  guest,
+}: ConfirmFormProps & { guest?: GuestConfirm }) {
   const [values, setValues] = useState(initial);
   const [editing, setEditing] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "saving" | "error" | "missing" | "answers">("idle");
   // Link fields the server refused as not an address (e2e finding 10): named, so the user can fix them.
   const [badLinks, setBadLinks] = useState<string[]>([]);
-  // The phone card shows when the resume had no number, and stays while it is being typed.
-  const [askPhone] = useState(!initial.phone.trim());
+  // The phone card shows when the resume had no number, and stays while it is being typed. A guest gives it at sign-in.
+  const [askPhone] = useState(!guest && !initial.phone.trim());
   const [answers, setAnswers] = useState(initialAnswers);
   // The full details open by themselves only when something must be fixed before saving (no name or email).
   const [details, setDetails] = useState(!initial.fullName.trim() || !initial.email.trim());
@@ -330,18 +339,28 @@ export function ConfirmForm({
       showNearby: values.showNearby,
       avoid: values.avoid,
     };
-    const response = await fetch("/api/profile", {
+    const response = await fetch(guest ? "/api/guest/profile" : "/api/profile", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(profile),
     }).catch(() => null);
+    // A guest deleted meanwhile (its day is up): the upload says so.
+    if (guest && response?.status === 401) {
+      window.location.replace("/onboarding/resume");
+      return;
+    }
     if (!response?.ok) {
-      const body = response?.status === 400 ? ((await response.json().catch(() => null)) as { error?: string; fields?: string[] } | null) : null;
+      const body = response?.status === 400 || response?.status === 422 ? ((await response.json().catch(() => null)) as { error?: string; fields?: string[] } | null) : null;
       setBadLinks(body?.error === "invalid_link" ? (body.fields ?? []) : []);
       setStatus("error");
       return;
     }
     setBadLinks([]);
+    if (guest) {
+      setStatus("idle");
+      guest.onSaved();
+      return;
+    }
     // The answers every form needs, as the user confirmed them here (source "user").
     if (answers.show) {
       const rows = [
@@ -686,6 +705,11 @@ export function ConfirmForm({
           <Button variant="quiet" size="text" className="h-11 self-center underline underline-offset-4" aria-expanded={details} onClick={fixSomething}>
             {details ? "Hide the details" : "Fix something"}
           </Button>
+          {guest ? (
+            <Button variant="quiet" size="text" className="-mt-2 self-center" disabled={guest.startingOver} onClick={guest.onStartOver}>
+              {guest.startingOver ? "Deleting your resume…" : "Start over"}
+            </Button>
+          ) : null}
         </div>
       </StickyFooter>
     </>

@@ -3,8 +3,8 @@
  * sign-in and the 24 h deletion. Imported by web routes and the worker; never imports modules/apply. The cookie itself is
  * web only (lib/guest.ts).
  */
-export { createGuest, isGuest, GUEST_HOURS, type NewGuest } from "./store";
-export { allowGuestSave, allowGuestUpload, countFirstUpload, guestAddressKey, type UploadVerdict } from "./limits";
+export { createGuest, isGuest, GUEST_CLAIMING, GUEST_DELETING, GUEST_HOURS, type NewGuest } from "./store";
+export { addressForLimits, allowGuestSave, allowGuestUpload, countFirstUpload, guestAddressKey, GUEST_UPLOAD_MAX_BYTES, uploadLengthOk, type UploadVerdict } from "./limits";
 export { claimGuest, SHEET_KEYS, type ClaimResult, type ClaimTarget } from "./claim";
 export { deleteGuest, expiredGuests, sweepGuests, type DeleteGuestResult } from "./sweep";
-export { guestTag, guestTokenHash, newGuestToken } from "./token";
+export { claimIntentValid, CLAIM_INTENT_SECONDS, guestTag, guestTokenHash, newClaimIntent, newGuestToken } from "./token";

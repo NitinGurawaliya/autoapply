@@ -13,8 +13,40 @@ type Deps = { allow?: Allow; rules?: GuestLimits; ns?: string };
 
 export type UploadVerdict = { ok: true; addressKey: string | null } | { ok: false; error: "rate_limited"; retryAfterSeconds: number } | { ok: false; error: "guests_full"; retryAfterSeconds: number };
 
+/**
+ * The part of an address a limit counts (security review, 12 Dec): an IPv4 address whole, an IPv6 address by its /64,
+ * the block one home or phone is given, so walking its 2^64 addresses is not 2^64 fresh limits. null for anything else.
+ */
+export function addressForLimits(ip: string | null): string | null {
+  const text = ip?.trim().replace(/^\[|\]$/g, "").split("%")[0] ?? "";
+  const v4 = /^(?:::ffff:)?(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(text);
+  if (v4) return v4[1].split(".").every((part) => Number(part) <= 255) ? v4[1] : null;
+  if (!/^[0-9a-f:]+$/i.test(text) || !text.includes(":")) return null;
+  const halves = text.toLowerCase().split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+  const groups = [...head, ...Array<string>(halves.length === 2 ? missing : 0).fill("0"), ...tail];
+  if (groups.some((group) => !/^[0-9a-f]{1,4}$/.test(group))) return null;
+  return `${groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
+/** Under Vercel's 4.5 MB request body cap, so a too-big file gets our answer, not the platform's 413 (review 6). */
+export const GUEST_UPLOAD_MAX_BYTES = 4_000_000;
+/** The multipart wrapper around the file: boundaries, headers, the name. */
+const FORM_OVERHEAD = 64_000;
+
+/** The declared Content-Length, checked before the body is read: missing, zero, malformed or too big is refused. */
+export function uploadLengthOk(contentLength: string | null) {
+  const declared = Number(contentLength ?? "");
+  return Number.isInteger(declared) && declared > 0 && declared <= GUEST_UPLOAD_MAX_BYTES + FORM_OVERHEAD;
+}
+
 export function guestAddressKey(ip: string | null) {
-  return ip ? addressKey(ip) : null;
+  const counted = addressForLimits(ip);
+  return counted ? addressKey(counted) : null;
 }
 
 export async function allowGuestUpload(input: { ip: string | null; guestUserId: string | null }, deps: Deps = {}): Promise<UploadVerdict> {

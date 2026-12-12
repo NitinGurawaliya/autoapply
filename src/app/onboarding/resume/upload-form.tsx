@@ -20,7 +20,27 @@ const UPLOAD_ERRORS: Record<string, string> = {
   parse_failed: "I couldn't read your resume just now. Try again in a minute.",
   read_failed: "I couldn't read your resume just now. Try again in a minute.",
   rate_limited: "Too many uploads in the last hour. Try again later.",
+  pdf_required: "Choose a PDF resume, up to 5 MB.",
 };
+
+/** "a minute", "40 minutes", "3 hours": how long a limit lasts, in words. */
+function waitWords(seconds: number) {
+  const minutes = Math.max(1, Math.ceil(seconds / 60));
+  if (minutes >= 60) {
+    const hours = Math.round(minutes / 60);
+    return hours === 1 ? "an hour" : `${hours} hours`;
+  }
+  return minutes === 1 ? "a minute" : `${minutes} minutes`;
+}
+
+/**
+ * A signed-out upload refused by its limits (docs/journey/TDD.md 4.8, 4.10): 5 an hour and 15 a day from one address,
+ * 3 per guest (rate_limited), or every guest of the day taken (guests_full). The way that still works is WhatsApp.
+ */
+function limitWords(code: string, retryAfterSeconds: number | undefined) {
+  if (code === "guests_full") return "I've read all the resumes I can for today. Try again tomorrow.";
+  return `That's a lot of uploads from here. Try again in ${waitWords(retryAfterSeconds ?? 3600)}.`;
+}
 
 /** How long a read usually takes (18 s measured on 21 Nov): past it (and a little more), the screen says so. */
 const TYPICAL_MS = 20_000;
@@ -95,14 +115,19 @@ export function ResumeUploadForm({
   hello = false,
   forJob = false,
   whatsappUrl = null,
+  guest = null,
 }: {
   signOut: React.ReactNode;
   hello?: boolean;
   forJob?: boolean;
   whatsappUrl?: string | null;
+  /** D5 (docs/journey/TDD.md 4.5): signed out, the upload makes a guest; `expired`: a guest deleted after its day. */
+  guest?: { expired: boolean } | null;
 }) {
   const router = useRouter();
   const reduced = useReducedMotion();
+  // A guest's upload goes through Vercel's 4.5 MB request cap (api/guest/resume takes 4 MB); signed in, today's 5 MB.
+  const maxMb = guest ? 4 : 5;
   const input = useRef<HTMLInputElement>(null);
   const [stage, setStage] = useState<Stage>(hello ? "hello" : "pick");
   const [file, setFile] = useState<File | null>(null);
@@ -110,6 +135,8 @@ export function ResumeUploadForm({
   const [landed, setLanded] = useState(0);
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState("");
+  // The upload limits (signed out): what to say, and the WhatsApp offer in place of "Read it".
+  const [limited, setLimited] = useState("");
 
   // Past the usual time, one honest line about it; never a fake finish.
   useEffect(() => {
@@ -124,8 +151,8 @@ export function ResumeUploadForm({
       setError("Choose a PDF resume.");
       return;
     }
-    if (picked.size > 5 * 1024 * 1024) {
-      setError("That PDF is over 5 MB. Choose a smaller one.");
+    if (picked.size > maxMb * 1_000_000) {
+      setError(`That PDF is over ${maxMb} MB. Choose a smaller one.`);
       return;
     }
     setError("");
@@ -141,17 +168,29 @@ export function ResumeUploadForm({
     setStage("reading");
     const body = new FormData();
     body.set("resume", file);
-    const response = await fetch("/api/profile/resume", { method: "POST", body }).catch(() => null);
+    const response = await fetch(guest ? "/api/guest/resume" : "/api/profile/resume", { method: "POST", body }).catch(() => null);
     if (!response?.ok) {
-      const code = response ? ((await response.json().catch(() => null)) as { error?: string } | null)?.error : null;
-      setError((code && UPLOAD_ERRORS[code]) || "I couldn't read that PDF. Try another file.");
+      const refusal = response ? ((await response.json().catch(() => null)) as { error?: string; retryAfterSeconds?: number } | null) : null;
+      const code = refusal?.error;
+      // Signed in in another tab meanwhile: the signed-in upload is the one to use.
+      if (code === "signed_in") {
+        window.location.reload();
+        return;
+      }
+      if (guest && (code === "rate_limited" || code === "guests_full")) {
+        setLimited(limitWords(code, refusal?.retryAfterSeconds));
+        setStage("pick");
+        return;
+      }
+      setError(code === "pdf_required" ? `Choose a PDF resume, up to ${maxMb} MB.` : (code && UPLOAD_ERRORS[code]) || "I couldn't read that PDF. Try another file.");
       setFile(null);
       if (input.current) input.current.value = "";
       setStage("pick");
       return;
     }
     // A replaced resume's changes, for the profile screen (sessionStorage: it may be unavailable, then nothing shows).
-    const result = (await response.json().catch(() => null)) as { changes?: { replaced?: boolean } } | null;
+    const result = (await response.json().catch(() => null)) as { next?: string; changes?: { replaced?: boolean } } | null;
+    const next = result?.next ?? "/onboarding/confirm";
     try {
       if (result?.changes?.replaced) sessionStorage.setItem("resume-changes", JSON.stringify(result.changes));
       else sessionStorage.removeItem("resume-changes");
@@ -160,21 +199,21 @@ export function ResumeUploadForm({
     }
     void forgetVisitedPages(); // a new resume changes the feed
     // What was read, ticked one by one; without it, straight on (the next screen shows it all anyway).
-    const profile = (await fetch("/api/profile")
+    const profile = (await fetch(guest ? "/api/guest/profile" : "/api/profile")
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null)) as ProfileFacts | null;
-    router.prefetch("/onboarding/confirm");
+    router.prefetch(next);
     if (!profile || reduced) {
       if (profile) {
         setFound(factsOf(profile));
         setLanded(WAITING.length);
       }
-      router.push("/onboarding/confirm");
+      router.push(next);
       return;
     }
     setFound(factsOf(profile));
     for (let i = 1; i <= WAITING.length; i += 1) window.setTimeout(() => setLanded(i), i * LAND_MS - LAND_MS / 2);
-    window.setTimeout(() => router.push("/onboarding/confirm"), WAITING.length * LAND_MS + 700);
+    window.setTimeout(() => router.push(next), WAITING.length * LAND_MS + 700);
   }
 
   const slide = reduced
@@ -215,7 +254,7 @@ export function ResumeUploadForm({
         ) : stage === "pick" ? (
           <motion.div key="pick" className="flex min-h-0 flex-1 flex-col" {...slide}>
             <ScreenBody>
-              <WingmanLine>First, your resume.</WingmanLine>
+              <WingmanLine expression={guest?.expired ? "sleepy" : "idle"}>{guest?.expired ? "A day went by, so I deleted your resume." : "First, your resume."}</WingmanLine>
               <h1 className="m-0 mb-2 type-heading">What&apos;s on your resume?</h1>
               <p className="m-0 type-body text-muted-foreground">
                 {forJob ? "I'll read it and use it for this job and every one after it." : "I'll read it and show you the jobs that fit. Nothing goes to a company yet."}
@@ -252,30 +291,43 @@ export function ResumeUploadForm({
                 >
                   <span className="mx-auto mb-3.5 grid h-17.5 w-14 place-items-center rounded-control bg-sunk text-xs font-bold text-muted-foreground">PDF</span>
                   <b className="block type-section">Choose your resume</b>
-                  <span className="type-meta text-muted-foreground">PDF, up to 5 MB</span>
+                  <span className="type-meta text-muted-foreground">PDF, up to {maxMb} MB</span>
                 </button>
               )}
               <div className="mt-4 flex flex-col gap-2 type-meta text-muted-foreground">
-                <span className="flex items-center gap-2.5">
-                  <Tick />
-                  Nothing goes to a company until you swipe right on its job.
-                </span>
-                <span className="flex items-center gap-2.5">
-                  <Tick />
-                  Private to you. Replace it any time from your profile.
-                </span>
+                {(guest
+                  ? ["No account yet. Your WhatsApp number, only when you send.", "Not signed in within a day? I delete the file."]
+                  : ["Nothing goes to a company until you swipe right on its job.", "Private to you. Replace it any time from your profile."]
+                ).map((promise) => (
+                  <span key={promise} className="flex items-center gap-2.5">
+                    <Tick />
+                    {promise}
+                  </span>
+                ))}
               </div>
               {error ? <FieldError className="mt-4">{error}</FieldError> : null}
+              {limited ? (
+                <p role="alert" className="m-0 mt-4 box-border flex flex-col gap-1 rounded-card border border-dashed border-line-strong px-4 py-3.5 type-body">
+                  <span>{limited}</span>
+                  {whatsappUrl ? <span className="type-meta text-muted-foreground">Or send it on WhatsApp now. I read it there too.</span> : null}
+                </p>
+              ) : null}
               <div className="mt-auto flex flex-col gap-2 pt-6">
-                <Button variant="primary" size="xl" className="w-full" disabled={!file} onClick={() => void read()}>
-                  Read it
-                </Button>
-                {whatsappUrl ? (
+                {limited && whatsappUrl ? (
+                  <a href={whatsappUrl} className={cn(buttonVariants({ variant: "primary", size: "xl" }), "w-full")}>
+                    Send it on WhatsApp
+                  </a>
+                ) : (
+                  <Button variant="primary" size="xl" className="w-full" disabled={!file || Boolean(limited)} onClick={() => void read()}>
+                    Read it
+                  </Button>
+                )}
+                {whatsappUrl && !limited ? (
                   <a href={whatsappUrl} className={cn(buttonVariants({ variant: "quiet", size: "text" }), "h-11 self-center underline underline-offset-4")}>
                     Or send it on WhatsApp
                   </a>
                 ) : null}
-                <div className="flex justify-center">{signOut}</div>
+                {signOut ? <div className="flex justify-center">{signOut}</div> : null}
               </div>
             </ScreenBody>
           </motion.div>

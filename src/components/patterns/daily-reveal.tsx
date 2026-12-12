@@ -44,7 +44,22 @@ function seeded(seed: number) {
  * how many open jobs it checked; the number of jobs that fit today counts up; the best four follow, then Start swiping.
  * `full` (the first days) counts up slower. `onSeen` once shown; `onOpen(i)` with the pick to start the deck at.
  */
-export function DailyReveal({ picks, stats, full, onSeen, onOpen }: { picks: RevealPick[]; stats: DailyStats; full: boolean; onSeen: () => void; onOpen: (index: number) => void }) {
+export function DailyReveal({
+  picks,
+  stats,
+  full,
+  onSeen,
+  onOpen,
+  note = "Swipe right and I'll do the form.",
+}: {
+  picks: RevealPick[];
+  stats: DailyStats;
+  full: boolean;
+  onSeen: () => void;
+  onOpen: (index: number) => void;
+  /** The line under Start swiping; a guest's says the sign-in comes first (D5, docs/journey/TDD.md 5). */
+  note?: string;
+}) {
   const reduced = useReducedMotion();
   const fits = Math.max(stats.fits || 0, picks.length);
   const [shown, setShown] = useState(reduced ? fits : 0);
@@ -106,7 +121,7 @@ export function DailyReveal({ picks, stats, full, onSeen, onOpen }: { picks: Rev
         <Button variant="primary" size="xl" className="w-full" onClick={() => onOpen(0)}>
           Start swiping
         </Button>
-        <p className="m-0 text-center type-meta text-faint">Swipe right and I&apos;ll do the form.</p>
+        <p className="m-0 text-center type-meta text-faint">{note}</p>
       </div>
     </div>
   );

@@ -3,7 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { clearGuestCookie, currentGuest, guestOnboardingEnabled, requestAddress, sameOrigin, setGuestCookie } from "@/lib/guest";
 import { isSecureRequest } from "@/lib/phone-session";
 import { enqueueGuestWarm } from "@/lib/queue";
-import { allowGuestUpload, countFirstUpload, createGuest, deleteGuest } from "@/modules/guest";
+import { allowGuestUpload, countFirstUpload, createGuest, deleteGuest, GUEST_UPLOAD_MAX_BYTES, uploadLengthOk } from "@/modules/guest";
 import { parseResumePdf } from "@/modules/profile";
 import { saveParsedResume } from "@/modules/profile/parseResume";
 
@@ -12,7 +12,7 @@ import { saveParsedResume } from "@/modules/profile/parseResume";
 export const maxDuration = 60;
 export const runtime = "nodejs";
 
-const MAX_BYTES = 5_000_000;
+const MAX_BYTES = GUEST_UPLOAD_MAX_BYTES;
 
 export async function POST(req: Request) {
   if (!guestOnboardingEnabled()) return NextResponse.json({ error: "not_found" }, { status: 404 });
@@ -21,6 +21,8 @@ export async function POST(req: Request) {
   // Signed in: the guest cookie is ignored and cleared; the signed-in upload is /api/profile/resume.
   if (await getCurrentUser()) return clearGuestCookie(NextResponse.json({ error: "signed_in" }, { status: 409 }), secure);
 
+  // Refused on the declared length before the body is read; the file's own size is checked again below.
+  if (!uploadLengthOk(req.headers.get("content-length"))) return NextResponse.json({ error: "pdf_required" }, { status: 413 });
   const form = await req.formData().catch(() => null);
   const file = form?.get("resume");
   if (!(file instanceof File) || file.size === 0 || file.size > MAX_BYTES || !file.name.toLowerCase().endsWith(".pdf")) {

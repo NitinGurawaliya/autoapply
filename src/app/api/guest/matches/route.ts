@@ -1,0 +1,37 @@
+import { NextResponse } from "next/server";
+import { boardLabel } from "@/lib/board-label";
+import { currentGuest, guestOnboardingEnabled } from "@/lib/guest";
+import { experienceChip, whereLabel } from "@/lib/job-facts";
+import { guestMatches } from "@/modules/jobs";
+import type { RevealPick } from "@/components/patterns/daily-reveal";
+
+// D5b (docs/journey/TDD.md 4.5 step 5): a guest's count and top cards, view only. 202 while `guest-warm` builds today's
+// set (the page asks again for up to 20 s); `?fallback=1` once that wait ran out. A read never calls the model.
+export const runtime = "nodejs";
+export const maxDuration = 30;
+
+export async function GET(req: Request) {
+  if (!guestOnboardingEnabled()) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const guest = await currentGuest();
+  if (!guest) return NextResponse.json({ error: "no_guest" }, { status: 401 });
+  const fallback = new URL(req.url).searchParams.get("fallback") === "1";
+  const found = await guestMatches(guest.userId, fallback);
+  if (!found) return NextResponse.json({ ready: false }, { status: 202, headers: { "Cache-Control": "no-store" } });
+  const picks: RevealPick[] = found.jobs.map((job) => {
+    const experience = experienceChip(job);
+    return {
+      id: job.id,
+      company: job.company,
+      logoUrl: job.logoUrl,
+      title: job.title,
+      board: boardLabel(job.source),
+      place: whereLabel(job).split(",")[0].trim(),
+      level: [experience.label, job.salary].filter(Boolean).join(" · ") || null,
+      reason: job.reason,
+      have: job.skills.have,
+      parts: job.breakdown.parts.map((part) => ({ points: part.points, max: part.max })),
+      score: job.score,
+    };
+  });
+  return NextResponse.json({ ready: true, stats: found.stats, picks, degraded: found.degraded }, { headers: { "Cache-Control": "no-store" } });
+}

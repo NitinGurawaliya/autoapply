@@ -1,6 +1,6 @@
 ---
 title: Privacy
-updated: 7 December 2026
+updated: 12 December 2026
 ---
 
 Wingman applies to jobs for you. To do that it has to hold your resume and the answers you give, and send them to the companies you choose. This page says what we hold, what we do with it, who else sees it, and how you take it back.
@@ -46,6 +46,8 @@ Nobody else. We share data with authorities only when the law requires it.
 The landing page shows counts (applications sent, questions answered) and the jobs recently applied to, as a job title and a company. It never shows who applied.
 
 ## How long we keep it
+
+A resume you upload before signing in is kept for one day. It is tied to a cookie in your browser, not to a name or number, and it is read only to show you the jobs that fit. If you sign in with your WhatsApp number within the day, it moves into your account (and replaces the resume an account on that number already has). If you don't, the resume, what was read from it and the answers you gave are deleted after 24 hours. "Start over" deletes them at once.
 
 For as long as you have an account. When you delete your account, your resume, answers, applications, pictures, connected sessions and the passwords made for you are deleted from our database. Copies already sent to an employer stay with that employer.
 

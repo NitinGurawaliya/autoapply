@@ -57,11 +57,13 @@ Split in two (D0's TDD §10). D5a first; D5b builds on it.
   Loops over users: `warmFeeds` skips guests by query; never a guest by construction: `pushDailySets` (PushSubscription), WhatsApp nudge and drops (WhatsAppLink), `planReaderBuckets` (SiteConnection), `jobs/eval.ts` and landing (Swipe, Application), `learnFromSwipes` (a swipe), the reaper (by id); no admin or funnel loop over User or Profile exists.
 
 <a id="d5b"></a>
-## D5b — The screens signed out
+## D5b — The screens signed out [x]
 
 - **Do:** `src/proxy.ts`, `src/app/onboarding/resume/*`, `src/app/onboarding/confirm/*` (a guest viewer, "Start over", the count and the top cards view only, the sheet), `src/components/patterns/sign-in-sheet.tsx`, `src/app/privacy/page.tsx` (the guest paragraph); ARCHITECTURE §6.1.
 - **Design:** `docs/journey/TDD.md` §4.5, §4.6, §5; `design/journey.html` Onboarding and the sign-in sheet.
 - **Done when:** the TDD §7 manual run on the dev server with a test number: signed out, upload → this is you → the count and cards → Start swiping → the two answers → the code → the deck signed in, a right swipe on the mock job applies; the same number in a second browser moves into the account; screenshots at 390 px light and dark; typecheck and lint pass.
+- Done 12 Dec: dev run with the test number (code put in by the app's own issueCode, nothing sent): upload 200 (27 s read) → this is you → 61 fit, top 4 (set unbuilt, fallback at 20 s) → sheet 30 d / 18 L → wrong code "4 tries left" → claim new (phone_web, isTest, no GuestSession) → /feed; React mock job submitted 07:28; second guest, 60 d / 22 L: existing move, 2 applications kept, guest gone. Limit, expired, Start over, 1280 sheet checked.
+  New `api/guest/matches` + `jobs/daily.ts guestMatches`, `GET api/guest/profile`, `lib/guest-gate.ts`, `patterns/sign-in-sheet.tsx`, `onboarding/confirm/guest-flow.tsx`; the claim puts the verified number on a profile with none; landing, header and closing "See jobs that fit me" → upload; privacy paragraph in `content/legal/privacy.md`.
 
 <a id="d6"></a>
 ## D6 — The feed talks: Wingman's line, the reactions, the end of the list
