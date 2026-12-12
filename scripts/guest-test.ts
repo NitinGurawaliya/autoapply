@@ -8,20 +8,21 @@
 // npx tsx scripts/guest-test.ts   (GUEST_TEST_BASE=http://localhost:3000 for the HTTP check)
 import { randomInt } from "node:crypto";
 import { db } from "../src/lib/db";
-import { guestByToken } from "../src/lib/guest";
+import nextConfig from "../next.config";
+import { guestByToken, guestCookieFrom, requestAddress } from "../src/lib/guest";
 import { placeholderEmail } from "../src/lib/placeholder-email";
 import { rateLimit } from "../src/lib/rate-limit";
 import { storage } from "../src/lib/storage";
 import { deleteAccount } from "../src/modules/account";
 import { upsert } from "../src/modules/answers";
-import { addressForLimits, allowGuestUpload, claimGuest, claimIntentValid, CLAIM_INTENT_SECONDS, createGuest, deleteGuest, newClaimIntent, sweepGuests } from "../src/modules/guest";
+import { addressForLimits, allowGuestUpload, claimGuest, claimIntentValid, CLAIM_INTENT_SECONDS, createGuest, deleteGuest, GUEST_UPLOAD_MAX_BYTES, newClaimIntent, sweepGuests, uploadLengthOk } from "../src/modules/guest";
 import { sampleProfile } from "../src/modules/profile";
 import { saveParsedResume } from "../src/modules/profile/parseResume";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail = "") {
   if (!ok) failed += 1;
-  console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail && !ok ? ` (${detail})` : ""}`);
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail && !ok ? ` (${detail})` : ""}`);
 }
 const stamp = Date.now();
 const ns = `test-guest-${stamp}-`;
@@ -145,23 +146,43 @@ async function main() {
     for (let i = 0; i < 4; i += 1) perGuest.push(await allowGuestUpload({ ip: `192.0.2.${i}`, guestUserId: fresh.userId }, { allow: rateLimit, rules: { ...rules, perDay: 1_000_000 }, ns }));
     check("a guest's fourth upload is refused", perGuest.slice(0, 3).every((r) => r.ok) && !perGuest[3].ok);
 
-    // 6. The claim intent (review 1): the sheet's token claims only its own guest, within its hour.
+    // 6. Review 1: the claim intent (the sheet's token claims only its own guest, within its hour), the cookie, HSTS.
     const secret = `guest-test-secret-${stamp}`;
     const intent = newClaimIntent(fresh.sessionId, secret);
-    check("the intent is valid for its own guest", intent !== null && claimIntentValid(intent, fresh.sessionId, secret));
-    check("…not for another guest", !claimIntentValid(intent, stale.sessionId, secret));
-    check("…not after its hour", !claimIntentValid(intent, fresh.sessionId, secret, Date.now() + (CLAIM_INTENT_SECONDS + 5) * 1000));
-    check("…not tampered with, nor under another key", !claimIntentValid(`${intent}x`, fresh.sessionId, secret) && !claimIntentValid(intent, fresh.sessionId, `${secret}-other`));
-    check("…and none at all without a secret", newClaimIntent(fresh.sessionId, "") === null && !claimIntentValid(intent, fresh.sessionId, ""));
+    check("review 1: the intent is valid for its own guest", intent !== null && claimIntentValid(intent, fresh.sessionId, secret));
+    check("review 1: …not for another guest", !claimIntentValid(intent, stale.sessionId, secret));
+    check("review 1: …not after its hour", !claimIntentValid(intent, fresh.sessionId, secret, Date.now() + (CLAIM_INTENT_SECONDS + 5) * 1000));
+    check("review 1: …not tampered with, nor under another key", !claimIntentValid(`${intent}x`, fresh.sessionId, secret) && !claimIntentValid(intent, fresh.sessionId, `${secret}-other`));
+    check("review 1: …and none at all without a secret", newClaimIntent(fresh.sessionId, "") === null && !claimIntentValid(intent, fresh.sessionId, ""));
+    const jar: Record<string, string> = { wm_guest: "planted-over-http" };
+    check("review 1: over HTTPS a plain wm_guest cookie is ignored", guestCookieFrom((name) => jar[name], true) === null);
+    jar["__Secure-wm_guest"] = "ours";
+    check("review 1: over HTTPS only __Secure-wm_guest counts", guestCookieFrom((name) => jar[name], true) === "ours" && guestCookieFrom((name) => jar[name], false) === "planted-over-http");
+    const headerRules = (await nextConfig.headers?.()) ?? [];
+    const hsts = headerRules.flatMap((rule) => rule.headers).find((header) => header.key === "Strict-Transport-Security");
+    check("review 1: every response carries Strict-Transport-Security", headerRules.some((rule) => rule.source === "/:path*") && /max-age=\d{8,}/.test(hsts?.value ?? ""), hsts?.value);
 
-    // 7. IPv6 by its /64 (review 2).
-    check("one /64 is one address, another /64 another", addressForLimits("2001:db8:aa:1::1") === addressForLimits("2001:0db8:00aa:0001:ffff:1:2:3") && addressForLimits("2001:db8:aa:2::1") !== addressForLimits("2001:db8:aa:1::1"));
-    check("IPv4 (and IPv4-mapped) stay whole", addressForLimits("::ffff:203.0.113.9") === "203.0.113.9" && addressForLimits("203.0.113.9") === "203.0.113.9" && addressForLimits("not an ip") === null);
+    // 7. Review 2: IPv6 by its /64; the proxy's headers trusted only on Vercel.
+    check("review 2: one /64 is one address, another /64 another", addressForLimits("2001:db8:aa:1::1") === addressForLimits("2001:0db8:00aa:0001:ffff:1:2:3") && addressForLimits("2001:db8:aa:2::1") !== addressForLimits("2001:db8:aa:1::1"));
+    check("review 2: IPv4 (and IPv4-mapped) stay whole", addressForLimits("::ffff:203.0.113.9") === "203.0.113.9" && addressForLimits("203.0.113.9") === "203.0.113.9" && addressForLimits("not an ip") === null);
     const walk = [];
     for (let i = 1; i <= 6; i += 1) walk.push(await allowGuestUpload({ ip: `2001:db8:77:5::${i.toString(16)}`, guestUserId: null }, { allow: rateLimit, rules: { ...rules, perDay: 1_000_000 }, ns }));
-    check("six addresses of one /64 share its five an hour", walk.slice(0, 5).every((r) => r.ok) && !walk[5].ok);
+    check("review 2: six addresses of one /64 share its five an hour", walk.slice(0, 5).every((r) => r.ok) && !walk[5].ok);
+    const spoofed = new Request("http://test.invalid/api/guest/resume", { headers: { "x-forwarded-for": "198.51.100.1, 10.0.0.1", "x-real-ip": "198.51.100.2" } });
+    const envBefore = { vercel: process.env.VERCEL, trust: process.env.TRUST_PROXY_HEADERS };
+    delete process.env.VERCEL;
+    delete process.env.TRUST_PROXY_HEADERS;
+    const offVercel = requestAddress(spoofed);
+    process.env.VERCEL = "1";
+    const onVercel = requestAddress(spoofed);
+    const firstHop = requestAddress(new Request("http://test.invalid/", { headers: { "x-forwarded-for": "198.51.100.1, 10.0.0.1" } }));
+    if (envBefore.vercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = envBefore.vercel;
+    if (envBefore.trust !== undefined) process.env.TRUST_PROXY_HEADERS = envBefore.trust;
+    check("review 2: off Vercel the client's own headers are not an address", offVercel === null, String(offVercel));
+    check("review 2: on Vercel x-real-ip, else the first x-forwarded-for hop", onVercel === "198.51.100.2" && firstHop === "198.51.100.1", `${onVercel} ${firstHop}`);
 
-    // 8. The sweep goes on past a guest that fails (review 3).
+    // 8. Review 3: the sweep goes on past a guest that fails.
     const bad = await guestWithResume("bad", {}, new Date(now.getTime() - 27 * 3600_000));
     const good = await guestWithResume("good", {}, new Date(now.getTime() - 26 * 3600_000));
     users.push(bad.userId, good.userId);
@@ -169,9 +190,9 @@ async function main() {
       if (id === bad.userId) throw new Error("fixture: this guest fails");
       return deleteGuest(id, opts);
     });
-    check("one failing guest is counted and the next is still deleted", swept.failed === 1 && swept.deleted === 1 && (await db.user.count({ where: { id: good.userId } })) === 0 && (await db.user.count({ where: { id: bad.userId } })) === 1, JSON.stringify(swept));
+    check("review 3: one failing guest is counted and the next is still deleted", swept.failed === 1 && swept.deleted === 1 && (await db.user.count({ where: { id: good.userId } })) === 0 && (await db.user.count({ where: { id: bad.userId } })) === 1, JSON.stringify(swept));
 
-    // 9. A delete racing a claim (review 4): the claim holds the row; the delete waits, sees an account and stops.
+    // 9. Review 4: a delete racing a claim. The claim holds the row; the delete waits, sees an account and stops.
     const racer = await guestWithResume("race");
     users.push(racer.userId);
     let racing: Promise<string> = Promise.resolve("");
@@ -185,18 +206,52 @@ async function main() {
       { timeout: 15_000 },
     );
     const raced = await racing;
-    check("a delete that raced a claim leaves the new account", raced === "not_guest" && (await db.user.count({ where: { id: racer.userId } })) === 1, raced);
+    check("review 4: a delete that raced a claim leaves the new account", raced === "not_guest" && (await db.user.count({ where: { id: racer.userId } })) === 1, raced);
     // A guest whose move is running is no guest to a second claim, a cookie, Start over or the sweep.
     const moving = await guestWithResume("moving");
     users.push(moving.userId);
     await db.user.update({ where: { id: moving.userId }, data: { createdVia: "guest_claiming" } });
     const claimMoving = await claimGuest(moving.userId, { kind: "phone", phone: phone() });
-    check("a guest being moved is not claimed again", !claimMoving.ok && claimMoving.error === "no_guest", JSON.stringify(claimMoving));
-    check("…nor found by its cookie, nor deleted", (await guestByToken(moving.token)) === null && (await deleteGuest(moving.userId)) === "not_guest");
+    check("review 4: a guest being moved is not claimed again", !claimMoving.ok && claimMoving.error === "no_guest", JSON.stringify(claimMoving));
+    check("review 4: …nor found by its cookie, nor deleted", (await guestByToken(moving.token)) === null && (await deleteGuest(moving.userId)) === "not_guest");
     await sweepGuests(new Date(now.getTime() + 24 * 3600_000 + 30 * 60_000), [moving.userId]);
-    check("…nor swept within the hour after its day", (await db.user.count({ where: { id: moving.userId } })) === 1);
+    check("review 4: …nor swept within the hour after its day", (await db.user.count({ where: { id: moving.userId } })) === 1);
     await sweepGuests(new Date(now.getTime() + 26 * 3600_000), [moving.userId]);
-    check("a move stuck past that is swept", (await db.user.count({ where: { id: moving.userId } })) === 0);
+    check("review 4: a move stuck past that is swept", (await db.user.count({ where: { id: moving.userId } })) === 0);
+
+    // 10. Review 5: one lock per guest id, whichever way it is claimed; the move outside the transaction, undone on failure.
+    const locked = await guestWithResume("locked");
+    users.push(locked.userId);
+    let claimedAt = 0;
+    let claimDone: Promise<unknown> = Promise.resolve();
+    const releasedAt = await db.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`guest-claim:${locked.userId}`}))`;
+        claimDone = claimGuest(locked.userId, { kind: "phone", phone: phone() }).then((result) => {
+          claimedAt = Date.now();
+          return result;
+        });
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        return Date.now();
+      },
+      { timeout: 15_000 },
+    );
+    const lockedClaim = (await claimDone) as { ok: boolean };
+    check("review 5: a claim waits on the guest's own lock key (held by another claim of it)", lockedClaim.ok && claimedAt >= releasedAt, `${claimedAt - releasedAt} ms`);
+    const holder = phone();
+    const account = await db.user.create({ data: { email: placeholderEmail(), createdVia: "phone_web", whatsapp: { create: { phone: holder, source: "phone_code", consentAt: new Date(), linkedAt: new Date() } } } });
+    users.push(account.id);
+    const noFile = await guestWithResume("nofile");
+    users.push(noFile.userId);
+    await db.fileBlob.deleteMany({ where: { key: `resumes/${noFile.userId}/resume.pdf` } });
+    const failedMove = await claimGuest(noFile.userId, { kind: "phone", phone: holder });
+    const afterFail = await db.user.findUnique({ where: { id: noFile.userId }, select: { createdVia: true, guestSession: { select: { id: true } } } });
+    check("review 5: a move that fails leaves the guest a guest, its session kept", !failedMove.ok && afterFail?.createdVia === "guest" && Boolean(afterFail.guestSession), JSON.stringify({ failedMove, afterFail }));
+
+    // 11. Review 6: the upload is refused on its declared length, at 4 MB, before the body is read.
+    check("review 6: the cap is 4 MB, under Vercel's 4.5 MB", GUEST_UPLOAD_MAX_BYTES === 4_000_000);
+    check("review 6: a 4 MB file's form passes", uploadLengthOk(String(GUEST_UPLOAD_MAX_BYTES + 2_000)));
+    check("review 6: 4.5 MB, a missing, zero or malformed length is refused", !uploadLengthOk("4500000") && !uploadLengthOk(null) && !uploadLengthOk("0") && !uploadLengthOk("12abc") && !uploadLengthOk("-5"));
   } finally {
     await db.rateEvent.deleteMany({ where: { key: { startsWith: ns } } });
     for (const id of users) {

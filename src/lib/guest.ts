@@ -42,8 +42,12 @@ async function secureRequest() {
  */
 export async function guestToken(): Promise<string | null> {
   const jar = await cookies();
-  if (await secureRequest()) return jar.get(guestCookieName(true))?.value || null;
-  return jar.get(guestCookieName(false))?.value || null;
+  return guestCookieFrom((name) => jar.get(name)?.value, await secureRequest());
+}
+
+/** Which cookie counts: over HTTPS the `__Secure-` one only, over HTTP the plain one (pure, for scripts/guest-test.ts). */
+export function guestCookieFrom(read: (name: string) => string | undefined, secure: boolean): string | null {
+  return read(guestCookieName(secure)) || null;
 }
 
 /** A claim intent for this guest (modules/guest/token.ts), or null without AUTH_SECRET. */

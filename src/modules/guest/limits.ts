@@ -33,6 +33,17 @@ export function addressForLimits(ip: string | null): string | null {
   return `${groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, "")).join(":")}::/64`;
 }
 
+/** Under Vercel's 4.5 MB request body cap, so a too-big file gets our answer, not the platform's 413 (review 6). */
+export const GUEST_UPLOAD_MAX_BYTES = 4_000_000;
+/** The multipart wrapper around the file: boundaries, headers, the name. */
+const FORM_OVERHEAD = 64_000;
+
+/** The declared Content-Length, checked before the body is read: missing, zero, malformed or too big is refused. */
+export function uploadLengthOk(contentLength: string | null) {
+  const declared = Number(contentLength ?? "");
+  return Number.isInteger(declared) && declared > 0 && declared <= GUEST_UPLOAD_MAX_BYTES + FORM_OVERHEAD;
+}
+
 export function guestAddressKey(ip: string | null) {
   const counted = addressForLimits(ip);
   return counted ? addressKey(counted) : null;
