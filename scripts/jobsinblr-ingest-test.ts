@@ -2,6 +2,7 @@
 // read (new and recent), which are stamped seen (ours), and the company slug.
 //   npx tsx scripts/jobsinblr-ingest-test.ts
 import { companySlugOf, planJobsinblr } from "../src/modules/jobs/jobsinblrIngest";
+import { workdayJobOf, workdayPostingOf } from "../src/modules/jobs/jobsinblrWorkday";
 
 const now = Date.parse("2026-12-11T00:00:00Z");
 const day = (n: number) => new Date(now - n * 24 * 60 * 60 * 1000).toISOString();
@@ -23,7 +24,16 @@ check("Naukri's group from the logo", companySlugOf("NoBroker", "https://img.nau
 check("else the company we hold by name", companySlugOf("No Broker", null, byName) === "held-slug");
 check("else its name", companySlugOf("Acme Labs Pvt. Ltd.", null, byName) === "acme-labs-pvt-ltd");
 
+// Workday (12 Dec): both address forms name the same career site and posting, with the board ingest's id.
+const a = workdayPostingOf("https://wf.wd1.myworkdayjobs.com/en-US/WellsFargoJobs/job/Bengaluru-India/Senior-Engineer_R-589928?src=x");
+const b = workdayPostingOf("https://wd1.myworkdaysite.com/en-US/recruiting/wf/WellsFargoJobs/job/Bengaluru-India/Senior-Engineer_R-589928");
+check("a Workday address gives the career site and the board ingest's posting id", a?.slug === "wf.wd1/WellsFargoJobs" && a.externalId === "wf:Senior-Engineer_R-589928" && a.externalPath === "/job/Bengaluru-India/Senior-Engineer_R-589928");
+check("myworkdaysite.com is the same posting, applied on myworkdayjobs.com", JSON.stringify(a) === JSON.stringify(b) && b?.applyUrl === "https://wf.wd1.myworkdayjobs.com/WellsFargoJobs/job/Bengaluru-India/Senior-Engineer_R-589928");
+check("anything else is not a posting", [workdayPostingOf("https://wf.wd1.myworkdayjobs.com/en-US/WellsFargoJobs"), workdayPostingOf("https://www.naukri.com/job-listings-x-123456789012"), workdayPostingOf("http://wf.wd1.myworkdayjobs.com/S/job/a/b")].every((x) => x === null));
+const made = workdayJobOf("jib1", { title: "Engineer", metadataPostedAt: "2026-12-11T00:00:00.000Z", applyLinks: [{ link: "https://ad.doubleclick.net/x" }, { link: "https://wd1.myworkdaysite.com/recruiting/wf/WellsFargoJobs/job/Bengaluru-India/Engineer_R-1" }], company: { name: "Wells Fargo" }, locations: [{ city: "Bengaluru", state: "Karnataka", country: "India" }], description: "<p>Build things</p>" });
+check("a jobsinblr record becomes the Workday job, its jobsinblr id kept", made?.job.externalId === "wf:Engineer_R-1" && made.job.location === "Bengaluru" && made.company === "Wells Fargo" && made.job.raw.jobsinblrId === "jib1" && made.job.description.includes("Build things"));
+
 if (failures.length > 0) {
   console.log(`FAIL jobsinblr-ingest-test: ${failures.join("; ")}`);
   process.exitCode = 1;
-} else console.log("PASS jobsinblr-ingest-test: 7 checks");
+} else console.log("PASS jobsinblr-ingest-test: 11 checks");

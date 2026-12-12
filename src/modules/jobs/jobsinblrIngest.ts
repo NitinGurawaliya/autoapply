@@ -19,6 +19,7 @@ import { normalName } from "./discovery";
 import { jobsinblrDetail, jobsinblrNaukriJobs, listingOf, naukriGroupOf, type JobsinblrHubJob } from "./fetchers/jobsinblrNaukri";
 import type { SiteListing } from "./fetchers/siteListing";
 import { DEFAULT_INGEST_DAYS, storeSiteListings, type SiteStoreResult } from "./ingest";
+import { ingestJobsinblrWorkday, type JobsinblrWorkdayRun } from "./jobsinblrWorkday";
 import { JOBSINBLR_CITIES } from "./slugSources/jobsinblr";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -62,13 +63,17 @@ export type JobsinblrRun = {
   fresh: number;
   stored: SiteStoreResult;
   companies: number;
+  /** Its Workday jobs (owner, 12 Dec; jobsinblrWorkday.ts), read from the same walk of the hubs. */
+  workday: JobsinblrWorkdayRun | null;
 };
 
 export async function ingestJobsinblrNaukri(options: { days?: number; write: boolean; log?: (line: string) => void; now?: Date }): Promise<JobsinblrRun> {
   const log = options.log ?? (() => {});
   const now = options.now ?? new Date();
   const days = options.days ?? JOBSINBLR_DEFAULT_DAYS;
-  const { jobs: hub, failedPages } = await jobsinblrNaukriJobs(JOBSINBLR_CITIES, log);
+  const { jobs: walked, failedPages } = await jobsinblrNaukriJobs(JOBSINBLR_CITIES, log, ["naukri", "workday"]);
+  const hub = walked.filter((job) => job.via === "naukri");
+  const workdayHub = walked.filter((job) => job.via === "workday");
   if (hub.length === 0) throw new Error(`jobsinblr listed no Naukri jobs (${failedPages} pages failed)`);
 
   const imported = new Set(
@@ -124,7 +129,12 @@ export async function ingestJobsinblrNaukri(options: { days?: number; write: boo
     companies = await writeCompanyStats(hub, byName, now);
     log(`stored: ${JSON.stringify(stored)}; companies updated: ${companies}`);
   }
-  return { listed: hub.length, failedPages, seen: plan.seen.length, old: plan.old, read: plan.todo.length, gone: skipped.gone, elsewhere: skipped.elsewhere, alreadyOurs: ours.size, fresh: fresh.length, stored, companies };
+  // A Workday failure leaves the Naukri import standing: it is reported, never thrown.
+  const workday = await ingestJobsinblrWorkday(workdayHub, { days, write: options.write, log, now }).catch((error: unknown) => {
+    log(`workday: failed (${error instanceof Error ? error.message.slice(0, 160) : "error"})`);
+    return null;
+  });
+  return { listed: hub.length, failedPages, seen: plan.seen.length, old: plan.old, read: plan.todo.length, gone: skipped.gone, elsewhere: skipped.elsewhere, alreadyOurs: ours.size, fresh: fresh.length, stored, companies, workday };
 }
 
 /** Each company's numbers, as a board fetch leaves them: what jobsinblr lists for it today and its open India jobs. */

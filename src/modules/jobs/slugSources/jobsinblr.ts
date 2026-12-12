@@ -5,7 +5,9 @@
  * checked on the board's own API (boardSeeds.ts verifySeeds), like any other list's.
  */
 const BASE = "https://jobsinblr.in/api/v1/jobs";
-export const JOBSINBLR_CITIES = ["bangalore", "chennai", "delhi-ncr", "gurgaon", "hyderabad", "mumbai", "pune", "noida", "kolkata", "ahmedabad"] as const;
+// Every city hub jobsinblr has (12 Dec: the 15 after Ahmedabad were missing, about 11,000 listings; Delhi is its own hub
+// beside Delhi NCR, and a job on both is read once).
+export const JOBSINBLR_CITIES = ["bangalore", "chennai", "delhi-ncr", "gurgaon", "hyderabad", "mumbai", "pune", "noida", "kolkata", "ahmedabad", "delhi", "coimbatore", "jaipur", "indore", "vadodara", "surat", "chandigarh", "lucknow", "bhubaneswar", "nagpur", "mohali", "kochi", "goa", "trivandrum", "mysore"] as const;
 const PAGE = 100;
 const LANES = 4;
 

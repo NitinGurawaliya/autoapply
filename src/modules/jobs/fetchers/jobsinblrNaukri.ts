@@ -140,13 +140,13 @@ export async function jobsinblrDetail(id: string): Promise<JobsinblrDetail | nul
  * postings (11 Dec: 10,217 a week old, 18,520 two weeks, none older), so a job missing here has aged out of the list,
  * not closed. `failedPages` counts the pages that did not load after three tries.
  */
-export async function jobsinblrNaukriJobs(cities: readonly string[], log: (line: string) => void = () => {}): Promise<{ jobs: JobsinblrHubJob[]; failedPages: number }> {
+export async function jobsinblrNaukriJobs(cities: readonly string[], log: (line: string) => void = () => {}, vias: readonly string[] = ["naukri"]): Promise<{ jobs: JobsinblrHubJob[]; failedPages: number }> {
   const found = new Map<string, JobsinblrHubJob>();
   let failedPages = 0;
   type Page = { pages: number; total: number; jobs: JobsinblrHubJob[] };
   const take = (page: Page | null) => {
     if (!page) failedPages += 1;
-    for (const job of page?.jobs ?? []) if (job.via === "naukri" && !found.has(job.id)) found.set(job.id, job);
+    for (const job of page?.jobs ?? []) if (job.via && vias.includes(job.via) && !found.has(job.id)) found.set(job.id, job);
   };
   for (const city of cities) {
     const first = await getJson<Page>(`${BASE}/hubs/jobs-in-${city}/jobs?page=1&limit=100`);
@@ -160,7 +160,7 @@ export async function jobsinblrNaukriJobs(cities: readonly string[], log: (line:
       const numbers = [page, page + 1, page + 2, page + 3].filter((n) => n <= first.pages);
       (await Promise.all(numbers.map((n) => getJson<Page>(`${BASE}/hubs/jobs-in-${city}/jobs?page=${n}&limit=100`)))).forEach(take);
     }
-    log(`jobsinblr naukri: ${city} ${first.total} jobs, ${found.size} via Naukri so far`);
+    log(`jobsinblr: ${city} ${first.total} jobs, ${found.size} via ${vias.join(" or ")} so far`);
   }
   return { jobs: [...found.values()], failedPages };
 }
