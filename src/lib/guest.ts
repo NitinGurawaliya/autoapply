@@ -1,7 +1,7 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import type { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { guestTokenHash } from "@/modules/guest/token";
+import { claimIntentValid, CLAIM_INTENT_SECONDS, guestTokenHash, newClaimIntent } from "@/modules/guest/token";
 
 /**
  * D5a (docs/journey/TDD.md 4.1, 4.9): the `wm_guest` cookie, the only way to a guest (a User with createdVia "guest").
@@ -29,10 +29,51 @@ export function clearGuestCookie(response: NextResponse, secure: boolean) {
   return response;
 }
 
-/** The raw cookie value from the request, whichever name it was set under. */
+/** Whether this request came over HTTPS: the proxy's x-forwarded-proto, else the site's own address. */
+async function secureRequest() {
+  const proto = (await headers()).get("x-forwarded-proto");
+  if (proto) return proto.split(",")[0].trim() === "https";
+  return (process.env.APP_URL || process.env.NEXTAUTH_URL || "").startsWith("https:");
+}
+
+/**
+ * The raw cookie value from the request. Over HTTPS only the `__Secure-` name counts (security review, 12 Dec): a plain
+ * `wm_guest` can be planted by anyone on the network over HTTP; a `__Secure-` cookie only by our own HTTPS responses.
+ */
 export async function guestToken(): Promise<string | null> {
   const jar = await cookies();
-  return jar.get(guestCookieName(true))?.value || jar.get(guestCookieName(false))?.value || null;
+  if (await secureRequest()) return jar.get(guestCookieName(true))?.value || null;
+  return jar.get(guestCookieName(false))?.value || null;
+}
+
+/** A claim intent for this guest (modules/guest/token.ts), or null without AUTH_SECRET. */
+export function claimIntentFor(guest: CurrentGuest) {
+  return newClaimIntent(guest.sessionId);
+}
+
+export function claimIntentOk(guest: CurrentGuest, value: unknown) {
+  return claimIntentValid(value, guest.sessionId);
+}
+
+function claimCookieName(secure: boolean) {
+  return `${secure ? "__Secure-" : ""}wm_claim`;
+}
+
+/** The Google button's claim intent (a server action): the OAuth round trip carries it back as a cookie. */
+export async function setClaimIntentCookie(guest: CurrentGuest) {
+  const value = claimIntentFor(guest);
+  if (!value) return;
+  const secure = await secureRequest();
+  (await cookies()).set(claimCookieName(secure), value, { httpOnly: true, sameSite: "lax", path: "/", secure, maxAge: CLAIM_INTENT_SECONDS });
+}
+
+/** Whether the Google sign-in carried this guest's claim intent; the cookie is used up either way. */
+export async function takeClaimIntentCookie(guest: CurrentGuest) {
+  const jar = await cookies();
+  const secure = await secureRequest();
+  const value = jar.get(claimCookieName(secure))?.value;
+  if (value) jar.delete(claimCookieName(secure));
+  return claimIntentOk(guest, value);
 }
 
 export type CurrentGuest = { userId: string; sessionId: string };
@@ -59,7 +100,13 @@ export function sameOrigin(req: Request) {
   return allowed.includes(origin);
 }
 
-/** The client's address from x-forwarded-for (first hop), or null. Hashed with addressKey before it is used anywhere. */
+/**
+ * The client's address, or null; hashed with addressKey (by its IPv6 /64) before it is used anywhere. Only on Vercel, whose
+ * edge sets x-real-ip and the first x-forwarded-for hop itself (security review, 12 Dec); anywhere else the headers are the
+ * client's own words, so the address is null and every upload counts against the one shared key (TRUST_PROXY_HEADERS=1
+ * for a host behind a proxy that overwrites them). A route handler has no socket address to fall back on.
+ */
 export function requestAddress(req: Request) {
-  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip")?.trim() || null;
+  if (process.env.VERCEL !== "1" && process.env.TRUST_PROXY_HEADERS !== "1") return null;
+  return req.headers.get("x-real-ip")?.trim() || req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
 }

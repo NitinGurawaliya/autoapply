@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { WingmanFace } from "@/components/brand/face";
 import { digitsOf, Message, sendProblem, shown, Spinner, verifyProblem, type Problem } from "@/components/account/phone-code-form";
 import { Button } from "@/components/ui/button";
@@ -65,7 +64,6 @@ export function SignInSheet({
   /** "Signed up with Google before?" while the move is open (TDD 4.6 step 5): a server action, kept with the guest cookie. */
   googleSignIn?: (() => Promise<void>) | null;
 }) {
-  const router = useRouter();
   const [step, setStep] = useState<Step>("answers");
   const [notice, setNotice] = useState(NOTICE.some((option) => option.value === initial.notice_period) ? initial.notice_period : "");
   const [pay, setPay] = useState(initial.expected_ctc);
@@ -75,6 +73,8 @@ export function SignInSheet({
   const [problem, setProblem] = useState<Problem>(null);
   const [limited, setLimited] = useState(false);
   const [expired, setExpired] = useState(false);
+  // The claim intent the two answers return (api/guest/answers): sent with the code, so this sign-in claims the guest.
+  const [claim, setClaim] = useState<string | null>(null);
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const codeRef = useRef<HTMLDivElement>(null);
@@ -114,17 +114,19 @@ export function SignInSheet({
     setBusy(false);
     if (response?.status === 401) {
       // The guest was deleted (its day is up): the upload says so.
-      router.replace("/onboarding/resume");
+      window.location.replace("/onboarding/resume");
       return;
     }
     if (response?.status === 429) {
       setProblem({ text: "Too many changes just now. Try again in a minute.", tone: "plain" });
       return;
     }
-    if (!response?.ok) {
+    const saved = response?.ok ? ((await response.json().catch(() => null)) as { claim?: string | null } | null) : null;
+    if (!saved?.claim) {
       setProblem({ text: "That didn't go through. Try again.", tone: "error" });
       return;
     }
+    setClaim(saved.claim);
     go("number");
   }
 
@@ -174,12 +176,20 @@ export function SignInSheet({
       const response = await fetch("/api/auth/phone/verify", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ phone: `+91${digits}`, code: value }),
+        body: JSON.stringify({ phone: `+91${digits}`, code: value, claim }),
       });
       const body = (await response.json().catch(() => ({}))) as { next?: string; error?: string; triesLeft?: number };
       if (response.ok) {
         // Signed in, the guest claimed: the deck opens with a full load, so the signed-in shell starts fresh.
         window.location.assign(body.next ?? "/feed");
+        return;
+      }
+      // The sheet sat open past its hour: the code was not used; the two answers again give a fresh intent.
+      if (body.error === "claim_expired") {
+        setClaim(null);
+        setStep("answers");
+        setProblem({ text: "That took a while. Check these two and continue again.", tone: "plain" });
+        setBusy(false);
         return;
       }
       // A spent code (claim failed after it) or an expired one: only a new code goes on.
@@ -263,7 +273,7 @@ export function SignInSheet({
                 <p className="m-0 mt-4 flex items-center gap-2.5 rounded-control bg-sunk px-3.5 py-3 type-meta">
                   <Tick />I never guess your pay or notice period. I reuse these.
                 </p>
-                <p className="m-0 mt-2.5 type-meta text-muted-foreground">I&apos;ll tick the privacy and &ldquo;my answers are true&rdquo; boxes for you.</p>
+                <p className="m-0 mt-2.5 type-meta text-muted-foreground">By continuing, you let me tick the privacy and &ldquo;my answers are true&rdquo; boxes on your applications.</p>
                 <Message problem={problem} />
                 <Button type="submit" variant="primary" size="xl" className="mt-5 w-full" aria-busy={busy || undefined} disabled={busy}>
                   {busy ? <Spinner /> : null}
@@ -275,12 +285,16 @@ export function SignInSheet({
             <>
               <SheetTitle className="m-0 type-heading text-balance">{title}</SheetTitle>
               <SheetDescription className="m-0 mt-1.5 type-body text-muted-foreground">We send a 6-digit code to WhatsApp. No password.</SheetDescription>
-              {matches > 0 ? (
-                <p className="m-0 mt-4 flex items-center gap-3 rounded-control bg-sunk px-3.5 py-3 type-meta">
-                  <Tick />
-                  Your resume and your {matches.toLocaleString("en-IN")} {matches === 1 ? "match comes" : "matches come"} with you.
-                </p>
-              ) : null}
+              {/* Said before the number, not after (security review, 12 Dec): an account's resume is never replaced unseen. */}
+              <p className="m-0 mt-4 flex items-center gap-3 rounded-control bg-sunk px-3.5 py-3 type-meta">
+                <Tick />
+                <span>
+                  {matches > 0
+                    ? `Your resume and your ${matches.toLocaleString("en-IN")} ${matches === 1 ? "match comes" : "matches come"} with you.`
+                    : "Your resume comes with you."}{" "}
+                  Signed in before? This resume replaces the one there.
+                </span>
+              </p>
               <form
                 className="contents"
                 onSubmit={(event) => {

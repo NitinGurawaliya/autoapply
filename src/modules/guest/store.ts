@@ -10,6 +10,13 @@ import { newGuestToken, guestTokenHash } from "./token";
 
 export const GUEST_HOURS = 24;
 
+/**
+ * A guest's createdVia while its existing-account move runs (claim.ts), and once deleteGuest has marked it (sweep.ts).
+ * Neither is "guest", so no cookie reaches it and no other claim takes it.
+ */
+export const GUEST_CLAIMING = "guest_claiming";
+export const GUEST_DELETING = "guest_deleting";
+
 export type NewGuest = { userId: string; sessionId: string; token: string; expiresAt: Date };
 
 export async function createGuest(input: { addressKey: string | null; now?: Date }): Promise<NewGuest> {

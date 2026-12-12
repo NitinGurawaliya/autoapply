@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { WingmanFace } from "@/components/brand/face";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/patterns/content";
@@ -34,7 +33,6 @@ export function GuestFlow({
   answers: SheetAnswers;
   googleSignIn: (() => Promise<void>) | null;
 }) {
-  const router = useRouter();
   const [view, setView] = useState<"you" | "matches">(matchesFirst ? "matches" : "you");
   const [startingOver, setStartingOver] = useState(false);
 
@@ -42,7 +40,7 @@ export function GuestFlow({
     setStartingOver(true);
     await fetch("/api/guest", { method: "DELETE" }).catch(() => null);
     // Gone or not, the upload is where to start again; a failed delete is still swept at the end of the day.
-    router.replace("/onboarding/resume");
+    window.location.replace("/onboarding/resume");
   }
 
   if (view === "you") {
@@ -64,7 +62,6 @@ export function GuestFlow({
 }
 
 function GuestMatches({ answers, googleSignIn }: { answers: SheetAnswers; googleSignIn: (() => Promise<void>) | null }) {
-  const router = useRouter();
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [sheet, setSheet] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -73,14 +70,14 @@ function GuestMatches({ answers, googleSignIn }: { answers: SheetAnswers; google
     const response = await fetch(`/api/guest/matches${fallback ? "?fallback=1" : ""}`, { cache: "no-store" }).catch(() => null);
     if (response?.status === 401) {
       // Deleted after its day, or started over in another tab: the upload says so.
-      router.replace("/onboarding/resume");
+      window.location.replace("/onboarding/resume");
       return "gone" as const;
     }
     if (response?.status === 202) return "waiting" as const;
     if (!response?.ok) return "error" as const;
     const body = (await response.json().catch(() => null)) as (Matches & { ready: boolean }) | null;
     return body?.ready ? body : ("error" as const);
-  }, [router]);
+  }, []);
 
   useEffect(() => {
     let stopped = false;

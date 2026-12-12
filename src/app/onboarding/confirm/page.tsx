@@ -1,7 +1,7 @@
 import { getCurrentUser, signIn } from "@/lib/auth";
 import { googleMoveOpen } from "@/lib/google-move";
 import { db } from "@/lib/db";
-import { currentGuest, guestOnboardingEnabled } from "@/lib/guest";
+import { currentGuest, guestOnboardingEnabled, setClaimIntentCookie } from "@/lib/guest";
 import { getAll } from "@/modules/answers";
 import { CITIZENSHIP_KEY, CITIZENSHIP_QUESTION } from "@/modules/apply/abroad";
 import { ACKNOWLEDGEMENT_KEY, ACKNOWLEDGEMENT_QUESTION } from "@/modules/apply/acknowledgement";
@@ -114,6 +114,9 @@ export default async function ConfirmPage({ searchParams }: { searchParams: Prom
             googleMoveOpen()
               ? async () => {
                   "use server";
+                  // The claim intent rides the OAuth round trip as a cookie: only this button's sign-in claims the guest.
+                  const current = await currentGuest();
+                  if (current) await setClaimIntentCookie(current);
                   await signIn("google", { redirectTo: "/add-number" });
                 }
               : null

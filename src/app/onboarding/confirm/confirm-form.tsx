@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { CheckRow } from "@/components/ui/check-row";
 import { ChipGroup } from "@/components/patterns/chip-group";
@@ -272,7 +271,6 @@ export function ConfirmForm({
   next,
   guest,
 }: ConfirmFormProps & { guest?: GuestConfirm }) {
-  const router = useRouter();
   const [values, setValues] = useState(initial);
   const [editing, setEditing] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "saving" | "error" | "missing" | "answers">("idle");
@@ -348,7 +346,7 @@ export function ConfirmForm({
     }).catch(() => null);
     // A guest deleted meanwhile (its day is up): the upload says so.
     if (guest && response?.status === 401) {
-      router.replace("/onboarding/resume");
+      window.location.replace("/onboarding/resume");
       return;
     }
     if (!response?.ok) {

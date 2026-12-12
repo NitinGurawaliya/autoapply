@@ -3,6 +3,8 @@
 // a claim into a new number makes the guest the account in place; a claim into an existing number replaces its resume,
 // keeps its own answers but the sheet's two, leaves its swipes and applications alone and deletes the guest and its file;
 // a guest past 24 h is swept with every row gone; a claimed user is never swept; the upload limits refuse.
+// Security review (12 Dec): only the sheet's claim intent claims; an IPv6 /64 is one address; one failing guest does
+// not stop the sweep; the sweep never deletes an account a claim made meanwhile, nor a guest a claim is moving.
 // npx tsx scripts/guest-test.ts   (GUEST_TEST_BASE=http://localhost:3000 for the HTTP check)
 import { randomInt } from "node:crypto";
 import { db } from "../src/lib/db";
@@ -12,7 +14,7 @@ import { rateLimit } from "../src/lib/rate-limit";
 import { storage } from "../src/lib/storage";
 import { deleteAccount } from "../src/modules/account";
 import { upsert } from "../src/modules/answers";
-import { allowGuestUpload, claimGuest, createGuest, deleteGuest, sweepGuests } from "../src/modules/guest";
+import { addressForLimits, allowGuestUpload, claimGuest, claimIntentValid, CLAIM_INTENT_SECONDS, createGuest, deleteGuest, newClaimIntent, sweepGuests } from "../src/modules/guest";
 import { sampleProfile } from "../src/modules/profile";
 import { saveParsedResume } from "../src/modules/profile/parseResume";
 
@@ -142,6 +144,59 @@ async function main() {
     const perGuest = [];
     for (let i = 0; i < 4; i += 1) perGuest.push(await allowGuestUpload({ ip: `192.0.2.${i}`, guestUserId: fresh.userId }, { allow: rateLimit, rules: { ...rules, perDay: 1_000_000 }, ns }));
     check("a guest's fourth upload is refused", perGuest.slice(0, 3).every((r) => r.ok) && !perGuest[3].ok);
+
+    // 6. The claim intent (review 1): the sheet's token claims only its own guest, within its hour.
+    const secret = `guest-test-secret-${stamp}`;
+    const intent = newClaimIntent(fresh.sessionId, secret);
+    check("the intent is valid for its own guest", intent !== null && claimIntentValid(intent, fresh.sessionId, secret));
+    check("…not for another guest", !claimIntentValid(intent, stale.sessionId, secret));
+    check("…not after its hour", !claimIntentValid(intent, fresh.sessionId, secret, Date.now() + (CLAIM_INTENT_SECONDS + 5) * 1000));
+    check("…not tampered with, nor under another key", !claimIntentValid(`${intent}x`, fresh.sessionId, secret) && !claimIntentValid(intent, fresh.sessionId, `${secret}-other`));
+    check("…and none at all without a secret", newClaimIntent(fresh.sessionId, "") === null && !claimIntentValid(intent, fresh.sessionId, ""));
+
+    // 7. IPv6 by its /64 (review 2).
+    check("one /64 is one address, another /64 another", addressForLimits("2001:db8:aa:1::1") === addressForLimits("2001:0db8:00aa:0001:ffff:1:2:3") && addressForLimits("2001:db8:aa:2::1") !== addressForLimits("2001:db8:aa:1::1"));
+    check("IPv4 (and IPv4-mapped) stay whole", addressForLimits("::ffff:203.0.113.9") === "203.0.113.9" && addressForLimits("203.0.113.9") === "203.0.113.9" && addressForLimits("not an ip") === null);
+    const walk = [];
+    for (let i = 1; i <= 6; i += 1) walk.push(await allowGuestUpload({ ip: `2001:db8:77:5::${i.toString(16)}`, guestUserId: null }, { allow: rateLimit, rules: { ...rules, perDay: 1_000_000 }, ns }));
+    check("six addresses of one /64 share its five an hour", walk.slice(0, 5).every((r) => r.ok) && !walk[5].ok);
+
+    // 8. The sweep goes on past a guest that fails (review 3).
+    const bad = await guestWithResume("bad", {}, new Date(now.getTime() - 27 * 3600_000));
+    const good = await guestWithResume("good", {}, new Date(now.getTime() - 26 * 3600_000));
+    users.push(bad.userId, good.userId);
+    const swept = await sweepGuests(now, [bad.userId, good.userId], async (id, opts) => {
+      if (id === bad.userId) throw new Error("fixture: this guest fails");
+      return deleteGuest(id, opts);
+    });
+    check("one failing guest is counted and the next is still deleted", swept.failed === 1 && swept.deleted === 1 && (await db.user.count({ where: { id: good.userId } })) === 0 && (await db.user.count({ where: { id: bad.userId } })) === 1, JSON.stringify(swept));
+
+    // 9. A delete racing a claim (review 4): the claim holds the row; the delete waits, sees an account and stops.
+    const racer = await guestWithResume("race");
+    users.push(racer.userId);
+    let racing: Promise<string> = Promise.resolve("");
+    await db.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${racer.userId} FOR UPDATE`;
+        racing = deleteGuest(racer.userId);
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await tx.user.update({ where: { id: racer.userId }, data: { createdVia: "phone_web" } });
+      },
+      { timeout: 15_000 },
+    );
+    const raced = await racing;
+    check("a delete that raced a claim leaves the new account", raced === "not_guest" && (await db.user.count({ where: { id: racer.userId } })) === 1, raced);
+    // A guest whose move is running is no guest to a second claim, a cookie, Start over or the sweep.
+    const moving = await guestWithResume("moving");
+    users.push(moving.userId);
+    await db.user.update({ where: { id: moving.userId }, data: { createdVia: "guest_claiming" } });
+    const claimMoving = await claimGuest(moving.userId, { kind: "phone", phone: phone() });
+    check("a guest being moved is not claimed again", !claimMoving.ok && claimMoving.error === "no_guest", JSON.stringify(claimMoving));
+    check("…nor found by its cookie, nor deleted", (await guestByToken(moving.token)) === null && (await deleteGuest(moving.userId)) === "not_guest");
+    await sweepGuests(new Date(now.getTime() + 24 * 3600_000 + 30 * 60_000), [moving.userId]);
+    check("…nor swept within the hour after its day", (await db.user.count({ where: { id: moving.userId } })) === 1);
+    await sweepGuests(new Date(now.getTime() + 26 * 3600_000), [moving.userId]);
+    check("a move stuck past that is swept", (await db.user.count({ where: { id: moving.userId } })) === 0);
   } finally {
     await db.rateEvent.deleteMany({ where: { key: { startsWith: ns } } });
     for (const id of users) {

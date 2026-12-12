@@ -8,6 +8,9 @@ const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  // HTTPS only, two years (browsers ignore it on plain-HTTP localhost). Keeps the __Secure- cookies (guest, session)
+  // from ever being asked for over HTTP. No includeSubDomains: the owner's other subdomains are not ours to pin.
+  { key: "Strict-Transport-Security", value: "max-age=63072000" },
 ];
 
 const nextConfig: NextConfig = {

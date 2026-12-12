@@ -126,6 +126,8 @@ export function ResumeUploadForm({
 }) {
   const router = useRouter();
   const reduced = useReducedMotion();
+  // A guest's upload goes through Vercel's 4.5 MB request cap (api/guest/resume takes 4 MB); signed in, today's 5 MB.
+  const maxMb = guest ? 4 : 5;
   const input = useRef<HTMLInputElement>(null);
   const [stage, setStage] = useState<Stage>(hello ? "hello" : "pick");
   const [file, setFile] = useState<File | null>(null);
@@ -149,8 +151,8 @@ export function ResumeUploadForm({
       setError("Choose a PDF resume.");
       return;
     }
-    if (picked.size > 5 * 1024 * 1024) {
-      setError("That PDF is over 5 MB. Choose a smaller one.");
+    if (picked.size > maxMb * 1_000_000) {
+      setError(`That PDF is over ${maxMb} MB. Choose a smaller one.`);
       return;
     }
     setError("");
@@ -180,7 +182,7 @@ export function ResumeUploadForm({
         setStage("pick");
         return;
       }
-      setError((code && UPLOAD_ERRORS[code]) || "I couldn't read that PDF. Try another file.");
+      setError(code === "pdf_required" ? `Choose a PDF resume, up to ${maxMb} MB.` : (code && UPLOAD_ERRORS[code]) || "I couldn't read that PDF. Try another file.");
       setFile(null);
       if (input.current) input.current.value = "";
       setStage("pick");
@@ -289,7 +291,7 @@ export function ResumeUploadForm({
                 >
                   <span className="mx-auto mb-3.5 grid h-17.5 w-14 place-items-center rounded-control bg-sunk text-xs font-bold text-muted-foreground">PDF</span>
                   <b className="block type-section">Choose your resume</b>
-                  <span className="type-meta text-muted-foreground">PDF, up to 5 MB</span>
+                  <span className="type-meta text-muted-foreground">PDF, up to {maxMb} MB</span>
                 </button>
               )}
               <div className="mt-4 flex flex-col gap-2 type-meta text-muted-foreground">

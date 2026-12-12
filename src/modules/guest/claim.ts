@@ -4,20 +4,27 @@ import { upsert, type AnswerSource } from "@/modules/answers";
 import { profileSchema, type ParsedProfile } from "@/modules/profile";
 import { saveParsedResume } from "@/modules/profile/parseResume";
 import { normalizePhone, phoneKey, testNumbers } from "@/modules/whatsapp/state";
+import { GUEST_CLAIMING } from "./store";
 import { deleteGuest } from "./sweep";
 import { guestTag } from "./token";
 
 /**
  * D5a (docs/journey/TDD.md 4.6 step 3): after a good WhatsApp code (or a Google sign-in, step 5) the guest becomes, or
- * moves into, the account. Under a per-number advisory lock, and only while the guest's GuestSession still exists, so two
- * tabs entering the code at once give one claim and one no-op that signs in the same user.
+ * moves into, the account. Under the guest's own advisory lock (and the number's), with the guest's User row held FOR
+ * UPDATE, and only while its GuestSession still exists, so two tabs (or the code and Google) at once give one claim and
+ * one no-op that signs in the same user, and the sweep's deleteGuest, which marks the row first, never deletes an
+ * account a claim has just made (security review, 12 Dec).
  *
  * - Nobody holds the number: the guest IS the account, in one transaction (createdVia phone_web, the WhatsAppLink made as
  *   createPhoneUser does, isTest from WHATSAPP_TEST_NUMBERS, the GuestSession gone). No row moves.
  * - The number has an account (`target`): the guest's resume replaces the target's (today's replace rules; read from the
  *   guest's profile, so no model call and the fixes carry), the sheet's two answers overwrite the target's, the guest's
- *   other answers fill only keys the target has none for; then the guest is deleted after the lock is released.
+ *   other answers fill only keys the target has none for; then the guest is deleted. The move runs outside the
+ *   transaction (its writes use their own connections, which a held transaction would starve at connection_limit=1):
+ *   the guest is marked `guest_claiming` first, so no other claim, cookie or sweep touches it meanwhile, and put back to
+ *   `guest` if the move fails.
  */
+
 
 /** The two the sheet asks; the only answers that overwrite an account's own. */
 export const SHEET_KEYS = ["notice_period", "expected_ctc"] as const;
@@ -31,11 +38,13 @@ export type ClaimTarget = { kind: "phone"; phone: string } | { kind: "user"; use
 export async function claimGuest(guestUserId: string, target: ClaimTarget, now = new Date()): Promise<ClaimResult> {
   const phone = target.kind === "phone" ? normalizePhone(target.phone) : null;
   if (target.kind === "phone" && !phone) return { ok: false, error: "invalid_number" };
-  const lockKey = phone ? `guest-claim:${phoneKey(phone)}` : `guest-claim-user:${(target as { userId: string }).userId}`;
 
   const result = await db.$transaction(
-    async (tx): Promise<ClaimResult & { deleteAfter?: string; phoneAnswer?: string }> => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+    async (tx): Promise<ClaimResult & { moveTo?: string; phoneAnswer?: string }> => {
+      // One key per guest whichever way it is claimed; then the number's, always in this order (no deadlock).
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`guest-claim:${guestUserId}`}))`;
+      if (phone) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`guest-claim-phone:${phoneKey(phone)}`}))`;
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${guestUserId} FOR UPDATE`;
       const guest = await tx.user.findUnique({ where: { id: guestUserId }, select: { createdVia: true, guestSession: { select: { id: true } } } });
       const link = phone ? await tx.whatsAppLink.findUnique({ where: { phone }, select: { userId: true } }) : null;
       const targetId = target.kind === "user" ? target.userId : link?.userId ?? null;
@@ -63,17 +72,22 @@ export async function claimGuest(guestUserId: string, target: ClaimTarget, now =
       if (!account || account.createdVia === "guest") return { ok: false, error: "account_unavailable" };
       if (phone && account.profile && account.profile.isTest !== asTest) return { ok: false, error: "account_unavailable" };
 
-      const moved = await moveInto(guestUserId, targetId);
-      if (!moved) return { ok: false, error: "no_resume" };
-      await tx.guestSession.delete({ where: { userId: guestUserId } });
-      return { ok: true, claimed: "existing", userId: targetId, deleteAfter: guestUserId };
+      await tx.user.update({ where: { id: guestUserId }, data: { createdVia: GUEST_CLAIMING } });
+      return { ok: true, claimed: "existing", userId: targetId, moveTo: targetId };
     },
-    { maxWait: 20_000, timeout: 60_000 },
+    { maxWait: 20_000, timeout: 20_000 },
   );
 
-  if (result.ok && result.deleteAfter) {
-    // After the commit, outside the lock: the guest's rows and its FileBlob (deleteGuest checks it is still a guest).
-    await deleteGuest(result.deleteAfter).catch((error) => console.error(`guest claim: delete ${guestTag(result.deleteAfter!)} failed: ${error instanceof Error ? error.message.slice(0, 80) : "error"}`));
+  if (result.ok && result.moveTo) {
+    const moved = await moveInto(guestUserId, result.moveTo).catch(() => false);
+    if (!moved) {
+      // Nothing half-done matters (each write is idempotent); the guest is a guest again and a new code retries.
+      await db.user.updateMany({ where: { id: guestUserId, createdVia: GUEST_CLAIMING }, data: { createdVia: "guest" } });
+      return { ok: false, error: "no_resume" };
+    }
+    await db.guestSession.deleteMany({ where: { userId: guestUserId } });
+    // The guest's rows and its FileBlob (deleteGuest checks it is still a guest, here one being claimed).
+    await deleteGuest(guestUserId, { claiming: true }).catch((error) => console.error(`guest claim: delete ${guestTag(guestUserId)} failed: ${error instanceof Error ? error.message.slice(0, 80) : "error"}`));
   }
   if (!result.ok) return result;
   // The number as the user's own answer, as a phone the resume had would be (after the commit; idempotent).

@@ -4,7 +4,7 @@
  * web only (lib/guest.ts).
  */
 export { createGuest, isGuest, GUEST_HOURS, type NewGuest } from "./store";
-export { allowGuestSave, allowGuestUpload, countFirstUpload, guestAddressKey, type UploadVerdict } from "./limits";
+export { addressForLimits, allowGuestSave, allowGuestUpload, countFirstUpload, guestAddressKey, type UploadVerdict } from "./limits";
 export { claimGuest, SHEET_KEYS, type ClaimResult, type ClaimTarget } from "./claim";
 export { deleteGuest, expiredGuests, sweepGuests, type DeleteGuestResult } from "./sweep";
-export { guestTag, guestTokenHash, newGuestToken } from "./token";
+export { claimIntentValid, CLAIM_INTENT_SECONDS, guestTag, guestTokenHash, newClaimIntent, newGuestToken } from "./token";
