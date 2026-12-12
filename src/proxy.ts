@@ -28,6 +28,9 @@ export default auth(async (req) => {
 
   // The public site (docs/tasks/11-landing.md, L1): the blog and the legal pages, for everyone, signed in or not.
   if (pathname === "/blog" || pathname.startsWith("/blog/") || pathname === "/privacy" || pathname === "/terms") return NextResponse.next();
+  // The share card (app/opengraph-image.tsx, twitter-image.tsx): X, LinkedIn and WhatsApp fetch it signed out, at any
+  // depth (a page with its own card serves it under its own path).
+  if (/(^|\/)(opengraph|twitter)-image(\/|$)/.test(pathname)) return NextResponse.next();
 
   const signedIn = Boolean(req.auth?.user?.id);
 

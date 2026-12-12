@@ -68,7 +68,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     // A company whose open jobs are all on Naukri lists none publicly: nothing to index (Q7).
     robots: filtered || employer.publicJobs === 0 ? { index: false, follow: true } : { index: true, follow: true },
     openGraph: { type: "website", siteName: "Wingman", title, description, url },
-    twitter: { card: "summary", title, description },
+    twitter: { card: "summary_large_image", title, description }, // the site card (app/opengraph-image.tsx), full size
   };
 }
 

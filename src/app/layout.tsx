@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, Geist, Geist_Mono, Schibsted_Grotesk } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
+import { absoluteUrl } from "@/lib/job-slug";
 import { ThemeProvider } from "next-themes";
 import { Suspense } from "react";
 import { NavTrail } from "@/components/site/nav-trail";
@@ -44,6 +45,9 @@ const LOOK_SCRIPT =
 export const metadata: Metadata = {
   title: "Wingman",
   description: "Swipe right. A governed agent applies for you.",
+  // Absolute URLs for the share card (app/opengraph-image.tsx) on every platform; the large card on X.
+  metadataBase: new URL(absoluteUrl("/")),
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
