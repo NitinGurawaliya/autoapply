@@ -5,6 +5,8 @@ The look comes from the owner's design in `design/` (exported from Claude Design
 Rules from CLAUDE.md still apply: mobile first at 390 px, centred at 480 px on desktop, shadcn/ui, one brand accent, no gradients, no emoji.
 
 **The journey (owner, 12 Dec; Phase D, `docs/tasks/12-journey.md`): `design/journey.html` is the spec, and wins over everything below where they differ.** "There is a reason it's made like this." What it changes in look `b`:
+
+**Laptops (owner, 12 Dec: "too much on the face" on 1920x1080 at 150%):** on windows at least 1024 px wide and at most 900 px tall the root is 87.5% (14 px), so type, spacing and controls shrink together; type-banner and type-headline use a smaller width term there (60 px and about 41 px at 1280x720). Phones and tall screens are unchanged. globals.css, html in base.
 - **Page and fills:** light page white (`#ffffff`), cards white, the sunk fill `#f5f4f1`, muted text `#6f6a62`; dark unchanged.
 - **Type:** heavy display. `type-banner` 44 to 90 / 600 / -0.055em and `type-headline` 36 to 58 / 600 on the site (the journey's landing is semibold), `type-heading` 32 / 800 / -0.05em, `type-score` 40 / 900; the rest as below.
 - **Shapes:** `rounded-card` 24, `rounded-control` 12; `shadow-lift` deeper (0 40px 80px -30px at 28 %).

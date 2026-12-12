@@ -532,12 +532,20 @@
   line-height: 0.96;
   font-weight: 600;
   letter-spacing: -0.055em;
+  /* Laptops (see html in base): the width term made it about 80 px on a 1280x720 window. */
+  @media (min-width: 1024px) and (max-height: 900px) {
+    font-size: clamp(2.5rem, 1rem + 3.6vw, 4.5rem);
+  }
 }
 @utility type-headline {
   font-size: clamp(2.25rem, 1.5rem + 2.4vw, 3.625rem);
   line-height: 1.02;
   font-weight: 600;
   letter-spacing: -0.05em;
+  /* Laptops (see html in base): the width term made it about 80 px on a 1280x720 window. */
+  @media (min-width: 1024px) and (max-height: 900px) {
+    font-size: clamp(2rem, 1.2rem + 1.9vw, 3rem);
+  }
 }
 @utility type-score {
   font-size: 2.5rem;
@@ -575,6 +583,14 @@
   }
   html {
     @apply font-sans;
+  }
+  /* Laptops (owner, 12 Dec: "too much on the face" on a 1920x1080 screen at 150%, a 1280x720 viewport). Sizes are rem,
+     so a smaller root scales type, spacing and controls together; phones and tall desktop screens keep 16 px. A
+     percentage keeps the reader's own font-size setting. */
+  @media (min-width: 1024px) and (max-height: 900px) {
+    html {
+      font-size: 87.5%;
+    }
   }
   h1,
   h2,
