@@ -36,7 +36,7 @@ Identity document numbers, date of birth, criminal record and signatures are nev
 - **The employers you apply to**, and the job board their form runs on (for example Greenhouse, Workday or Naukri). They receive what a form asks for: your resume and your answers. After that, their own privacy policy applies to that copy.
 - **AI model providers.** To read your resume, match jobs and draft answers, text from your resume and from the job is sent to Google (Gemini, on Google Cloud) and, for some tasks, OpenAI. They process it to return a result to us.
 - **Meta**, if you use WhatsApp: messages travel through WhatsApp's business service.
-- **Our hosting**: Vercel runs the website and Neon runs the database, where your resume and application pictures are also stored.
+- **Our hosting**: Vercel runs the website and Neon runs the database, where your resume and application pictures are also stored. Vercel also counts visits to our pages (which page, the site that sent you, your country and device type) without cookies and without anything that names you.
 - **A network provider**, only if you connect a job site: requests to that site on your behalf leave through an address used for you alone.
 
 Nobody else. We share data with authorities only when the law requires it.
