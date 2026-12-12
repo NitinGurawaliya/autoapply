@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { z } from "zod";
+import { db } from "@/lib/db";
 import { seal, unseal } from "@/lib/sealed";
 import { storage } from "@/lib/storage";
 import { egressFor, EgressRefused } from "@/modules/sources/egress";
@@ -250,6 +251,8 @@ export async function openBrowser(
               const leanNote = lean ? "; lean" : "";
               console.log(`proxy: …${owner.slice(-6)} ${egress?.label.split(" session ")[1] ?? ""} ${size(up + down)} (${size(down)} down, ${size(up)} up)${leanNote}`);
               // PROXY_HOSTS=1: where it went, the largest hosts (names only), to find traffic a window should not make.
+              // Kept in the database too (owner, 12 Dec): the logs went with every rebuild, and the plan ran out unseen.
+              await recordProxyWindow(site ?? "unknown", owner, up, down, Boolean(lean));
               if (process.env.PROXY_HOSTS === "1") console.log(`proxy hosts: ${[...forwarder.byHost().entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([host, bytes]) => `${host} ${size(bytes)}`).join(", ")}`);
             }
             await forwarder?.close();
@@ -323,4 +326,16 @@ export async function openBrowser(
   }
 
   return { context, page, stateKey, restored: Boolean(savedState), saveState: save, close };
+}
+
+/**
+ * One window's proxy traffic, kept (ProxyWindow). Raw SQL, so a worker on a Prisma client generated before the table still
+ * writes it. Never fails the run: a lost count is only a lost count.
+ */
+async function recordProxyWindow(site: string, owner: string, up: number, down: number, lean: boolean) {
+  try {
+    await db.$executeRaw`INSERT INTO "ProxyWindow" ("id", "site", "owner", "upBytes", "downBytes", "lean") VALUES (${`pw_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`}, ${site}, ${owner}, ${Math.min(up, 2147483647)}, ${Math.min(down, 2147483647)}, ${lean})`;
+  } catch (error) {
+    console.log(`proxy: count not kept (${error instanceof Error ? error.message.slice(0, 120) : "error"})`);
+  }
 }

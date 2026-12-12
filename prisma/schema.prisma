@@ -434,6 +434,20 @@ model ReaderBucket {
   @@index([site, active, nextReadAt])
 }
 
+// Proxy traffic of one browser window through a residential proxy (modules/apply/browser.ts; owner, 12 Dec): counts only.
+// owner is the user's id for their own runs or the reader's name ("reader-1-2"). Read it per day to see what the plan buys.
+model ProxyWindow {
+  id        String   @id @default(cuid())
+  site      String
+  owner     String
+  upBytes   Int
+  downBytes Int
+  lean      Boolean  @default(false)
+  at        DateTime @default(now())
+
+  @@index([at])
+}
+
 // One reader window's run: counts only, never a title or a company. Its stop reason pauses the reader after a check.
 model ReaderRun {
   id         String    @id @default(cuid())
