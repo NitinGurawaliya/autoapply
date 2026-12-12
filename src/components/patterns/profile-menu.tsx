@@ -5,6 +5,7 @@ import Link from "next/link";
 import { cn } from "cn";
 import { IconButton } from "@/components/ui/icon-button";
 import { Icon } from "@/components/ui/icons";
+import { Wings } from "@/components/brand/logo";
 import { userInitials } from "@/components/ui/marks";
 import { NotificationsToggle } from "@/components/notifications";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -51,6 +52,7 @@ export function ProfileMenu({ align = "left" }: { align?: "left" | "right" }) {
       >
         {userInitials(shell.name, shell.email)}
       </IconButton>
+      {shell.pro ? <ProBadge /> : null}
       {open ? (
         <div
           role="menu"
@@ -62,6 +64,12 @@ export function ProfileMenu({ align = "left" }: { align?: "left" | "right" }) {
           <div className="flex flex-col gap-0.5 px-2 pt-1.5 pb-2.5">
             <span className="truncate type-body font-semibold">{shell.name || "Your account"}</span>
             <span className="truncate type-meta text-muted-foreground">{shell.email}</span>
+            {shell.pro ? (
+              <span className="mt-1 flex items-center gap-1.5 type-meta font-semibold">
+                <Wings size={16} />
+                Wingman Pro
+              </span>
+            ) : null}
           </div>
           {[...(shell.search ? [{ href: "/search", label: "Search jobs" }] : []), ...(shell.companies ? [{ href: "/companies", label: "Companies hiring" }] : []), ...LINKS].map((link) => (
             <Link
@@ -81,5 +89,18 @@ export function ProfileMenu({ align = "left" }: { align?: "left" | "right" }) {
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** A Pro user's avatar wears the Wingman mark at its bottom right (design/journey.html `.av .wg`). */
+export function ProBadge() {
+  return (
+    <span
+      aria-hidden="true"
+      data-pro-badge=""
+      className="pointer-events-none absolute -right-1.5 -bottom-1 grid size-5 place-items-center rounded-full bg-surface shadow-soft"
+    >
+      <Wings size={13} />
+    </span>
   );
 }

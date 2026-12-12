@@ -4,6 +4,7 @@ import { NeedsInputNotifier } from "@/components/notifications";
 import { SentCelebration } from "@/components/sent-celebration";
 import { SignOutForm } from "@/components/sign-out-form";
 import { getCurrentUser } from "@/lib/auth";
+import { planOf, proPlanOn } from "@/modules/billing";
 import { companyPagesEnabled } from "@/lib/company-pages-gate";
 import { searchPagesEnabled } from "@/lib/search-pages-gate";
 import { ApplicationsSummaryProvider } from "@/components/applications-summary";
@@ -17,10 +18,12 @@ import { ShellMain } from "@/components/patterns/shell-main";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in");
+  // Wingman Pro shows on the avatar and in the menu (design/journey.html .pro); with PRO_PLAN unset nothing changes.
+  const pro = proPlanOn() ? await planOf(user.id).then((result) => result.plan === "pro", () => false) : false;
 
   return (
     <ApplicationsSummaryProvider>
-      <ShellProvider value={{ name: user.name, email: user.email, signOut: <SignOutForm />, companies: companyPagesEnabled(), search: searchPagesEnabled() }}>
+      <ShellProvider value={{ name: user.name, email: user.email, signOut: <SignOutForm />, companies: companyPagesEnabled(), search: searchPagesEnabled(), pro }}>
         {/* The floating nav (owner, 12 Dec, /dev/nav): one top bar at every size. */}
         <AppNav />
         <ShellMain>{children}</ShellMain>

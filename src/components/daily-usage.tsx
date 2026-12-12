@@ -14,5 +14,5 @@ export async function DailyUsage({ userId }: { userId: string }) {
     proPlanOn() ? planOf(userId).then((result) => result.plan, () => "free" as const) : null,
   ]);
   const cap = plan === "free" ? Math.min(rules.free_applies_per_day, rules.max_applications_per_day) : rules.max_applications_per_day;
-  return <UsagePill sent={sent} used={used} cap={cap} />;
+  return <UsagePill sent={sent} used={used} cap={cap} pro={plan === "pro"} />;
 }

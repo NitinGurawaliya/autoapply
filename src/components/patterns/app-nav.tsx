@@ -2,11 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { cn } from "cn";
+import { AccentPill } from "@/components/ui/chip";
 import { Icon } from "@/components/ui/icons";
 import { WingmanFace } from "@/components/brand/face";
 import { ProfileMenu } from "@/components/patterns/profile-menu";
 import { useApplicationsSummary } from "@/components/applications-summary";
+import { useWingmanSays, type Say } from "@/components/wingman-says";
+import { duration, ease } from "@/lib/motion";
 
 // The floating nav (owner, 12 Dec, previewed at /dev/nav): one top bar at every size. The app icon alone on the left
 // with a soft shadow under it, the two places as a pill in the middle with the current one filled in ink, the profile
@@ -51,6 +55,7 @@ export function AppNav({ current, waitingCount, placement = "fixed", size, profi
   const { waiting } = useApplicationsSummary();
   const count = waitingCount ?? waiting?.length ?? 0;
   const here = current ?? pathname;
+  const says = useWingmanSays();
 
   return (
     <header
@@ -60,13 +65,17 @@ export function AppNav({ current, waitingCount, placement = "fixed", size, profi
         pick(size, "bar"),
       )}
     >
-      <Link
-        href="/feed"
-        aria-label="Wingman, your feed"
-        className={cn("block justify-self-start overflow-hidden rounded-[28%] no-underline shadow-icon [&>*]:size-full!", pick(size, "icon"))}
-      >
-        <WingmanFace size={52} />
-      </Link>
+      {/* The icon is Wingman: after a swipe its face reacts and its words come out of it in a bubble (owner, 12 Dec). */}
+      <div className="relative justify-self-start">
+        <Link
+          href="/feed"
+          aria-label="Wingman, your feed"
+          className={cn("block overflow-hidden rounded-[28%] no-underline shadow-icon [&>*]:size-full!", pick(size, "icon"))}
+        >
+          <WingmanFace size={52} expression={says?.expression ?? "idle"} />
+        </Link>
+        <SaysBubble says={says} />
+      </div>
 
       <nav aria-label="Main" className="flex items-center gap-1 rounded-full bg-card p-1 shadow-lift">
         {TABS.map((tab) => {
@@ -107,5 +116,54 @@ export function AppNav({ current, waitingCount, placement = "fixed", size, profi
 
       <div className="flex justify-end">{profile ?? <ProfileMenu align="right" />}</div>
     </header>
+  );
+}
+
+/**
+ * Wingman's words under the app icon: a paper bubble with its tail on the icon, the line, the stage or reason under it,
+ * and the application's link. "Needs you" in lime, "Didn't go through" dashed. Announced politely; still under reduced
+ * motion (the face still changes).
+ */
+function SaysBubble({ says }: { says: Say | null }) {
+  const still = useReducedMotion();
+  const spoken = says ? [says.tone === "needs" ? "Needs you." : null, says.text, says.detail].filter(Boolean).join(" ") : "";
+  return (
+    <>
+      <p role="status" aria-live="polite" className="sr-only">
+        {spoken}
+      </p>
+      <AnimatePresence>
+        {says ? (
+          <motion.div
+            key={says.key}
+            data-wingman-says={says.expression}
+            initial={still ? false : { opacity: 0, y: -6, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={still ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, y: -6, scale: 0.96 }}
+            transition={{ duration: duration.toast, ease: ease.calm }}
+            style={{ transformOrigin: "22px 0" }}
+            className={cn(
+              "absolute top-full left-0 z-50 mt-3 box-border flex w-max max-w-[min(22rem,calc(100vw-2rem))] items-center gap-3 rounded-panel border bg-surface px-3.5 py-2.5 text-foreground shadow-lift",
+              says.tone === "failed" ? "border-dashed border-dash" : "border-transparent",
+            )}
+          >
+            {/* The tail, pointing up at the icon. */}
+            <span aria-hidden="true" className="absolute -top-1.5 left-4 size-3 rotate-45 bg-surface" />
+            <span className="relative flex min-w-0 flex-col gap-px">
+              <span className="flex min-w-0 items-center gap-2 type-body font-medium">
+                <span className="truncate">{says.text}</span>
+                {says.tone === "needs" ? <AccentPill className="h-6 flex-none px-2 text-xs">Needs you</AccentPill> : null}
+              </span>
+              {says.detail ? <span className="truncate type-meta text-muted-foreground">{says.detail}</span> : null}
+            </span>
+            {says.href && says.action ? (
+              <Link href={says.href} className="relative flex-none type-meta font-semibold text-foreground underline decoration-1 underline-offset-4">
+                {says.action}
+              </Link>
+            ) : null}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </>
   );
 }

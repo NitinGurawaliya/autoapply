@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -12,13 +12,15 @@ import { EmptyState } from "@/components/patterns/content";
 import { DeckDoneArt } from "@/components/patterns/drawings";
 import { JobCardSkeleton, type JobCardData } from "@/components/patterns/job-card";
 import { StackCount, SwipeStage, type Direction, type SwipeStageHandle } from "@/components/patterns/swipe-stage";
-import { AgentToast } from "@/components/patterns/agent-toast";
-import { WingmanFace } from "@/components/brand/face";
+import { reactionFace, reactionLine } from "@/components/patterns/agent-toast";
+import { WingmanFace, type Expression } from "@/components/brand/face";
+import { say, type Say } from "@/components/wingman-says";
+import { explainOutcome } from "@/lib/explain";
 import { DailyReveal, type RevealPick } from "@/components/patterns/daily-reveal";
 import { useApplicationsSummary } from "@/components/applications-summary";
 import { boardLabel } from "@/lib/board-label";
 import { experienceChip, postedLabel, STAGE_LABEL, whereLabel } from "@/lib/job-facts";
-import { statusMeta } from "@/lib/status-meta";
+import { STAGES, statusMeta } from "@/lib/status-meta";
 import { useDesktop } from "@/lib/use-desktop";
 import type { DailyView, FeedJob, FeedView } from "@/modules/jobs";
 import { markOpenedFromFeed } from "../jobs/[id]/feed-back-link";
@@ -131,6 +133,34 @@ function withStatus(current: Toast, status: string, error: string | null, detail
 
 let toastKeys = 0;
 
+/** A short line of Wingman's own that is not an application's progress: a Skip's side-eye, or why a swipe didn't go. */
+type Note = { key: number; visible: boolean; expression: Expression; text: string; detail?: string; ms: number };
+
+/**
+ * What the nav's face says for the feed (owner, 12 Dec: the app icon reacts, no separate toast): the newer of the
+ * application's progress and Wingman's note, while it is on.
+ */
+function sayFor(agent: Toast | null, note: Note | null): Say | null {
+  const live = agent?.visible ? agent : null;
+  const shown = note?.visible ? note : null;
+  if (shown && (!live || shown.key > live.key)) return { key: shown.key, expression: shown.expression, text: shown.text, detail: shown.detail };
+  if (!live) return null;
+  const group = statusMeta(live.status).group;
+  const at = Math.max(0, Math.min(3, live.stage));
+  const href = live.id ? `/applications/${live.id}` : null;
+  const outcome = explainOutcome(live.status, live.error);
+  if (group === "sent") return { key: live.key, expression: "happy", text: `Sent to ${live.company}.`, detail: "Your agent submitted it", href, action: "View" };
+  if (group === "failed") {
+    return { key: live.key, expression: "sad", tone: "failed", text: "Didn't go through.", detail: `${live.detail ?? outcome.headline} · ${live.company}`, href, action: "View" };
+  }
+  if (group === "needs") return { key: live.key, expression: "think", tone: "needs", text: live.company, detail: live.detail ?? outcome.headline, href, action: "Answer" };
+  if (live.reacting) {
+    const reaction = { kind: "apply", score: live.score } as const;
+    return { key: live.key, expression: reactionFace(reaction), text: reactionLine(reaction, live.company), detail: STAGES[at], href, action: "View" };
+  }
+  return { key: live.key, expression: "read", text: `On it. Filling ${live.company}'s form.`, detail: STAGES[at], href, action: "View" };
+}
+
 // Jobs swiped since this tab opened. It outlives the deck: a feed page kept in the browser for a minute (staleTimes)
 // still lists cards swiped since it was built, and they must not come back.
 const swipedThisVisit = new Set<string>();
@@ -192,8 +222,8 @@ export function SwipeDeck({
   const { refresh: refreshSummary, sentToday, inProgress, waiting } = useApplicationsSummary();
 
   const [agent, setAgent] = useState<Toast | null>(null);
-  // Wingman's side-eye after a Skip (D6): shown for a moment under the application's card, if one is on screen.
-  const [skipNote, setSkipNote] = useState<{ key: number; visible: boolean } | null>(null);
+  // Wingman's side-eye after a Skip (D6), or why a swipe didn't go: said by the nav's face for a moment.
+  const [note, setNote] = useState<Note | null>(null);
   // Phase B: applications counted against today's free allowance (this visit's right swipes added), and the open ask.
   const [used, setUsed] = useState(free?.used ?? 0);
   const [upgrade, setUpgrade] = useState<UpgradeReason | null>(null);
@@ -321,13 +351,13 @@ export function SwipeDeck({
         // The queue is full. Nothing was saved, so the card goes back on top.
         putBack(job);
         hideToast();
-        toast.error("Your agent is busy", { description: "Several applications are still on the way. Swipe again in a minute." });
+        setNote({ key: ++toastKeys, visible: true, expression: "sad", text: "I'm busy right now.", detail: "Several applications are on the way. Swipe again in a minute.", ms: TOAST_AFTER_STOP_MS });
         return;
       }
       if (response.status === 400 && body.error === "profile_required") {
         putBack(job);
         hideToast();
-        toast.error("Finish your profile first", { description: "Your agent needs your resume before it can apply." });
+        setNote({ key: ++toastKeys, visible: true, expression: "sad", text: "Finish your profile first.", detail: "I need your resume before I can apply.", ms: TOAST_AFTER_STOP_MS });
         return;
       }
       if (response.status === 403 && body.blocked) {
@@ -343,6 +373,7 @@ export function SwipeDeck({
         hideToast();
         const perDay = free?.perDay ?? used;
         setUsed(perDay);
+        setNote({ key: ++toastKeys, visible: true, expression: "sleepy", text: "That's today's free applications.", detail: "This job is kept for you.", ms: TOAST_AFTER_STOP_MS });
         rememberPendingApply({ jobId: job.id, title: job.title, company: job.company });
         setUpgrade({ kind: "swipe", job: { id: job.id, title: job.title, company: job.company }, freePerDay: perDay });
         setUpgradeOpen(true);
@@ -364,7 +395,7 @@ export function SwipeDeck({
       // Nothing was saved: put the card back on top so the user can try again.
       putBack(job);
       if (toastKey !== null) updateToast(toastKey, (current) => withStatus(current, "failed", null, "Couldn't save that swipe. It's back on top."));
-      else toast.error(`Could not save that swipe for ${job.company}. It is back on top.`);
+      else setNote({ key: ++toastKeys, visible: true, expression: "sad", text: "Couldn't save that swipe.", detail: `${job.company} is back on top.`, ms: TOAST_AFTER_STOP_MS });
     }
   }
 
@@ -383,7 +414,7 @@ export function SwipeDeck({
       setAgent({ key: toastKey, id: null, company: job.company, stage: 0, status: "queued", error: null, started, hideAt: started + TOAST_LIVE_MAX_MS, visible: true, score: job.score, reacting: true });
     } else if (view !== "skipped") {
       // A Skip gets the side-eye for a moment (D6); in the skipped view a left swipe changes nothing, so it says nothing.
-      setSkipNote({ key: ++toastKeys, visible: true });
+      setNote({ key: ++toastKeys, visible: true, expression: reactionFace({ kind: "skip" }), text: reactionLine({ kind: "skip" }, job.company), ms: REACTION_MS });
     }
     // In the skipped view a left swipe keeps the job skipped: there is nothing new to save.
     if (!(view === "skipped" && direction === "left")) void send(job, direction, toastKey);
@@ -458,21 +489,27 @@ export function SwipeDeck({
     }, REACTION_MS);
     return () => clearTimeout(timer);
   }, [reactingKey]);
-  const skipKey = skipNote?.visible ? skipNote.key : null;
+  const noteKey = note?.visible ? note.key : null;
+  const noteMs = note?.ms ?? REACTION_MS;
   useEffect(() => {
-    if (skipKey === null) return;
+    if (noteKey === null) return;
     const timer = setTimeout(() => {
-      setSkipNote((current) => (current && current.key === skipKey ? { ...current, visible: false } : current));
-    }, REACTION_MS);
+      setNote((current) => (current && current.key === noteKey ? { ...current, visible: false } : current));
+    }, noteMs);
     return () => clearTimeout(timer);
-  }, [skipKey]);
+  }, [noteKey, noteMs]);
+
+  // The nav's face says it (no toast of the feed's own); leaving the feed takes the words away.
+  const says = useMemo(() => sayFor(agent, note), [agent, note]);
+  useEffect(() => say(says), [says]);
+  useEffect(() => () => say(null), []);
 
   // The swipe hint (design/daily-reveal.html `teach`): when the cards first show (after the reveal, if one plays), the
   // top card sways towards Apply and Skip so it is clear it can be swiped. Once a day per device; never with reduced
   // motion. Marked in the timer, so a development double run of this effect still plays it once.
   const showingCards = !reveal && cards.length > 0;
 
-  // From 1024 px up the column (count, cards, buttons, the toast's slot) stays on screen beside the job's page, so the
+  // From 1024 px up the column (count, cards, buttons, the keys hint) stays on screen beside the job's page, so the
   // card gets the height that fits under where the column starts: the buttons never cover it, and nothing is cut off at
   // the bottom of a short window (1280x720). The start is taken at the top of the page, before the column sticks.
   const column = useRef<HTMLDivElement>(null);
@@ -532,50 +569,8 @@ export function SwipeDeck({
   const next = cards[1];
   const after = cards[2];
 
-  // The after-swipe card (an application's progress) sits in the slot under the top bar.
   const limited = Boolean(free && used >= free.perDay);
   const upgradeNode = upgrade ? <UpgradeSheet open={upgradeOpen} onOpenChange={setUpgradeOpen} reason={upgrade} /> : null;
-
-  // The after-swipe toasts: under the top bar on a phone; from 1024 px up in the slot under Skip and Apply, so they
-  // cover neither the job's page beside the deck nor the buttons (design/journey.html draws the reaction by the deck).
-  const toastsAt = (inSlot: boolean) => {
-    const hidden = inSlot ? "absolute inset-x-0 top-0" : "absolute inset-x-4 top-0";
-    return (
-      <>
-        {agent ? (
-          <AgentToast
-            company={agent.company}
-            stage={agent.stage}
-            status={agent.status}
-            error={agent.error}
-            detail={agent.detail}
-            href={agent.id ? `/applications/${agent.id}` : null}
-            visible={agent.visible}
-            reaction={agent.reacting ? { kind: "apply", score: agent.score } : null}
-            className={agent.visible ? undefined : hidden}
-          />
-        ) : null}
-        {skipNote ? (
-          <AgentToast
-            key={skipNote.key}
-            company=""
-            stage={0}
-            href={null}
-            visible={skipNote.visible}
-            reaction={{ kind: "skip" }}
-            className={skipNote.visible ? undefined : hidden}
-          />
-        ) : null}
-      </>
-    );
-  };
-  const toastShowing = Boolean(agent?.visible || skipNote?.visible);
-  const toastNode =
-    agent || skipNote ? (
-      <div className="fixed inset-x-0 top-[calc(max(12px,env(safe-area-inset-top))+52px)] z-40 mx-auto box-border flex w-full max-w-120 flex-col gap-2 px-4">
-        {toastsAt(false)}
-      </div>
-    ) : null;
 
   if (!top && view === "skipped") {
     return (
@@ -590,7 +585,6 @@ export function SwipeDeck({
             </Link>
           }
         />
-        {toastNode}
       </>
     );
   }
@@ -609,7 +603,6 @@ export function SwipeDeck({
             </Button>
           }
         />
-        {toastNode}
       </>
     );
   }
@@ -622,7 +615,6 @@ export function SwipeDeck({
           <div className="flex flex-1 flex-col justify-center px-5" aria-busy="true" aria-label="Loading more jobs">
             <JobCardSkeleton />
           </div>
-          {toastNode}
         </>
       );
     }
@@ -636,7 +628,6 @@ export function SwipeDeck({
           freePerDay={limited && free ? free.perDay : null}
           read={daily?.read ?? null}
         />
-        {toastNode}
       </>
     );
   }
@@ -665,7 +656,6 @@ export function SwipeDeck({
           {widenFilters}
         </SleepyEnd>
         {aside}
-        {toastNode}
       </div>
     );
   }
@@ -701,17 +691,9 @@ export function SwipeDeck({
           }}
         />
       </div>
-      {desktop ? (
-        <div className="relative -mt-4 flex min-h-16 flex-col gap-2">
-          {toastShowing ? null : <p className="m-0 pt-2 text-center type-meta text-muted-foreground">Use the left and right arrow keys to skip or apply.</p>}
-          {toastsAt(true)}
-        </div>
-      ) : (
-        <p className="m-0 hidden text-center type-meta text-muted-foreground md:block">Use the left and right arrow keys to skip or apply.</p>
-      )}
+      <p className="m-0 hidden text-center type-meta text-muted-foreground md:block">Use the left and right arrow keys to skip or apply.</p>
       </div>
       {desktop ? <JobPane key={top.id} job={top} href={jobHref(top.id, feedQuery)} /> : null}
-      {desktop ? null : toastNode}
       {upgradeNode}
     </div>
   );

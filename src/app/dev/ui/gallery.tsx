@@ -25,7 +25,9 @@ import { Callout, EmptyState, InfoNote, Row, SectionCard, TrustPanel } from "@/c
 import { DeckDoneArt, DeckEmptyArt, ResumeSketch, SignInArt } from "@/components/patterns/drawings";
 import { JobCard } from "@/components/patterns/job-card";
 import { StackCount, SwipeStage } from "@/components/patterns/swipe-stage";
-import { AgentToast } from "@/components/patterns/agent-toast";
+import { reactionFace, reactionLine } from "@/components/patterns/agent-toast";
+import { ProfileMenu } from "@/components/patterns/profile-menu";
+import { say, type Say } from "@/components/wingman-says";
 import { AgentStatus } from "@/components/patterns/agent-status";
 import { SignInStreamDemo } from "./sign-in-stream-demo";
 import { FaceLogo, WingmanFace, type Expression } from "@/components/brand/face";
@@ -316,6 +318,35 @@ const DECK = [
   { ...JOB, company: "Lumen Pay", role: "Site Reliability Engineer", board: "Greenhouse", score: 69 },
 ].map((card, index) => ({ id: `demo-${index}`, card: { ...card, detailHref: "#" } }));
 
+// Each of Wingman's lines after a swipe, said by the nav's icon (the bars above): press one to hear it.
+const SAYS: Say[] = [
+  { key: 1, expression: reactionFace({ kind: "apply", score: 88 }), text: reactionLine({ kind: "apply", score: 88 }, "Lumen Pay"), detail: "Getting ready to apply" },
+  { key: 2, expression: reactionFace({ kind: "apply", score: 82 }), text: reactionLine({ kind: "apply", score: 82 }, "Kite Analytics"), detail: "Getting ready to apply" },
+  { key: 3, expression: reactionFace({ kind: "apply", score: 72 }), text: reactionLine({ kind: "apply", score: 72 }, "Tessera"), detail: "Getting ready to apply" },
+  { key: 4, expression: reactionFace({ kind: "skip" }), text: reactionLine({ kind: "skip" }, "") },
+  { key: 5, expression: "read", text: "On it. Filling Barclays' form.", detail: "Reading the application form", href: "#", action: "View" },
+  { key: 6, expression: "happy", text: "Sent to Lumen Pay.", detail: "Your agent submitted it", href: "#", action: "View" },
+  { key: 7, expression: "think", tone: "needs", text: "Lumen Pay", detail: "One question only you can answer", href: "#", action: "Answer" },
+  { key: 8, expression: "sad", tone: "failed", text: "Didn't go through.", detail: "Below your match threshold · Lumen Pay", href: "#", action: "View" },
+  { key: 9, expression: "sleepy", text: "That's today's free applications.", detail: "This job is kept for you." },
+  { key: 10, expression: "sad", text: "I'm busy right now.", detail: "Several applications are on the way. Swipe again in a minute." },
+];
+
+function SaysDemo() {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {SAYS.map((line) => (
+        <Button key={line.key} variant="line" size="md" onClick={() => say({ ...line, key: Date.now() })}>
+          {line.expression}
+        </Button>
+      ))}
+      <Button variant="plain" size="md" onClick={() => say(null)}>
+        Quiet
+      </Button>
+    </div>
+  );
+}
+
 function DeckDemo() {
   const [cards, setCards] = useState(DECK);
   const [opened, setOpened] = useState<string | null>(null);
@@ -350,6 +381,13 @@ function Patterns() {
         </Section>
         <Section title="Tab bar">
           <div className="-mx-5"><AppNav size="sm" placement="static" current="/feed" /></div>
+        </Section>
+        <Section title="Pro (design/journey.html .pro)">
+          <ShellProvider value={{ name: "Aarav Kumar", email: "aarav.kumar@email.com", signOut: <Button variant="plain" size="row" className="w-full">Sign out</Button>, pro: true }}>
+            <div className="-mx-5"><AppNav size="sm" placement="static" current="/feed" /></div>
+            <div className="flex"><UsagePill sent={18} used={18} cap={100} pro /></div>
+            <div className="flex justify-end"><ProfileMenu align="right" /></div>
+          </ShellProvider>
         </Section>
         <Section title="Sent moment">
           <SentDemo />
@@ -403,16 +441,8 @@ function Patterns() {
         <Section title="Swipe deck">
           <DeckDemo />
         </Section>
-        <Section title="After-swipe toast">
-          <AgentToast company="Lumen Pay" stage={0} href={null} visible reaction={{ kind: "apply", score: 88 }} />
-          <AgentToast company="Kite Analytics" stage={0} href={null} visible reaction={{ kind: "apply", score: 84 }} />
-          <AgentToast company="Tessera" stage={0} href={null} visible reaction={{ kind: "apply", score: 72 }} />
-          <AgentToast company="" stage={0} href={null} visible reaction={{ kind: "skip" }} />
-          <AgentToast company="Lumen Pay" stage={0} href={null} visible />
-          <AgentToast company="Lumen Pay" stage={1} status="inspecting" href="#" visible />
-          <AgentToast company="Lumen Pay" stage={3} status="submitted" href="#" visible />
-          <AgentToast company="Lumen Pay" stage={1} status="needs_input" href="#" visible />
-          <AgentToast company="Lumen Pay" stage={1} status="blocked" error="min_match_score" href="#" visible />
+        <Section title="Wingman says (the nav's icon, no toast)">
+          <SaysDemo />
         </Section>
         <Section title="Agent at work">
           <AgentStatus text="Getting ready to apply" />

@@ -49,9 +49,10 @@ export function BackTopBar({ href, label, backLabel, className }: { href: string
  */
 /** "18 sent today": applications submitted today. Near the cap, what is left of it, counted like the daily-cap rule
  * (`used`: started today and not held back), with a small bar. */
-export function UsagePill({ sent, used, cap }: { sent: number; used: number; cap: number }) {
+export function UsagePill({ sent, used, cap, pro = false }: { sent: number; used: number; cap: number; pro?: boolean }) {
   const percent = cap > 0 ? Math.min(100, Math.round((used / cap) * 100)) : 0;
-  const near = cap - used <= 5;
+  // Pro (design/journey.html `.pro .use`): "N sent today · Pro", no cap bar.
+  const near = !pro && cap - used <= 5;
   return (
     <div
       data-daily-usage=""
@@ -60,7 +61,7 @@ export function UsagePill({ sent, used, cap }: { sent: number; used: number; cap
     >
       <span className="type-meta font-semibold">
         <SentCount initial={sent} />
-        <span className="font-medium text-muted-foreground"> {near ? (used >= cap ? "sent · done for today" : `sent · ${cap - used} left`) : "sent today"}</span>
+        <span className="font-medium text-muted-foreground"> {near ? (used >= cap ? "sent · done for today" : `sent · ${cap - used} left`) : pro ? "sent today · Pro" : "sent today"}</span>
       </span>
       <span className="sr-only">{used >= cap ? ". Daily limit reached." : ""}</span>
       {near ? (
