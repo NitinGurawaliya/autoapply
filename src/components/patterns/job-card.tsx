@@ -194,7 +194,7 @@ export function JobCard({ job, stamps }: { job: JobCardData; stamps?: ReactNode 
         <div className="flex items-end gap-2">
           <WingmanFace expression={long ? "side" : "idle"} size={32} />
           <div className="min-w-0 flex-1 rounded-control rounded-bl-xs bg-sunk px-3 py-2.5 text-sm leading-snug" data-wingman-line="">
-            <p className="m-0 line-clamp-3 text-pretty [@media(min-height:761px)_and_(max-height:790px)]:line-clamp-2 [@media(max-height:760px)]:line-clamp-1" title={why}>{why}</p>
+            <p className="m-0 line-clamp-3 text-pretty [@media(min-height:761px)_and_(max-height:790px)]:line-clamp-2 [@media(max-height:760px)_and_(min-width:1024px)]:line-clamp-2 [@media(max-height:760px)_and_(max-width:1023px)]:line-clamp-1" title={why}>{why}</p>
             <p className="m-0">
               {fields !== null ? (
                 <>
