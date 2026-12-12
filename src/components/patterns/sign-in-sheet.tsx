@@ -2,28 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { WingmanFace } from "@/components/brand/face";
 import { digitsOf, Message, sendProblem, shown, Spinner, verifyProblem, type Problem } from "@/components/account/phone-code-form";
 import { Button } from "@/components/ui/button";
-import { Chip } from "@/components/ui/chip";
 import { FieldLabel, InputBox } from "@/components/ui/field";
 import { OtpInput } from "@/components/ui/otp-input";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
-/** What the sheet's first step pre-fills: the guest's answers saved earlier, or empty. */
-export type SheetAnswers = { notice_period: string; expected_ctc: string };
-
-// Notice period in days, as the guest answers route takes it ("Now" is 0); the journey's four (TDD 5).
-const NOTICE = [
-  { label: "Now", value: "0" },
-  { label: "30 days", value: "30" },
-  { label: "60 days", value: "60" },
-  { label: "90 days", value: "90" },
-];
-const PAY = /^\d{1,4}(\.\d{1,2})?$/;
-
-type Step = "answers" | "number" | "code";
+type Step = "number" | "code";
 
 /** The claim's refusals after a good code (docs/journey/TDD.md 4.6 step 3, 4.10), on top of the phone form's own. */
 function claimProblem(error: string, triesLeft?: number): Problem {
@@ -43,37 +29,37 @@ function Tick() {
 }
 
 /**
- * The sign-in sheet (D5b; `design/journey.html` "Two things, once" and `#sIn`; docs/journey/TDD.md 4.6, 5): a guest's
- * first swipe asks notice and expected pay (PUT /api/guest/answers), then the number and the 6-digit code on WhatsApp
- * (POST /api/auth/phone/start, /verify). The verify claims the guest into the account and the deck opens signed in.
- * Current pay is not asked here. The number and the code live in this component's state only, never stored or logged.
- * Dismissing it goes back to the cards. Bottom sheet on a phone, centred at 1024 px and up as the prototype draws it.
+ * The sign-in sheet (D5; `design/journey.html` `#sIn`; docs/journey/TDD.md 4.6, 5): a guest's first Apply in the feed
+ * (or the nav's Sign in) asks the number and the 6-digit code on WhatsApp (POST /api/guest/intent for the claim intent,
+ * then /api/auth/phone/start, /verify). The verify claims the guest into the account; the signed-in feed then asks
+ * "Two things, once" and sends the pending job. The number and the code live in this component's state only, never
+ * stored or logged. Dismissing it goes back to the cards. Bottom sheet on a phone, centred at 1024 px and up as the
+ * prototype draws it.
  */
 export function SignInSheet({
   open,
   onOpenChange,
   matches,
-  answers: initial,
+  pending = null,
   googleSignIn = null,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** "Your resume and your N matches come with you." */
   matches: number;
-  answers: SheetAnswers;
+  /** The job the Apply wanted: "Then X's application goes out." */
+  pending?: { company: string } | null;
   /** "Signed up with Google before?" while the move is open (TDD 4.6 step 5): a server action, kept with the guest cookie. */
   googleSignIn?: (() => Promise<void>) | null;
 }) {
-  const [step, setStep] = useState<Step>("answers");
-  const [notice, setNotice] = useState(NOTICE.some((option) => option.value === initial.notice_period) ? initial.notice_period : "");
-  const [pay, setPay] = useState(initial.expected_ctc);
+  const [step, setStep] = useState<Step>("number");
   const [digits, setDigits] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem>(null);
   const [limited, setLimited] = useState(false);
   const [expired, setExpired] = useState(false);
-  // The claim intent the two answers return (api/guest/answers): sent with the code, so this sign-in claims the guest.
+  // The claim intent Send code asks for first (api/guest/intent): sent with the code, so this sign-in claims the guest.
   const [claim, setClaim] = useState<string | null>(null);
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
@@ -97,37 +83,26 @@ export function SignInSheet({
     setStep(next);
   }
 
-  async function saveAnswers() {
-    if (busy) return;
-    const amount = pay.trim();
-    if (!notice || !PAY.test(amount)) {
-      setProblem({ text: !notice ? "Pick your notice period." : "Enter your expected pay in lakh, like 18 or 12.5.", tone: "error" });
-      return;
-    }
-    setBusy(true);
-    setProblem(null);
-    const response = await fetch("/api/guest/answers", {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ notice_period: notice, expected_ctc: amount }),
-    }).catch(() => null);
-    setBusy(false);
+  /** The claim intent for this sign-in (and the acknowledgements the sheet's line asks); null when it failed. */
+  async function intent(): Promise<string | null> {
+    if (claim) return claim;
+    const response = await fetch("/api/guest/intent", { method: "POST" }).catch(() => null);
     if (response?.status === 401) {
       // The guest was deleted (its day is up): the upload says so.
       window.location.replace("/onboarding/resume");
-      return;
+      return null;
     }
     if (response?.status === 429) {
-      setProblem({ text: "Too many changes just now. Try again in a minute.", tone: "plain" });
-      return;
+      setProblem({ text: "Too many tries just now. Try again in a minute.", tone: "plain" });
+      return null;
     }
     const saved = response?.ok ? ((await response.json().catch(() => null)) as { claim?: string | null } | null) : null;
     if (!saved?.claim) {
       setProblem({ text: "That didn't go through. Try again.", tone: "error" });
-      return;
+      return null;
     }
     setClaim(saved.claim);
-    go("number");
+    return saved.claim;
   }
 
   async function send() {
@@ -138,6 +113,10 @@ export function SignInSheet({
     }
     setBusy(true);
     setProblem(null);
+    if (!(await intent())) {
+      setBusy(false);
+      return;
+    }
     try {
       const response = await fetch("/api/auth/phone/start", {
         method: "POST",
@@ -184,11 +163,11 @@ export function SignInSheet({
         window.location.assign(body.next ?? "/feed");
         return;
       }
-      // The sheet sat open past its hour: the code was not used; the two answers again give a fresh intent.
+      // The sheet sat open past its hour: the code was not used; a new code asks for a fresh intent.
       if (body.error === "claim_expired") {
         setClaim(null);
-        setStep("answers");
-        setProblem({ text: "That took a while. Check these two and continue again.", tone: "plain" });
+        setStep("number");
+        setProblem({ text: "That took a while. Send a new code.", tone: "plain" });
         setBusy(false);
         return;
       }
@@ -202,7 +181,7 @@ export function SignInSheet({
     }
   }
 
-  const title = step === "answers" ? "Two things, once" : step === "number" ? "Sign in with your WhatsApp number" : "Check WhatsApp";
+  const title = step === "number" ? "Sign in with your WhatsApp number" : "Check WhatsApp";
 
   return (
     <Sheet
@@ -220,71 +199,12 @@ export function SignInSheet({
         )}
       >
         <div className="mt-4.5 flex flex-col lg:mt-0">
-          {step === "answers" ? (
-            <>
-              <p className="m-0 mb-3.5 flex items-center gap-2.5 type-body text-muted-foreground">
-                <WingmanFace expression="idle" size={30} />
-                <span>Almost every form asks these.</span>
-              </p>
-              <SheetTitle className="m-0 type-heading">{title}</SheetTitle>
-              <SheetDescription className="m-0 mt-1.5 type-body text-muted-foreground">Then your WhatsApp number, and you&apos;re in.</SheetDescription>
-              <form
-                className="contents"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void saveAnswers();
-                }}
-              >
-                <fieldset className="m-0 mt-5 border-0 p-0">
-                  <legend className="mb-2.5 p-0 type-body font-semibold">Notice period</legend>
-                  <div className="grid grid-cols-4 gap-2">
-                    {NOTICE.map((option) => (
-                      <Chip
-                        key={option.value}
-                        shape="block"
-                        className="h-12 px-1"
-                        selected={notice === option.value}
-                        onClick={() => {
-                          setNotice(option.value);
-                          setProblem(null);
-                        }}
-                      >
-                        {option.label}
-                      </Chip>
-                    ))}
-                  </div>
-                </fieldset>
-                <FieldLabel htmlFor="sheet-pay" className="mt-5 mb-2.5 block type-body font-semibold">
-                  Expected pay, a year
-                </FieldLabel>
-                <InputBox
-                  id="sheet-pay"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  prefix="₹"
-                  suffix="lakh"
-                  placeholder="18"
-                  value={pay}
-                  onChange={(event) => {
-                    setPay(event.target.value.replace(/[^\d.]/g, "").slice(0, 7));
-                    setProblem(null);
-                  }}
-                />
-                <p className="m-0 mt-4 flex items-center gap-2.5 rounded-control bg-sunk px-3.5 py-3 type-meta">
-                  <Tick />I never guess your pay or notice period. I reuse these.
-                </p>
-                <p className="m-0 mt-2.5 type-meta text-muted-foreground">By continuing, you let me tick the privacy and &ldquo;my answers are true&rdquo; boxes on your applications.</p>
-                <Message problem={problem} />
-                <Button type="submit" variant="primary" size="xl" className="mt-5 w-full" aria-busy={busy || undefined} disabled={busy}>
-                  {busy ? <Spinner /> : null}
-                  {busy ? "Saving" : "Continue"}
-                </Button>
-              </form>
-            </>
-          ) : step === "number" ? (
+          {step === "number" ? (
             <>
               <SheetTitle className="m-0 type-heading text-balance">{title}</SheetTitle>
-              <SheetDescription className="m-0 mt-1.5 type-body text-muted-foreground">We send a 6-digit code to WhatsApp. No password.</SheetDescription>
+              <SheetDescription className="m-0 mt-1.5 type-body text-pretty text-muted-foreground">
+                We send a 6-digit code to WhatsApp. No password.{pending ? ` Then ${pending.company}'s application goes out.` : null}
+              </SheetDescription>
               {/* Said before the number, not after (security review, 12 Dec): an account's resume is never replaced unseen. */}
               <p className="m-0 mt-4 flex items-center gap-3 rounded-control bg-sunk px-3.5 py-3 type-meta">
                 <Tick />
@@ -323,6 +243,8 @@ export function SignInSheet({
                   }}
                 />
                 <Message problem={problem} />
+                {/* The acknowledgements ask (owner, 12 Dec, ARCHITECTURE 6.18): visible above Send code, which saves it. */}
+                <p className="m-0 mt-3 type-meta text-muted-foreground">By continuing, you let me tick the privacy and &ldquo;my answers are true&rdquo; boxes on your applications.</p>
                 <Button type="submit" variant="primary" size="xl" className="mt-4 w-full" disabled={limited} aria-busy={busy || undefined}>
                   {busy ? <Spinner /> : null}
                   {busy ? "Sending code" : "Send code"}
@@ -339,9 +261,6 @@ export function SignInSheet({
                 </Link>{" "}
                 and to messages from Wingman on WhatsApp.
               </p>
-              <Button type="button" variant="quiet" size="text" className="self-start" onClick={() => go("answers")}>
-                Change notice or pay
-              </Button>
               {googleSignIn ? (
                 <form className="mt-2 border-t border-line pt-3" action={googleSignIn}>
                   <p className="m-0 type-meta text-muted-foreground">Signed up with Google before?</p>

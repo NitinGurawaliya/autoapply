@@ -50,7 +50,7 @@ const DECK_BOTTOM_PX = 16;
 /** The day (YYYY-MM-DD, local) this device last played the swipe hint. */
 const HINT_KEY = "wingman:swipe-hint";
 
-function cardData(job: FeedJob, query: string): JobCardData {
+function cardData(job: FeedJob, query: string, guest = false): JobCardData {
   return {
     company: job.company,
     role: job.title,
@@ -67,7 +67,8 @@ function cardData(job: FeedJob, query: string): JobCardData {
     board: boardLabel(job.source),
     logoUrl: job.logoUrl,
     isNew: job.isNew,
-    detailHref: jobHref(job.id, query),
+    // A guest has no job page (it needs an account): the card has no "See details", the pane beside it has the job.
+    detailHref: guest ? undefined : jobHref(job.id, query),
     learned: job.learnedNote,
     formFields: job.formFields ?? null,
   };
@@ -190,6 +191,7 @@ export function SwipeDeck({
   daily = null,
   free = null,
   aside,
+  guest = null,
 }: {
   jobs: FeedJob[];
   query: string;
@@ -205,6 +207,12 @@ export function SwipeDeck({
   aside?: ReactNode;
   /** Phase B (docs/payments/TDD.md 5.2): a Free user's allowance while Pro is switched on; null on Pro or off. */
   free?: { perDay: number; used: number } | null;
+  /**
+   * D5 (docs/journey/TDD.md 4.5, 4.6): a guest's deck, its own matches. Skip is saved on the guest (/api/guest/swipes);
+   * Apply never leaves the page: the card springs back and `onApply` opens the sign-in sheet with that job pending.
+   * No refill (more jobs need an account); `end` is what shows when the cards run out.
+   */
+  guest?: { onApply: (job: FeedJob) => void; end: ReactNode } | null;
 }) {
   // Cards decided this visit stay gone; in the skipped view only the applied ones (a skipped one belongs there).
   const [initial] = useState(() => jobs.filter((job) => !(view === "skipped" ? appliedThisVisit : swipedThisVisit).has(job.id)));
@@ -341,12 +349,17 @@ export function SwipeDeck({
   async function send(job: FeedJob, direction: "left" | "right", toastKey: number | null) {
     const hideToast = () => updateToast(toastKey, (current) => ({ ...current, visible: false }));
     try {
-      const response = await fetch("/api/swipes", {
+      const response = await fetch(guest ? "/api/guest/swipes" : "/api/swipes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jobId: job.id, direction }),
       });
       const body = (await response.json().catch(() => ({}))) as { blocked?: string; error?: string; applicationId?: string };
+      if (guest && response.status === 401) {
+        // The guest is gone (its day is up, or started over in another tab): the upload says so.
+        window.location.replace("/onboarding/resume");
+        return;
+      }
       if (response.status === 429) {
         // The queue is full. Nothing was saved, so the card goes back on top.
         putBack(job);
@@ -402,6 +415,8 @@ export function SwipeDeck({
   function swipe(direction: Direction) {
     const job = deck.current[0];
     if (!job) return;
+    // A guest's Apply is held by the stage (onHold) and never committed; this is only a guard.
+    if (guest && direction === "right") return;
     seen.current.add(job.id);
     swipedThisVisit.add(job.id);
     if (direction === "right") appliedThisVisit.add(job.id);
@@ -420,7 +435,7 @@ export function SwipeDeck({
     if (!(view === "skipped" && direction === "left")) void send(job, direction, toastKey);
     // Inside today's set the deck holds just the release: nothing is fetched until "4 more" (what follows the set is
     // fetched by loadRest above).
-    if (!set && deck.current.length <= REFILL_BELOW) void refill();
+    if (!set && !guest && deck.current.length <= REFILL_BELOW) void refill();
   }
 
   useEffect(() => {
@@ -572,6 +587,8 @@ export function SwipeDeck({
   const limited = Boolean(free && used >= free.perDay);
   const upgradeNode = upgrade ? <UpgradeSheet open={upgradeOpen} onOpenChange={setUpgradeOpen} reason={upgrade} /> : null;
 
+  if (!top && guest) return <>{guest.end}</>;
+
   if (!top && view === "skipped") {
     return (
       <>
@@ -677,23 +694,36 @@ export function SwipeDeck({
             Today&apos;s jobs
           </p>
         ) : (
-          <StackCount total={cards.length} label={view === "skipped" ? "you skipped" : pastSet ? "more that match you" : "in your feed"} />
+          <StackCount total={cards.length} label={guest ? "that fit you" : view === "skipped" ? "you skipped" : pastSet ? "more that match you" : "in your feed"} />
         )}
         <SwipeStage
           ref={stage}
-          top={{ id: top.id, source: top.source, card: cardData(top, feedQuery) }}
-          next={next ? { id: next.id, card: cardData(next, feedQuery) } : undefined}
-          after={after ? { id: after.id, card: cardData(after, feedQuery) } : undefined}
+          top={{ id: top.id, source: top.source, card: cardData(top, feedQuery, Boolean(guest)) }}
+          next={next ? { id: next.id, card: cardData(next, feedQuery, Boolean(guest)) } : undefined}
+          after={after ? { id: after.id, card: cardData(after, feedQuery, Boolean(guest)) } : undefined}
           onCommit={swipe}
-          onOpen={() => {
-            markOpenedFromFeed(top.id);
-            router.push(jobHref(top.id, feedQuery));
-          }}
+          onHold={
+            guest
+              ? (direction) => {
+                  if (direction !== "right") return false;
+                  guest.onApply(top);
+                  return true;
+                }
+              : undefined
+          }
+          onOpen={
+            guest
+              ? undefined
+              : () => {
+                  markOpenedFromFeed(top.id);
+                  router.push(jobHref(top.id, feedQuery));
+                }
+          }
         />
       </div>
       <p className="m-0 hidden text-center type-meta text-muted-foreground md:block">Use the left and right arrow keys to skip or apply.</p>
       </div>
-      {desktop ? <JobPane key={top.id} job={top} href={jobHref(top.id, feedQuery)} /> : null}
+      {desktop ? <JobPane key={top.id} job={top} href={guest ? undefined : jobHref(top.id, feedQuery)} /> : null}
       {upgradeNode}
     </div>
   );

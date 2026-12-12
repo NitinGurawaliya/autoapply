@@ -80,6 +80,9 @@ export const GUEST_READ_LIMITS = {
   fallback: { perGuest: 6, perAddress: 30 },
   profile: { perGuest: 60, perAddress: 300 },
   delete: { perGuest: 10, perAddress: 30 },
+  // The guest feed (12 Dec): its skips, and the posting beside the card from 1024 px.
+  swipe: { perGuest: 300, perAddress: 1000 },
+  about: { perGuest: 300, perAddress: 1000 },
 } as const;
 
 export type GuestRead = keyof typeof GUEST_READ_LIMITS;

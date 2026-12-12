@@ -34,8 +34,9 @@ export default auth(async (req) => {
   if (!signedIn) {
     // "/" is the landing page for a visitor; a signed-in user is sent on to the feed below.
     if (pathname === "/sign-in" || pathname === "/") return NextResponse.next();
-    // D5 (docs/journey/TDD.md 4.5): the resume first, signed out. The pages find the guest by its cookie themselves.
-    if (guestOnboardingEnabled() && (pathname === "/onboarding/resume" || pathname === "/onboarding/confirm")) return NextResponse.next();
+    // D5 (docs/journey/TDD.md 4.5): the resume first, signed out. The pages find the guest by its cookie themselves (no
+    // guest there: /sign-in or the upload). The guest feed (12 Dec): Discover and the Applications list, nothing under them.
+    if (guestOnboardingEnabled() && (pathname === "/onboarding/resume" || pathname === "/onboarding/confirm" || pathname === "/feed" || pathname === "/applications")) return NextResponse.next();
     const url = req.nextUrl.clone();
     url.pathname = "/sign-in";
     url.search = "";

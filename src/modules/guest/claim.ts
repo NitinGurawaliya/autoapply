@@ -19,7 +19,7 @@ import { guestTag } from "./token";
  *   createPhoneUser does, isTest from WHATSAPP_TEST_NUMBERS, the GuestSession gone). No row moves.
  * - The number has an account (`target`): the guest's resume replaces the target's (today's replace rules; read from the
  *   guest's profile, so no model call and the fixes carry), the sheet's two answers overwrite the target's, the guest's
- *   other answers fill only keys the target has none for; then the guest is deleted. The move runs outside the
+ *   other answers fill only keys the target has none for, its feed skips are copied; then the guest is deleted. The move runs outside the
  *   transaction (its writes use their own connections, which a held transaction would starve at connection_limit=1):
  *   the guest is marked `guest_claiming` first, so no other claim, cookie or sweep touches it meanwhile, and put back to
  *   `guest` if the move fails.
@@ -125,6 +125,9 @@ async function moveInto(guestUserId: string, targetId: string, saveResume: typeo
     if (!sheet && has.has(row.key)) continue;
     await upsertAnswer(targetId, { key: row.key, question: row.question, answer: row.answer, source: row.source as AnswerSource, context: (row.context ?? null) as never });
   }
+  // The guest feed's skips (TDD 4.6): the account keeps its own swipe where it has one for the same job.
+  const skips = await db.swipe.findMany({ where: { userId: guestUserId, direction: "left" }, select: { jobId: true, family: true, createdAt: true } });
+  if (skips.length > 0) await db.swipe.createMany({ data: skips.map((skip) => ({ userId: targetId, jobId: skip.jobId, direction: "left", family: skip.family, createdAt: skip.createdAt })), skipDuplicates: true });
   const saved = await saveResume(targetId, file.bytes, { profile: parsed, resumeText: profile.resumeText ?? "", usedFallback: false }, { emailLater: true });
   return saved.ok;
 }

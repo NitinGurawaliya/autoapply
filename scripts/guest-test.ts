@@ -5,6 +5,8 @@
 // a guest past 24 h is swept with every row gone; a claimed user is never swept; the upload limits refuse.
 // Security review (12 Dec): only the sheet's claim intent claims; an IPv6 /64 is one address; one failing guest does
 // not stop the sweep; the sweep never deletes an account a claim made meanwhile, nor a guest a claim is moving.
+// Guest feed (12 Dec): a guest reads its feed; its skips are kept and carry over on claim; a right swipe or an apply is
+// refused server-side; the pending job goes out after the claim through the normal swipe-right path; the limits hold.
 // npx tsx scripts/guest-test.ts   (GUEST_TEST_BASE=http://localhost:3000 for the HTTP check)
 import { randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -16,10 +18,12 @@ import { rateLimit } from "../src/lib/rate-limit";
 import { storage } from "../src/lib/storage";
 import { deleteAccount } from "../src/modules/account";
 import { upsert } from "../src/modules/answers";
-import { addressForLimits, allowGuestRead, allowGuestUpload, claimGuest, claimIntentValid, CLAIM_INTENT_SECONDS, createGuest, deleteGuest, GOOGLE_INTENT_SECONDS, googleIntentOk, GUEST_READ_LIMITS, GUEST_UPLOAD_MAX_BYTES, newClaimIntent, sweepGuests, uploadLengthOk } from "../src/modules/guest";
+import { addressForLimits, allowGuestRead, allowGuestUpload, claimGuest, guestSwipe, claimIntentValid, CLAIM_INTENT_SECONDS, createGuest, deleteGuest, GOOGLE_INTENT_SECONDS, googleIntentOk, GUEST_READ_LIMITS, GUEST_UPLOAD_MAX_BYTES, newClaimIntent, sweepGuests, uploadLengthOk } from "../src/modules/guest";
 import { SWEEP_FAIL_KEY } from "../src/modules/guest/sweep";
 import { sampleProfile } from "../src/modules/profile";
 import { saveParsedResume } from "../src/modules/profile/parseResume";
+import { guestMatches } from "../src/modules/jobs";
+import { swipeRight } from "../src/modules/apply/lifecycle";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail = "") {
@@ -309,6 +313,120 @@ async function main() {
     const retried = await claimGuest(mover.userId, { kind: "phone", phone: keeper });
     const movedProfile = await db.profile.findUnique({ where: { userId: kept.id }, select: { currentTitle: true } });
     check("re-review 3: the retry finishes the move", retried.ok && movedProfile?.currentTitle === "Mover Title", JSON.stringify(retried));
+
+    // 15. The guest feed (owner, 12 Dec): the real deck for a guest.
+    const browsing = await guestWithResume("feed");
+    users.push(browsing.userId);
+    const feed = await guestMatches(browsing.userId, true);
+    check("guest feed: a guest reads its feed (the deck's cards)", Boolean(feed && feed.jobs.length >= 3), String(feed?.jobs.length));
+    const [skipJob, keepJob, pendingJob] = feed?.jobs ?? [];
+    if (skipJob && keepJob && pendingJob) {
+      const skipped = await guestSwipe(browsing.userId, skipJob.id, "left");
+      const twice = await guestSwipe(browsing.userId, skipJob.id, "left");
+      const after = await guestMatches(browsing.userId, true);
+      check("guest feed: a skip is kept on the guest and leaves the feed", skipped.ok && !twice.ok && twice.error === "already_swiped" && !after?.jobs.some((job) => job.id === skipJob.id), JSON.stringify({ skipped, twice }));
+
+      const right = await guestSwipe(browsing.userId, pendingJob.id, "right");
+      const rows = await Promise.all([db.swipe.count({ where: { userId: browsing.userId, jobId: pendingJob.id } }), db.application.count({ where: { userId: browsing.userId } })]);
+      check("guest feed: a guest's right swipe is refused, nothing saved, no application", !right.ok && right.error === "sign_in_required" && rows[0] === 0 && rows[1] === 0, JSON.stringify({ right, rows }));
+      const guestRoute = readFileSync("src/app/api/guest/swipes/route.ts", "utf8");
+      const guestModule = readFileSync("src/modules/guest/swipes.ts", "utf8");
+      const proxy = readFileSync("src/proxy.ts", "utf8");
+      check(
+        "guest feed: no guest route reaches the apply path; the proxy opens /feed and /applications only, nothing under them",
+        !/swipeRight|modules\/apply/.test(guestRoute + guestModule) &&
+          /direction === "right"\) return NextResponse\.json\(\{ error: "sign_in_required" \}, \{ status: 403 \}\)/.test(guestRoute) &&
+          /pathname === "\/feed" \|\| pathname === "\/applications"\)\) return NextResponse\.next\(\)/.test(proxy) &&
+          !/startsWith\("\/(feed|applications)/.test(proxy),
+      );
+
+      // Claimed into a new number: the guest is the account, so its skips are the account's.
+      const feedPhone = phone();
+      const claimedFeed = await claimGuest(browsing.userId, { kind: "phone", phone: feedPhone });
+      check("guest feed: skips carry over on claim (new number)", claimedFeed.ok && (await db.swipe.count({ where: { userId: browsing.userId, jobId: skipJob.id, direction: "left" } })) === 1);
+      // "Two things, once", then Send it: the normal swipe-right path (governance and all), for the account. No real
+      // queue: a stand-in enqueue, so nothing goes to the worker.
+      let queued = "";
+      const sent = await swipeRight(claimedFeed.ok ? claimedFeed.userId : browsing.userId, pendingJob.id, async (applicationId) => {
+        queued = applicationId;
+        return `guest-test-${stamp}`;
+      });
+      const application = sent.ok ? await db.application.findUnique({ where: { id: sent.applicationId }, select: { userId: true, jobId: true } }) : null;
+      check(
+        "guest feed: after the claim the pending job is applied through the normal swipe-right path",
+        sent.ok && queued === sent.applicationId && application?.userId === browsing.userId && application.jobId === pendingJob.id,
+        JSON.stringify(sent),
+      );
+
+      // Claimed into an existing number: the guest's skips are copied; the account's own swipe on the same job stays.
+      const mover2 = await guestWithResume("feed-move");
+      users.push(mover2.userId);
+      const holder2Phone = phone();
+      const holder2 = await db.user.create({ data: { email: placeholderEmail(), createdVia: "phone_web", whatsapp: { create: { phone: holder2Phone, source: "phone_code", consentAt: new Date(), linkedAt: new Date() } } } });
+      users.push(holder2.id);
+      await saveParsedResume(holder2.id, pdf("holder2"), { profile: { ...sampleProfile, email: `holder2-${stamp}@example.org` }, resumeText: "holder2", usedFallback: false });
+      await db.swipe.create({ data: { userId: holder2.id, jobId: keepJob.id, direction: "right" } });
+      await guestSwipe(mover2.userId, skipJob.id, "left");
+      await guestSwipe(mover2.userId, keepJob.id, "left");
+      const moved2 = await claimGuest(mover2.userId, { kind: "phone", phone: holder2Phone });
+      const holderSwipes = await db.swipe.findMany({ where: { userId: holder2.id }, select: { jobId: true, direction: true } });
+      check(
+        "guest feed: skips carry over on claim (existing number), the account's own swipe kept",
+        moved2.ok && holderSwipes.some((row) => row.jobId === skipJob.id && row.direction === "left") && holderSwipes.some((row) => row.jobId === keepJob.id && row.direction === "right") && holderSwipes.length === 2,
+        JSON.stringify({ moved2, holderSwipes }),
+      );
+    } else {
+      check("guest feed: enough open jobs for the guest feed checks", false, String(feed?.jobs.length));
+    }
+
+    // The guest feed's limits (skips and the posting beside the card), counted as rateLimit does, in memory.
+    const counts = new Map<string, number>();
+    const memory = async (key: string, max: number) => {
+      const n = (counts.get(key) ?? 0) + 1;
+      counts.set(key, n);
+      return n > max ? { ok: false as const, retryAfterSeconds: 60 } : { ok: true as const, retryAfterSeconds: 0 };
+    };
+    const skips = [];
+    for (let i = 0; i <= GUEST_READ_LIMITS.swipe.perGuest; i++) skips.push(await allowGuestRead("swipe", { guestUserId: "g-feed", ip: null }, { allow: memory, ns }));
+    check(`guest feed: a guest's skips are refused after ${GUEST_READ_LIMITS.swipe.perGuest} an hour`, skips.slice(0, -1).every((r) => r.ok) && !skips[skips.length - 1].ok);
+    const abouts = [];
+    for (let i = 0; i <= GUEST_READ_LIMITS.about.perAddress; i++) abouts.push(await allowGuestRead("about", { guestUserId: `g-about-${i}`, ip: "203.0.113.9" }, { allow: memory, ns }));
+    check(`guest feed: one address's postings are refused after ${GUEST_READ_LIMITS.about.perAddress} an hour`, abouts.slice(0, -1).every((r) => r.ok) && !abouts[abouts.length - 1].ok);
+    const aboutAction = readFileSync("src/app/(app)/feed/job-about.ts", "utf8");
+    const guestSwipesRoute = readFileSync("src/app/api/guest/swipes/route.ts", "utf8");
+    check(
+      "guest feed: the skip route and the posting call their limits; the cards come from the limited matches route",
+      /allowGuestRead\("swipe"/.test(guestSwipesRoute) && /allowGuestRead\("about"/.test(aboutAction) && /sameOrigin\(req\)/.test(guestSwipesRoute) && /\/api\/guest\/matches/.test(readFileSync("src/app/(app)/feed/guest-feed.tsx", "utf8")),
+    );
+
+    // Over HTTP, with a dev server: the same refusals at the routes and the pages.
+    if (base && feed?.jobs[0]) {
+      const live = await guestWithResume("http");
+      users.push(live.userId);
+      const cookie = `wm_guest=${live.token}`;
+      const post = (path: string, body: unknown, origin?: string) =>
+        fetch(`${base}${path}`, { method: "POST", redirect: "manual", headers: { "Content-Type": "application/json", Cookie: cookie, ...(origin ? { Origin: origin } : {}) }, body: JSON.stringify(body) });
+      const get = (path: string) => fetch(`${base}${path}`, { redirect: "manual", headers: { Cookie: cookie } });
+      const job = feed.jobs[0].id;
+      const statuses = {
+        matches: (await get("/api/guest/matches?fallback=1")).status,
+        right: (await post("/api/guest/swipes", { jobId: job, direction: "right" })).status,
+        swipes: (await post("/api/swipes", { jobId: job, direction: "right" })).status,
+        foreign: (await post("/api/guest/swipes", { jobId: job, direction: "left" }, "https://evil.example")).status,
+        left: (await post("/api/guest/swipes", { jobId: job, direction: "left" })).status,
+        again: (await post("/api/guest/swipes", { jobId: job, direction: "left" })).status,
+        feedPage: (await get("/feed")).status,
+        appsPage: (await get("/applications")).status,
+        appPage: (await get("/applications/anything")).status,
+        account: (await get("/account")).status,
+        answers: (await get("/answers")).status,
+        pro: (await get("/pro")).status,
+      };
+      check("guest feed (HTTP): the guest reads its feed; right is 403, /api/swipes 401, another site's Origin 403; Skip saved once", statuses.matches === 200 && statuses.right === 403 && statuses.swipes === 401 && statuses.foreign === 403 && statuses.left === 200 && statuses.again === 409, JSON.stringify(statuses));
+      check("guest feed (HTTP): /feed and /applications open; an application, Account, Answers and Pro redirect", statuses.feedPage === 200 && statuses.appsPage === 200 && [statuses.appPage, statuses.account, statuses.answers, statuses.pro].every((code) => code === 307), JSON.stringify(statuses));
+    } else {
+      console.log("skip guest feed HTTP checks (no GUEST_TEST_BASE)");
+    }
   } finally {
     await db.rateEvent.deleteMany({ where: { key: { startsWith: ns } } });
     await db.rateEvent.deleteMany({ where: { key: { in: users.map((id) => `${SWEEP_FAIL_KEY}${id}`) } } });

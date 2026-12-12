@@ -115,6 +115,11 @@ export function sameOrigin(req: Request) {
  * for a host behind a proxy that overwrites them). A route handler has no socket address to fall back on.
  */
 export function requestAddress(req: Request) {
+  return addressFromHeaders(req.headers);
+}
+
+/** The same, from a server action's or a page's headers(). */
+export function addressFromHeaders(headers: Headers) {
   if (process.env.VERCEL !== "1" && process.env.TRUST_PROXY_HEADERS !== "1") return null;
-  return req.headers.get("x-real-ip")?.trim() || req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
+  return headers.get("x-real-ip")?.trim() || headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
 }

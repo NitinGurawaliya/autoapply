@@ -33,6 +33,7 @@ export function SwipeStage({
   after,
   onCommit,
   onOpen,
+  onHold,
   ref,
 }: {
   top: { id: string; source?: string; card: JobCardData };
@@ -41,6 +42,11 @@ export function SwipeStage({
   after?: { id: string; card: JobCardData };
   onCommit: (direction: Direction) => void;
   onOpen?: () => void;
+  /**
+   * A guest's Apply (D5, design/journey.html `swipe()`): true holds the card, which springs back to the centre and is not
+   * committed; the caller opens the sign-in sheet instead.
+   */
+  onHold?: (direction: Direction) => boolean;
   ref?: Ref<SwipeStageHandle>;
 }) {
   const x = useMotionValue(0);
@@ -64,6 +70,11 @@ export function SwipeStage({
 
   function fling(direction: Direction) {
     if (leaving.current) return;
+    if (onHold?.(direction)) {
+      void animate(x, 0, transition.cardReturn);
+      void animate(rotate, 0, transition.cardReturn);
+      return;
+    }
     leaving.current = true;
     const sign = direction === "right" ? 1 : -1;
     void animate(rotate, sign * physics.exitRotate, transition.cardExit);

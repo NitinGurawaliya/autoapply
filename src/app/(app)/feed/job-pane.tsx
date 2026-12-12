@@ -14,7 +14,7 @@ import { jobAbout, type JobAbout } from "./job-about";
  * sections as the job page (/jobs/[id]), from the feed item the card already holds; the posting's text is fetched
  * when the card comes to the top. Skip and Apply stay with the card.
  */
-export function JobPane({ job, href }: { job: FeedJob; href: string }) {
+export function JobPane({ job, href }: { job: FeedJob; href?: string }) {
   // undefined: loading; null: could not be loaded.
   const [about, setAbout] = useState<JobAbout | null | undefined>(undefined);
   useEffect(() => {
@@ -64,9 +64,11 @@ export function JobPane({ job, href }: { job: FeedJob; href: string }) {
         ) : about === null ? (
           <p className="m-0 type-body text-muted-foreground">
             The description didn&apos;t load.{" "}
-            <Link href={href} className="font-medium text-foreground underline decoration-1 underline-offset-4">
-              Open the job&apos;s page
-            </Link>
+            {href ? (
+              <Link href={href} className="font-medium text-foreground underline decoration-1 underline-offset-4">
+                Open the job&apos;s page
+              </Link>
+            ) : null}
           </p>
         ) : about.blocks.length === 0 ? (
           <p className="m-0 type-body leading-relaxed text-muted-foreground">The company did not post a description. The full posting is on {about.board ?? "their site"}.</p>

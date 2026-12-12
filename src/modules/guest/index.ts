@@ -7,4 +7,5 @@ export { createGuest, isGuest, GUEST_CLAIMING, GUEST_DELETING, GUEST_HOURS, type
 export { addressForLimits, allowGuestRead, allowGuestSave, GUEST_READ_LIMITS, allowGuestUpload, countFirstUpload, guestAddressKey, GUEST_UPLOAD_MAX_BYTES, uploadLengthOk, type UploadVerdict } from "./limits";
 export { claimGuest, SHEET_KEYS, type ClaimResult, type ClaimTarget } from "./claim";
 export { deleteGuest, expiredGuests, sweepGuests, type DeleteGuestResult } from "./sweep";
+export { guestSwipe, type GuestSwipeResult } from "./swipes";
 export { claimIntentValid, CLAIM_INTENT_SECONDS, GOOGLE_INTENT_SECONDS, googleIntentOk, guestTag, guestTokenHash, newClaimIntent, newGuestToken } from "./token";
