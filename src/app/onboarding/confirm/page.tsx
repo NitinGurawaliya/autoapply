@@ -116,7 +116,8 @@ export default async function ConfirmPage({ searchParams }: { searchParams: Prom
                   "use server";
                   // The claim intent is bound to this one OAuth flow: a cookie, and the same value in the flow's own
                   // redirect, where the claim happens (api/guest/claim). A cancelled flow never gets there.
-                  const current = await currentGuest();
+                  // Someone already signed in never gets a claim intent: the claim follows a fresh Google sign-in only.
+                  const current = (await getCurrentUser()) ? null : await currentGuest();
                   const intent = current ? await setClaimIntentCookie(current) : null;
                   await signIn("google", { redirectTo: intent ? `/api/guest/claim?c=${encodeURIComponent(intent)}` : "/add-number" });
                 }
