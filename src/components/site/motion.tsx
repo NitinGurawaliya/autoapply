@@ -121,3 +121,27 @@ export function MoodFace({ size, rest = "idle" }: { size: number; rest?: Express
   const mood = useContext(Mood);
   return <WingmanFace size={size} expression={mood ?? rest} />;
 }
+
+/**
+ * The public header's bar, fixed at the top with a spacer of its resting height in the page, so it can shrink without
+ * moving the page. Past 24 px of scroll it sets data-scrolled, which the bar's own classes style (site-header.tsx).
+ */
+export function ShrinkBar({ className, children }: { className?: string; children: ReactNode }) {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const read = () => setScrolled(window.scrollY > 24);
+    read();
+    window.addEventListener("scroll", read, { passive: true });
+    return () => window.removeEventListener("scroll", read);
+  }, []);
+  return (
+    <>
+      <div aria-hidden="true" className="h-18" />
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex justify-center px-3 pt-3">
+        <header data-scrolled={scrolled} className={cn("pointer-events-auto", className)}>
+          {children}
+        </header>
+      </div>
+    </>
+  );
+}
