@@ -2,11 +2,13 @@ import Link from "next/link";
 import { cn } from "cn";
 import { FaceLogo } from "@/components/brand/face";
 import { buttonVariants } from "@/components/ui/button";
+import { ShrinkBar } from "@/components/site/motion";
 import { guestOnboardingEnabled } from "@/lib/guest-gate";
 
-// The public site's header (design/journey.html Landing, D3): one rounded bar, 1140 wide at most, that stays 12 px from
-// the top over the page, frosted. The face and the name, three links, Sign in, and the one action. On a phone only the
-// name and the action are left.
+// The public site's header (design/journey.html Landing, D3): one rounded, frosted bar, 1140 wide at most, 12 px from
+// the top. Scrolled down (owner, 12 Dec) it draws in: 60 to 48 high, 1140 to 880 wide, a firmer fill and shadow; back at
+// the top it opens again. Fixed over a spacer (ShrinkBar), so the page never moves; still under reduced motion. The face
+// and the name, three links, Sign in, and the one action; on a phone only the name and the action.
 
 const NAV = [
   { href: "/#how", label: "How it works" },
@@ -16,8 +18,14 @@ const NAV = [
 
 export function SiteHeader() {
   return (
-    <header className="sticky top-3 z-20 mx-auto mt-3 flex h-15 w-[calc(100%-1.5rem)] max-w-285 items-center gap-6 rounded-full bg-background/85 pr-2 pl-4.5 shadow-soft ring-1 ring-line backdrop-blur-md">
-      <Link href="/" aria-label="Wingman, home" className="flex items-center text-foreground">
+    <ShrinkBar
+      className={cn(
+        "group/bar flex h-15 w-full max-w-285 items-center gap-6 rounded-full bg-background/80 pr-2 pl-4.5 shadow-soft ring-1 ring-line backdrop-blur-md",
+        "transition-[height,max-width,padding,background-color,box-shadow] duration-300 ease-calm motion-reduce:transition-none",
+        "data-[scrolled=true]:h-12 data-[scrolled=true]:max-w-220 data-[scrolled=true]:bg-background/95 data-[scrolled=true]:pr-1.5 data-[scrolled=true]:pl-3.5 data-[scrolled=true]:shadow-lift",
+      )}
+    >
+      <Link href="/" aria-label="Wingman, home" className="flex origin-left items-center text-foreground transition-transform duration-300 ease-calm group-data-[scrolled=true]/bar:scale-90 motion-reduce:transition-none">
         <FaceLogo size={30} />
       </Link>
       <nav aria-label="Site" className="hidden gap-6 type-body text-muted-foreground md:flex">
@@ -32,10 +40,13 @@ export function SiteHeader() {
           Sign in
         </Link>
         {/* The resume first, signed out (owner, D5); "Sign in" beside it stays for returning users. */}
-        <Link href={guestOnboardingEnabled() ? "/onboarding/resume" : "/sign-in"} className={cn(buttonVariants({ variant: "primary", size: "md" }), "rounded-full px-4.5")}>
+        <Link
+          href={guestOnboardingEnabled() ? "/onboarding/resume" : "/sign-in"}
+          className={cn(buttonVariants({ variant: "primary", size: "md" }), "rounded-full px-4.5 transition-[height,transform] duration-300 ease-calm group-data-[scrolled=true]/bar:h-9 motion-reduce:transition-none")}
+        >
           See jobs that fit me
         </Link>
       </div>
-    </header>
+    </ShrinkBar>
   );
 }
