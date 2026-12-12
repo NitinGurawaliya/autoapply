@@ -35,7 +35,10 @@ export type ClaimResult =
 
 export type ClaimTarget = { kind: "phone"; phone: string } | { kind: "user"; userId: string };
 
-export async function claimGuest(guestUserId: string, target: ClaimTarget, now = new Date()): Promise<ClaimResult> {
+/** For tests only: a resume save or an answer write that fails. */
+type ClaimDeps = { saveResume?: typeof saveParsedResume; upsertAnswer?: typeof upsert };
+
+export async function claimGuest(guestUserId: string, target: ClaimTarget, now = new Date(), deps: ClaimDeps = {}): Promise<ClaimResult> {
   const phone = target.kind === "phone" ? normalizePhone(target.phone) : null;
   if (target.kind === "phone" && !phone) return { ok: false, error: "invalid_number" };
 
@@ -79,7 +82,7 @@ export async function claimGuest(guestUserId: string, target: ClaimTarget, now =
   );
 
   if (result.ok && result.moveTo) {
-    const moved = await moveInto(guestUserId, result.moveTo).catch(() => false);
+    const moved = await moveInto(guestUserId, result.moveTo, deps.saveResume ?? saveParsedResume, deps.upsertAnswer ?? upsert).catch(() => false);
     if (!moved) {
       // Nothing half-done matters (each write is idempotent); the guest is a guest again and a new code retries.
       await db.user.updateMany({ where: { id: guestUserId, createdVia: GUEST_CLAIMING }, data: { createdVia: "guest" } });
@@ -96,10 +99,10 @@ export async function claimGuest(guestUserId: string, target: ClaimTarget, now =
 }
 
 /**
- * The existing-number move (TDD 4.6): resume first (the target's file and profile, today's replace rules), then the
- * answers. Each write is idempotent, so a failure part-way leaves the guest in place and a retry finishes the move.
+ * The existing-number move (TDD 4.6): the answers, then the resume last (the target's file and profile, today's replace
+ * rules). Each write is idempotent, so a failure part-way leaves the guest in place and a retry finishes the move.
  */
-async function moveInto(guestUserId: string, targetId: string): Promise<boolean> {
+async function moveInto(guestUserId: string, targetId: string, saveResume: typeof saveParsedResume, upsertAnswer: typeof upsert): Promise<boolean> {
   const profile = await db.profile.findUnique({ where: { userId: guestUserId } });
   const file = profile?.resumeKey ? await storage.get(profile.resumeKey) : null;
   if (!profile || !file) return false;
@@ -109,9 +112,9 @@ async function moveInto(guestUserId: string, targetId: string): Promise<boolean>
     currentTitle: profile.currentTitle, currentCompany: profile.currentCompany, skills: profile.skills, experience: profile.experience, education: profile.education,
   });
   const parsed: ParsedProfile = columns.success ? columns.data : (profile.rawJson as ParsedProfile);
-  const saved = await saveParsedResume(targetId, file.bytes, { profile: parsed, resumeText: profile.resumeText ?? "", usedFallback: false }, { emailLater: true });
-  if (!saved.ok) return false;
 
+  // Re-review 3 (12 Dec): the answers first, the resume last. A move that fails before the end leaves the account's own
+  // resume in place (at most the sheet's two answers, the person's own, are already there), and the retry finishes it.
   const [mine, theirs] = await Promise.all([
     db.answer.findMany({ where: { userId: guestUserId }, select: { key: true, question: true, answer: true, source: true, context: true } }),
     db.answer.findMany({ where: { userId: targetId }, select: { key: true } }),
@@ -120,7 +123,8 @@ async function moveInto(guestUserId: string, targetId: string): Promise<boolean>
   for (const row of mine) {
     const sheet = (SHEET_KEYS as readonly string[]).includes(row.key) && row.source === "user";
     if (!sheet && has.has(row.key)) continue;
-    await upsert(targetId, { key: row.key, question: row.question, answer: row.answer, source: row.source as AnswerSource, context: (row.context ?? null) as never });
+    await upsertAnswer(targetId, { key: row.key, question: row.question, answer: row.answer, source: row.source as AnswerSource, context: (row.context ?? null) as never });
   }
-  return true;
+  const saved = await saveResume(targetId, file.bytes, { profile: parsed, resumeText: profile.resumeText ?? "", usedFallback: false }, { emailLater: true });
+  return saved.ok;
 }

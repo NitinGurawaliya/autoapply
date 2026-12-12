@@ -2,9 +2,9 @@ import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { forgetFeed } from "@/lib/feed-cache";
-import { currentGuest, guestOnboardingEnabled, sameOrigin } from "@/lib/guest";
+import { currentGuest, guestOnboardingEnabled, requestAddress, sameOrigin } from "@/lib/guest";
 import { remove, upsert } from "@/modules/answers";
-import { allowGuestSave } from "@/modules/guest";
+import { allowGuestRead, allowGuestSave } from "@/modules/guest";
 import { TRACKS } from "@/modules/jobs";
 import { invalidLinks, profileSchema, resumeAnswers } from "@/modules/profile";
 
@@ -13,10 +13,12 @@ import { invalidLinks, profileSchema, resumeAnswers } from "@/modules/profile";
 export const runtime = "nodejs";
 
 /** D5b: what the reading screen ticks (the title, years, skills, city) once the guest's resume is read. Its own only. */
-export async function GET() {
+export async function GET(req: Request) {
   if (!guestOnboardingEnabled()) return NextResponse.json({ error: "not_found" }, { status: 404 });
   const guest = await currentGuest();
   if (!guest) return NextResponse.json({ error: "no_guest" }, { status: 401 });
+  const limit = await allowGuestRead("profile", { guestUserId: guest.userId, ip: requestAddress(req) });
+  if (!limit.ok) return NextResponse.json({ error: "rate_limited", retryAfterSeconds: limit.retryAfterSeconds }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } });
   const profile = await db.profile.findUnique({ where: { userId: guest.userId }, select: { currentTitle: true, currentCompany: true, yearsExperience: true, skills: true, city: true } });
   if (!profile) return NextResponse.json({ error: "no_guest" }, { status: 401 });
   const skills = Array.isArray(profile.skills) ? profile.skills.filter((skill): skill is string => typeof skill === "string") : [];

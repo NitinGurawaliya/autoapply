@@ -109,15 +109,16 @@ export default async function ConfirmPage({ searchParams }: { searchParams: Prom
           matchesFirst={view === "matches"}
           answers={{ notice_period: saved.get("notice_period") ?? "", expected_ctc: saved.get("expected_ctc") ?? "" }}
           formProps={formProps}
-          // TDD 4.6 step 5: while the move is open, Google with the guest cookie kept; the sign-in claims the guest.
+          // TDD 4.6 step 5: while the move is open, Google with the guest cookie kept; the flow's redirect claims the guest.
           googleSignIn={
             googleMoveOpen()
               ? async () => {
                   "use server";
-                  // The claim intent rides the OAuth round trip as a cookie: only this button's sign-in claims the guest.
+                  // The claim intent is bound to this one OAuth flow: a cookie, and the same value in the flow's own
+                  // redirect, where the claim happens (api/guest/claim). A cancelled flow never gets there.
                   const current = await currentGuest();
-                  if (current) await setClaimIntentCookie(current);
-                  await signIn("google", { redirectTo: "/add-number" });
+                  const intent = current ? await setClaimIntentCookie(current) : null;
+                  await signIn("google", { redirectTo: intent ? `/api/guest/claim?c=${encodeURIComponent(intent)}` : "/add-number" });
                 }
               : null
           }

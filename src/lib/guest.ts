@@ -1,7 +1,7 @@
 import { cookies, headers } from "next/headers";
 import type { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { claimIntentValid, CLAIM_INTENT_SECONDS, guestTokenHash, newClaimIntent } from "@/modules/guest/token";
+import { claimIntentValid, GOOGLE_INTENT_SECONDS, googleIntentOk, guestTokenHash, newClaimIntent } from "@/modules/guest/token";
 
 /**
  * D5a (docs/journey/TDD.md 4.1, 4.9): the `wm_guest` cookie, the only way to a guest (a User with createdVia "guest").
@@ -63,21 +63,25 @@ function claimCookieName(secure: boolean) {
   return `${secure ? "__Secure-" : ""}wm_claim`;
 }
 
-/** The Google button's claim intent (a server action): the OAuth round trip carries it back as a cookie. */
-export async function setClaimIntentCookie(guest: CurrentGuest) {
-  const value = claimIntentFor(guest);
-  if (!value) return;
+/**
+ * The Google button's claim intent (a server action), bound to its one OAuth flow (modules/guest/token.ts
+ * googleIntentOk): set as a cookie for five minutes and returned for the flow's redirect, `/api/guest/claim?c=`.
+ */
+export async function setClaimIntentCookie(guest: CurrentGuest): Promise<string | null> {
+  const value = newClaimIntent(guest.sessionId, undefined, Date.now(), GOOGLE_INTENT_SECONDS);
+  if (!value) return null;
   const secure = await secureRequest();
-  (await cookies()).set(claimCookieName(secure), value, { httpOnly: true, sameSite: "lax", path: "/", secure, maxAge: CLAIM_INTENT_SECONDS });
+  (await cookies()).set(claimCookieName(secure), value, { httpOnly: true, sameSite: "lax", path: "/", secure, maxAge: GOOGLE_INTENT_SECONDS });
+  return value;
 }
 
-/** Whether the Google sign-in carried this guest's claim intent; the cookie is used up either way. */
-export async function takeClaimIntentCookie(guest: CurrentGuest) {
+/** Whether this redirect is the end of the flow that set the cookie; the cookie is used up either way (single use). */
+export async function takeClaimIntentCookie(guest: CurrentGuest, fromUrl: string | null) {
   const jar = await cookies();
   const secure = await secureRequest();
   const value = jar.get(claimCookieName(secure))?.value;
   if (value) jar.delete(claimCookieName(secure));
-  return claimIntentOk(guest, value);
+  return googleIntentOk(value, fromUrl, guest.sessionId);
 }
 
 export type CurrentGuest = { userId: string; sessionId: string };

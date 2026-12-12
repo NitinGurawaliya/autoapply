@@ -57,35 +57,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
   session: { strategy: "database" },
   pages: { signIn: "/sign-in" },
-  events: {
-    // D5a (docs/journey/TDD.md 4.6 step 5): "Signed up with Google before?" from the sign-in sheet. The guest cookie came
-    // along; after Auth.js has the Google user, the guest's resume and answers move into it (the existing-account move).
-    // Only with the claim intent the sheet's Google button set (lib/guest.ts): a Google sign-in from anywhere else in a
-    // browser that holds a guest leaves that guest alone.
-    // Loaded here, not at the top: the proxy reads this file and needs none of it.
-    async signIn({ user }) {
-      if (!user?.id) return;
-      try {
-        const guestLib = await import("@/lib/guest");
-        if (!guestLib.guestOnboardingEnabled()) return;
-        const guest = await guestLib.currentGuest();
-        if (!guest || guest.userId === user.id) return;
-        if (!(await guestLib.takeClaimIntentCookie(guest))) return;
-        const { claimGuest } = await import("@/modules/guest");
-        const claimed = await claimGuest(guest.userId, { kind: "user", userId: user.id });
-        if (claimed.ok) {
-          const { enqueueGuestWarm, enqueuePrescan } = await import("@/lib/queue");
-          await enqueuePrescan(claimed.userId, "resume").catch(() => undefined);
-          await enqueueGuestWarm(claimed.userId).catch(() => undefined);
-          const { cookies } = await import("next/headers");
-          const jar = await cookies();
-          for (const secure of [true, false]) jar.delete(guestLib.guestCookieName(secure));
-        }
-      } catch (error) {
-        console.error(`google guest claim failed: ${error instanceof Error ? error.message.split("\n")[0].slice(0, 80) : "error"}`);
-      }
-    },
-  },
+  // D5a: no sign-in event claims a guest. The sheet's Google button claims at the end of its own flow
+  // (api/guest/claim, re-review 1, 12 Dec), so a cancelled flow's intent is never used by another sign-in.
   callbacks: {
     session({ session, user }) {
       session.user.id = user.id;
