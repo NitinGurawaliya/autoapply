@@ -34,11 +34,12 @@ export async function deleteGuest(userId: string, opts: { claiming?: boolean } =
  * The guests past their expiry, or with no GuestSession left and older than a day (a delete that stopped part-way
  * included); a claim's move stuck an hour past that too. At most `batch` a run.
  */
-export async function expiredGuests(now = new Date(), batch = 200) {
+export async function expiredGuests(now = new Date(), batch = 200, skip: string[] = []) {
   const dayAgo = new Date(now.getTime() - GUEST_HOURS * 3600_000);
   const past = (at: Date) => [{ guestSession: { expiresAt: { lt: at } } }, { guestSession: null, createdAt: { lt: dayAgo } }];
   const rows = await db.user.findMany({
     where: {
+      ...(skip.length ? { id: { notIn: skip } } : {}),
       OR: [
         { createdVia: { in: ["guest", GUEST_DELETING] }, OR: past(now) },
         { createdVia: GUEST_CLAIMING, OR: past(new Date(now.getTime() - 3600_000)) },
@@ -51,12 +52,20 @@ export async function expiredGuests(now = new Date(), batch = 200) {
   return rows.map((row) => ({ id: row.id, stuckClaim: row.createdVia === GUEST_CLAIMING }));
 }
 
+export const SWEEP_FAIL_KEY = "guest-sweep-fail:";
+export const SWEEP_RETRY_HOURS = 6;
+
 /**
  * One sweep; logs counts, never an id. `only`: a test's own guests, never anyone else's. One guest that fails is counted
  * and skipped, never in the way of the ones after it (the list is oldest first). `remove` is for tests.
  */
 export async function sweepGuests(now = new Date(), only?: string[], remove: typeof deleteGuest = deleteGuest) {
-  const rows = (await expiredGuests(now)).filter((row) => !only || only.includes(row.id));
+  // Re-review 4 (12 Dec): a guest that failed within SWEEP_RETRY_HOURS is left out of the batch, so 200 that always fail
+  // never hold the oldest-first list; each is tried again after that (a RateEvent row, pruned with the others).
+  const since = new Date(Date.now() - SWEEP_RETRY_HOURS * 3600_000);
+  const failedBefore = await db.rateEvent.findMany({ where: { key: { startsWith: SWEEP_FAIL_KEY }, createdAt: { gt: since } }, select: { key: true } });
+  const skip = [...new Set(failedBefore.map((row) => row.key.slice(SWEEP_FAIL_KEY.length)))];
+  const rows = (await expiredGuests(now, 200, skip)).filter((row) => !only || only.includes(row.id));
   let deleted = 0;
   let failed = 0;
   for (const row of rows) {
@@ -64,6 +73,7 @@ export async function sweepGuests(now = new Date(), only?: string[], remove: typ
       if ((await remove(row.id, { claiming: row.stuckClaim })) === "deleted") deleted += 1;
     } catch {
       failed += 1;
+      await db.rateEvent.create({ data: { key: `${SWEEP_FAIL_KEY}${row.id}` } }).catch(() => undefined);
     }
   }
   console.log(`guest-sweep: deleted ${deleted}${failed ? `, failed ${failed}` : ""}`);

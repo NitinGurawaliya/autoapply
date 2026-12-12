@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { boardLabel } from "@/lib/board-label";
-import { currentGuest, guestOnboardingEnabled } from "@/lib/guest";
+import { currentGuest, guestOnboardingEnabled, requestAddress } from "@/lib/guest";
+import { allowGuestRead } from "@/modules/guest";
 import { experienceChip, whereLabel } from "@/lib/job-facts";
 import { guestMatches } from "@/modules/jobs";
 import type { RevealPick } from "@/components/patterns/daily-reveal";
@@ -15,6 +16,9 @@ export async function GET(req: Request) {
   const guest = await currentGuest();
   if (!guest) return NextResponse.json({ error: "no_guest" }, { status: 401 });
   const fallback = new URL(req.url).searchParams.get("fallback") === "1";
+  // Re-review 2: the polling and, tighter, the fallback that ranks the open jobs.
+  const limit = await allowGuestRead(fallback ? "fallback" : "matches", { guestUserId: guest.userId, ip: requestAddress(req) });
+  if (!limit.ok) return NextResponse.json({ error: "rate_limited", retryAfterSeconds: limit.retryAfterSeconds }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } });
   const found = await guestMatches(guest.userId, fallback);
   if (!found) return NextResponse.json({ ready: false }, { status: 202, headers: { "Cache-Control": "no-store" } });
   const picks: RevealPick[] = found.jobs.map((job) => {

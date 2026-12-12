@@ -70,6 +70,35 @@ export async function allowGuestUpload(input: { ip: string | null; guestUserId: 
   return { ok: true, addressKey: key };
 }
 
+/**
+ * Re-review 2 (12 Dec): a guest's reads, per guest and per address (by its /64). The matches page polls every 2 s for up
+ * to 20 s, then asks once for the fallback, which ranks the open jobs (`rankedFeed`), so that one is the tightest.
+ * Requests with no guest (a Start over after the day) count against the address only. Per hour.
+ */
+export const GUEST_READ_LIMITS = {
+  matches: { perGuest: 180, perAddress: 600 },
+  fallback: { perGuest: 6, perAddress: 30 },
+  profile: { perGuest: 60, perAddress: 300 },
+  delete: { perGuest: 10, perAddress: 30 },
+} as const;
+
+export type GuestRead = keyof typeof GUEST_READ_LIMITS;
+
+export async function allowGuestRead(kind: GuestRead, input: { guestUserId: string | null; ip: string | null }, deps: Deps = {}) {
+  const allow = deps.allow ?? rateLimit;
+  const ns = deps.ns ?? "";
+  const limits = GUEST_READ_LIMITS[kind];
+  const checks: Array<[string, number]> = [
+    ...(input.guestUserId ? [[`${ns}guest-${kind}:${input.guestUserId}`, limits.perGuest] as [string, number]] : []),
+    [`${ns}guest-${kind}-ip:${guestAddressKey(input.ip) ?? "none"}`, limits.perAddress],
+  ];
+  for (const [key, max] of checks) {
+    const allowed = await allow(key, max, 3600);
+    if (!allowed.ok) return allowed;
+  }
+  return { ok: true as const, retryAfterSeconds: 0 };
+}
+
 /** The Fix form and the two answers: a guest's saves an hour. */
 export async function allowGuestSave(guestUserId: string, deps: Deps = {}) {
   const allow = deps.allow ?? rateLimit;

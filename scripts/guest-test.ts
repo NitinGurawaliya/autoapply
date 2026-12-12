@@ -7,6 +7,7 @@
 // not stop the sweep; the sweep never deletes an account a claim made meanwhile, nor a guest a claim is moving.
 // npx tsx scripts/guest-test.ts   (GUEST_TEST_BASE=http://localhost:3000 for the HTTP check)
 import { randomInt } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { db } from "../src/lib/db";
 import nextConfig from "../next.config";
 import { guestByToken, guestCookieFrom, requestAddress } from "../src/lib/guest";
@@ -15,7 +16,8 @@ import { rateLimit } from "../src/lib/rate-limit";
 import { storage } from "../src/lib/storage";
 import { deleteAccount } from "../src/modules/account";
 import { upsert } from "../src/modules/answers";
-import { addressForLimits, allowGuestUpload, claimGuest, claimIntentValid, CLAIM_INTENT_SECONDS, createGuest, deleteGuest, GUEST_UPLOAD_MAX_BYTES, newClaimIntent, sweepGuests, uploadLengthOk } from "../src/modules/guest";
+import { addressForLimits, allowGuestRead, allowGuestUpload, claimGuest, claimIntentValid, CLAIM_INTENT_SECONDS, createGuest, deleteGuest, GOOGLE_INTENT_SECONDS, googleIntentOk, GUEST_READ_LIMITS, GUEST_UPLOAD_MAX_BYTES, newClaimIntent, sweepGuests, uploadLengthOk } from "../src/modules/guest";
+import { SWEEP_FAIL_KEY } from "../src/modules/guest/sweep";
 import { sampleProfile } from "../src/modules/profile";
 import { saveParsedResume } from "../src/modules/profile/parseResume";
 
@@ -191,6 +193,12 @@ async function main() {
       return deleteGuest(id, opts);
     });
     check("review 3: one failing guest is counted and the next is still deleted", swept.failed === 1 && swept.deleted === 1 && (await db.user.count({ where: { id: good.userId } })) === 0 && (await db.user.count({ where: { id: bad.userId } })) === 1, JSON.stringify(swept));
+    const tried: string[] = [];
+    await sweepGuests(now, [bad.userId], async (id, opts) => {
+      tried.push(id);
+      return deleteGuest(id, opts);
+    });
+    check("re-review 4: a guest that just failed is left out of the next sweeps' batch", tried.length === 0 && (await db.rateEvent.count({ where: { key: `${SWEEP_FAIL_KEY}${bad.userId}` } })) === 1, JSON.stringify(tried));
 
     // 9. Review 4: a delete racing a claim. The claim holds the row; the delete waits, sees an account and stops.
     const racer = await guestWithResume("race");
@@ -252,8 +260,58 @@ async function main() {
     check("review 6: the cap is 4 MB, under Vercel's 4.5 MB", GUEST_UPLOAD_MAX_BYTES === 4_000_000);
     check("review 6: a 4 MB file's form passes", uploadLengthOk(String(GUEST_UPLOAD_MAX_BYTES + 2_000)));
     check("review 6: 4.5 MB, a missing, zero or malformed length is refused", !uploadLengthOk("4500000") && !uploadLengthOk(null) && !uploadLengthOk("0") && !uploadLengthOk("12abc") && !uploadLengthOk("-5"));
+
+    // 12. Re-review 1: the Google intent is bound to its one flow. The cookie a cancelled flow left behind is not used by
+    // another sign-in (which redirects without `c`, or with a value of its own), nor after five minutes, nor for another guest.
+    const leftBehind = newClaimIntent(fresh.sessionId, secret, Date.now(), GOOGLE_INTENT_SECONDS);
+    check("re-review 1: the flow that set the intent, back at its own redirect, claims", googleIntentOk(leftBehind, leftBehind, fresh.sessionId, secret));
+    check("re-review 1: a cancelled flow's cookie is not used by another sign-in (no c, or another c)", !googleIntentOk(leftBehind, null, fresh.sessionId, secret) && !googleIntentOk(leftBehind, newClaimIntent(fresh.sessionId, secret, Date.now() + 1000, GOOGLE_INTENT_SECONDS), fresh.sessionId, secret));
+    check("re-review 1: …nor a c with no cookie (already used: single use)", !googleIntentOk(undefined, leftBehind, fresh.sessionId, secret));
+    check("re-review 1: …nor after five minutes, nor for another guest", !googleIntentOk(leftBehind, leftBehind, fresh.sessionId, secret, Date.now() + (GOOGLE_INTENT_SECONDS + 5) * 1000) && !googleIntentOk(leftBehind, leftBehind, stale.sessionId, secret));
+    const authSource = readFileSync("src/lib/auth.ts", "utf8");
+    const claimRoute = readFileSync("src/app/api/guest/claim/route.ts", "utf8");
+    check("re-review 1: no Auth.js sign-in event claims a guest; only the flow's redirect does", !/claimGuest|takeClaimIntentCookie/.test(authSource) && /takeClaimIntentCookie\(guest, new URL\(req\.url\)\.searchParams\.get\("c"\)\)/.test(claimRoute));
+
+    // 13. Re-review 2: the guest's reads are limited, per guest and per address; the fallback (it ranks jobs) tightest.
+    const reads = [];
+    for (let i = 0; i <= GUEST_READ_LIMITS.fallback.perGuest; i += 1) reads.push(await allowGuestRead("fallback", { guestUserId: fresh.userId, ip: `192.0.2.${100 + i}` }, { ns }));
+    check(`re-review 2: a guest's fallback is refused after ${GUEST_READ_LIMITS.fallback.perGuest} an hour`, reads.slice(0, -1).every((r) => r.ok) && !reads[reads.length - 1].ok);
+    const fromOne = [];
+    for (let i = 0; i <= GUEST_READ_LIMITS.fallback.perAddress; i += 1) fromOne.push(await allowGuestRead("fallback", { guestUserId: null, ip: "2001:db8:99:1::1" }, { ns }));
+    check(`re-review 2: one address's fallbacks are refused after ${GUEST_READ_LIMITS.fallback.perAddress} an hour`, fromOne.slice(0, -1).every((r) => r.ok) && !fromOne[fromOne.length - 1].ok);
+    const profileReads = [];
+    for (let i = 0; i <= GUEST_READ_LIMITS.profile.perGuest; i += 1) profileReads.push(await allowGuestRead("profile", { guestUserId: stale.userId, ip: null }, { ns, allow: async (key, max, seconds) => (key.includes("-ip:") ? { ok: true, retryAfterSeconds: 0 } : rateLimit(key, max, seconds)) }));
+    check(`re-review 2: GET profile is refused after ${GUEST_READ_LIMITS.profile.perGuest} an hour`, profileReads.slice(0, -1).every((r) => r.ok) && !profileReads[profileReads.length - 1].ok);
+    const deletes = [];
+    for (let i = 0; i <= GUEST_READ_LIMITS.delete.perAddress; i += 1) deletes.push(await allowGuestRead("delete", { guestUserId: null, ip: "198.51.100.77" }, { ns }));
+    check(`re-review 2: DELETE with no guest counts its address, refused after ${GUEST_READ_LIMITS.delete.perAddress}`, deletes.slice(0, -1).every((r) => r.ok) && !deletes[deletes.length - 1].ok);
+    const routes = ["src/app/api/guest/matches/route.ts", "src/app/api/guest/profile/route.ts", "src/app/api/guest/route.ts"].map((file) => readFileSync(file, "utf8"));
+    check("re-review 2: matches (both kinds), GET profile and DELETE call the limit", /allowGuestRead\(fallback \? "fallback" : "matches"/.test(routes[0]) && /allowGuestRead\("profile"/.test(routes[1]) && /allowGuestRead\("delete"/.test(routes[2]));
+
+    // 14. Re-review 3: a move whose resume save fails leaves the account's resume as it was.
+    const keeper = phone();
+    const kept = await db.user.create({ data: { email: placeholderEmail(), createdVia: "phone_web", whatsapp: { create: { phone: keeper, source: "phone_code", consentAt: new Date(), linkedAt: new Date() } } } });
+    users.push(kept.id);
+    await saveParsedResume(kept.id, pdf("kept"), { profile: { ...sampleProfile, fullName: "Kept Holder", email: `kept-${stamp}@example.org`, currentTitle: "Kept Title", skills: ["Fortran"] }, resumeText: "kept resume", usedFallback: false });
+    const mover = await guestWithResume("mover", { currentTitle: "Mover Title", skills: ["Rust"] });
+    users.push(mover.userId);
+    const brokenSave = await claimGuest(mover.userId, { kind: "phone", phone: keeper }, new Date(), { saveResume: async () => ({ ok: false, failure: "read_failed" }) as never });
+    const keptProfile = await db.profile.findUnique({ where: { userId: kept.id }, select: { currentTitle: true } });
+    const keptFile = await storage.get(`resumes/${kept.id}/resume.pdf`);
+    const moverAfter = await db.user.findUnique({ where: { id: mover.userId }, select: { createdVia: true, guestSession: { select: { id: true } } } });
+    check("re-review 3: a failed resume save leaves the account's resume (profile and file)", !brokenSave.ok && keptProfile?.currentTitle === "Kept Title" && keptFile !== null && new TextDecoder().decode(keptFile.bytes).includes("guest-test kept"), JSON.stringify({ brokenSave, keptProfile }));
+    check("re-review 3: …and the guest a guest, to retry", moverAfter?.createdVia === "guest" && Boolean(moverAfter.guestSession));
+    // The order itself: a write that fails part-way (an answer) comes before the resume, so the resume is still the account's.
+    await upsert(mover.userId, { key: "notice_period", question: "Notice period", answer: "15", source: "user" });
+    const brokenAnswers = await claimGuest(mover.userId, { kind: "phone", phone: keeper }, new Date(), { upsertAnswer: async () => { throw new Error("fixture: an answer write fails"); } });
+    const afterAnswers = await db.profile.findUnique({ where: { userId: kept.id }, select: { currentTitle: true } });
+    check("re-review 3: a move failing part-way (in the answers) has not touched the account's resume yet", !brokenAnswers.ok && afterAnswers?.currentTitle === "Kept Title", JSON.stringify({ brokenAnswers, afterAnswers }));
+    const retried = await claimGuest(mover.userId, { kind: "phone", phone: keeper });
+    const movedProfile = await db.profile.findUnique({ where: { userId: kept.id }, select: { currentTitle: true } });
+    check("re-review 3: the retry finishes the move", retried.ok && movedProfile?.currentTitle === "Mover Title", JSON.stringify(retried));
   } finally {
     await db.rateEvent.deleteMany({ where: { key: { startsWith: ns } } });
+    await db.rateEvent.deleteMany({ where: { key: { in: users.map((id) => `${SWEEP_FAIL_KEY}${id}`) } } });
     for (const id of users) {
       if (await db.user.findUnique({ where: { id }, select: { id: true } })) await deleteAccount(id).catch((error) => console.error(`cleanup: ${error instanceof Error ? error.message.slice(0, 80) : "error"}`));
     }
