@@ -6,6 +6,7 @@ import { WingmanFace, type Expression } from "@/components/brand/face";
 import { buttonVariants } from "@/components/ui/button";
 import { Reveal } from "@/components/site/motion";
 import { Icon } from "@/components/ui/icons";
+import { guestOnboardingEnabled } from "@/lib/guest-gate";
 import { whatsappStartUrl } from "@/lib/site";
 
 // The public site's frame and its ways to start (design/journey.html Landing, D3): the column, a section's head with
@@ -74,10 +75,13 @@ export function WhatsAppStart({ lead = false, className, children = "Start on Wh
   );
 }
 
+/** With the guest upload on (D5), the resume comes first, signed out; else the sign-in, which goes on to it. */
+const startHref = () => (guestOnboardingEnabled() ? "/onboarding/resume" : "/sign-in");
+
 /** The one action: see the jobs that fit, which starts with the resume. */
 export function JobsStart({ className, children = "See jobs that fit me" }: { className?: string; children?: ReactNode }) {
   return (
-    <Link href="/sign-in" data-cta="wow" className={cn(buttonVariants({ variant: "primary", size: "lg" }), big, "shadow-[0_12px_28px_-12px] shadow-primary/70", className)}>
+    <Link href={startHref()} data-cta="wow" className={cn(buttonVariants({ variant: "primary", size: "lg" }), big, "shadow-[0_12px_28px_-12px] shadow-primary/70", className)}>
       {children}
     </Link>
   );
@@ -86,7 +90,7 @@ export function JobsStart({ className, children = "See jobs that fit me" }: { cl
 /** The other way in, used by a blog post: the web's own sign-in, which goes on to the resume. */
 export function ResumeStart({ className, quiet = false, children = "Start with your resume" }: { className?: string; quiet?: boolean; children?: ReactNode }) {
   return (
-    <Link href="/sign-in" className={cn(buttonVariants({ variant: quiet ? "plain" : "primary", size: "lg" }), className)}>
+    <Link href={startHref()} className={cn(buttonVariants({ variant: quiet ? "plain" : "primary", size: "lg" }), className)}>
       {children}
     </Link>
   );

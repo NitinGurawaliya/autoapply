@@ -12,6 +12,17 @@ import { invalidLinks, profileSchema, resumeAnswers } from "@/modules/profile";
 // signed-in PUT /api/profile (a detail changed here becomes the user's answer, one cleared is no answer).
 export const runtime = "nodejs";
 
+/** D5b: what the reading screen ticks (the title, years, skills, city) once the guest's resume is read. Its own only. */
+export async function GET() {
+  if (!guestOnboardingEnabled()) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const guest = await currentGuest();
+  if (!guest) return NextResponse.json({ error: "no_guest" }, { status: 401 });
+  const profile = await db.profile.findUnique({ where: { userId: guest.userId }, select: { currentTitle: true, currentCompany: true, yearsExperience: true, skills: true, city: true } });
+  if (!profile) return NextResponse.json({ error: "no_guest" }, { status: 401 });
+  const skills = Array.isArray(profile.skills) ? profile.skills.filter((skill): skill is string => typeof skill === "string") : [];
+  return NextResponse.json({ ...profile, skills }, { headers: { "Cache-Control": "no-store" } });
+}
+
 export async function PUT(req: Request) {
   if (!guestOnboardingEnabled()) return NextResponse.json({ error: "not_found" }, { status: 404 });
   if (!sameOrigin(req)) return NextResponse.json({ error: "forbidden" }, { status: 403 });

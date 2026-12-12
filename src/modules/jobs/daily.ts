@@ -305,3 +305,24 @@ export async function pushDailySets(deadline: number, only?: string[]) {
   }
   return { pushed };
 }
+
+/** How many of a guest's ranked jobs the cards may show when no set was built (the reveal lists the best four). */
+const GUEST_FALLBACK = 12;
+
+/**
+ * D5b (docs/journey/TDD.md 4.5 step 5): a guest's count and top cards, read only. Today's set as `guest-warm` built it;
+ * null while it is not built yet (the page waits). With `fallback` (the wait ran out), an empty set, or the set off: the
+ * ranked list as it stands, without the model (judgeCap 0 reads cached verdicts only). Never builds or reveals a set.
+ */
+export async function guestMatches(userId: string, fallback: boolean): Promise<{ stats: DailyStats; jobs: FeedJob[]; degraded: boolean } | null> {
+  const set = dailySetOn() ? await readSet(userId) : null;
+  if (dailySetOn() && !set && !fallback) return null;
+  const ranked = await rankedFeed(userId, parseFeedFilters({}), "new", { judgeCap: 0 });
+  if (set?.stats && set.jobIds.length > 0) {
+    const byId = new Map(ranked.jobs.map((job) => [job.id, job]));
+    const jobs = set.jobIds.map((id) => byId.get(id)).filter((job): job is FeedJob => Boolean(job));
+    if (jobs.length > 0) return { stats: set.stats, jobs, degraded: false };
+  }
+  const stats: DailyStats = { read: await openJobsInIndia(), fields: ranked.found?.pool ?? ranked.jobs.length, fits: ranked.jobs.length, field: ranked.found?.field ?? [] };
+  return { stats, jobs: ranked.jobs.slice(0, GUEST_FALLBACK), degraded: true };
+}

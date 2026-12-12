@@ -34,7 +34,7 @@ export async function claimGuest(guestUserId: string, target: ClaimTarget, now =
   const lockKey = phone ? `guest-claim:${phoneKey(phone)}` : `guest-claim-user:${(target as { userId: string }).userId}`;
 
   const result = await db.$transaction(
-    async (tx): Promise<ClaimResult & { deleteAfter?: string }> => {
+    async (tx): Promise<ClaimResult & { deleteAfter?: string; phoneAnswer?: string }> => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
       const guest = await tx.user.findUnique({ where: { id: guestUserId }, select: { createdVia: true, guestSession: { select: { id: true } } } });
       const link = phone ? await tx.whatsAppLink.findUnique({ where: { phone }, select: { userId: true } }) : null;
@@ -51,8 +51,10 @@ export async function claimGuest(guestUserId: string, target: ClaimTarget, now =
         await tx.user.update({ where: { id: guestUserId }, data: { createdVia: "phone_web" } });
         await tx.whatsAppLink.create({ data: { userId: guestUserId, phone, source: "phone_code", consentAt: now, linkedAt: now, lastInboundAt: null } });
         await tx.profile.updateMany({ where: { userId: guestUserId }, data: { isTest: asTest } });
+        // D5b: "This is you?" no longer asks a guest for a phone its resume lacks; the verified number is it.
+        const noPhone = await tx.profile.updateMany({ where: { userId: guestUserId, OR: [{ phone: null }, { phone: "" }] }, data: { phone } });
         await tx.guestSession.delete({ where: { userId: guestUserId } });
-        return { ok: true, claimed: "new", userId: guestUserId };
+        return { ok: true, claimed: "new", userId: guestUserId, ...(noPhone.count > 0 ? { phoneAnswer: phone } : {}) };
       }
       if (!targetId || targetId === guestUserId) return { ok: false, error: "no_guest" };
 
@@ -74,6 +76,8 @@ export async function claimGuest(guestUserId: string, target: ClaimTarget, now =
     await deleteGuest(result.deleteAfter).catch((error) => console.error(`guest claim: delete ${guestTag(result.deleteAfter!)} failed: ${error instanceof Error ? error.message.slice(0, 80) : "error"}`));
   }
   if (!result.ok) return result;
+  // The number as the user's own answer, as a phone the resume had would be (after the commit; idempotent).
+  if (result.phoneAnswer) await upsert(result.userId, { key: "phone", question: "Phone", answer: result.phoneAnswer, source: "user" }).catch(() => undefined);
   return { ok: true, claimed: result.claimed, userId: result.userId };
 }
 

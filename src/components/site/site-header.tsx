@@ -2,6 +2,7 @@ import Link from "next/link";
 import { cn } from "cn";
 import { FaceLogo } from "@/components/brand/face";
 import { buttonVariants } from "@/components/ui/button";
+import { guestOnboardingEnabled } from "@/lib/guest-gate";
 
 // The public site's header (design/journey.html Landing, D3): one rounded bar, 1140 wide at most, that stays 12 px from
 // the top over the page, frosted. The face and the name, three links, Sign in, and the one action. On a phone only the
@@ -30,7 +31,8 @@ export function SiteHeader() {
         <Link href="/sign-in" className="hidden type-body hover:text-foreground md:inline">
           Sign in
         </Link>
-        <Link href="/sign-in" className={cn(buttonVariants({ variant: "primary", size: "md" }), "rounded-full px-4.5")}>
+        {/* The resume first, signed out (owner, D5); "Sign in" beside it stays for returning users. */}
+        <Link href={guestOnboardingEnabled() ? "/onboarding/resume" : "/sign-in"} className={cn(buttonVariants({ variant: "primary", size: "md" }), "rounded-full px-4.5")}>
           See jobs that fit me
         </Link>
       </div>

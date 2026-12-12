@@ -16,10 +16,8 @@ export function guestCookieName(secure: boolean) {
   return `${secure ? "__Secure-" : ""}wm_guest`;
 }
 
-/** Whether the journey's signed-out upload is on: GUEST_ONBOARDING=1, and only with PHONE_SIGNIN=1 (the claim needs it). */
-export function guestOnboardingEnabled(env: Record<string, string | undefined> = process.env) {
-  return env.GUEST_ONBOARDING === "1" && env.PHONE_SIGNIN === "1";
-}
+/** Whether the journey's signed-out upload is on (lib/guest-gate.ts: env only, for the proxy too). */
+export { guestOnboardingEnabled } from "./guest-gate";
 
 export function setGuestCookie(response: NextResponse, token: string, secure: boolean) {
   response.cookies.set(guestCookieName(secure), token, { httpOnly: true, sameSite: "lax", path: "/", secure, maxAge: MAX_AGE_SECONDS });

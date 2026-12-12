@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { NextResponse, type NextRequest } from "next/server";
 import { mockFormEnabled } from "@/lib/mock-gate";
 import { companyPagesEnabled } from "@/lib/company-pages-gate";
+import { guestOnboardingEnabled } from "@/lib/guest-gate";
 import { searchPagesEnabled } from "@/lib/search-pages-gate";
 import { shareLinksEnabled } from "@/lib/share-gate";
 import { newVisitorId, VISITOR_COOKIE, VISITOR_MAX_AGE_S } from "@/lib/visitor";
@@ -33,6 +34,8 @@ export default auth(async (req) => {
   if (!signedIn) {
     // "/" is the landing page for a visitor; a signed-in user is sent on to the feed below.
     if (pathname === "/sign-in" || pathname === "/") return NextResponse.next();
+    // D5 (docs/journey/TDD.md 4.5): the resume first, signed out. The pages find the guest by its cookie themselves.
+    if (guestOnboardingEnabled() && (pathname === "/onboarding/resume" || pathname === "/onboarding/confirm")) return NextResponse.next();
     const url = req.nextUrl.clone();
     url.pathname = "/sign-in";
     url.search = "";
