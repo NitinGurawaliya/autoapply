@@ -8,7 +8,7 @@ import { companyPagesEnabled } from "@/lib/company-pages-gate";
 import { searchPagesEnabled } from "@/lib/search-pages-gate";
 import { ApplicationsSummaryProvider } from "@/components/applications-summary";
 import { ShellProvider } from "@/components/patterns/shell-context";
-import { AppNavLarge, AppNavPill } from "@/components/patterns/app-nav";
+import { AppNav } from "@/components/patterns/app-nav";
 import { ShellMain } from "@/components/patterns/shell-main";
 
 // One shell for every signed-in page (design/feed.html, applications.html): each page draws its own top bar
@@ -21,11 +21,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <ApplicationsSummaryProvider>
       <ShellProvider value={{ name: user.name, email: user.email, signOut: <SignOutForm />, companies: companyPagesEnabled(), search: searchPagesEnabled() }}>
-        {/* The floating nav (owner, 12 Dec, /dev/nav): from 1024 px up one top bar; below, each page keeps its own top bar
-            and the two places float as a pill at the bottom. */}
-        <AppNavLarge />
+        {/* The floating nav (owner, 12 Dec, /dev/nav): one top bar at every size. */}
+        <AppNav />
         <ShellMain>{children}</ShellMain>
-        <AppNavPill />
         <NeedsInputNotifier />
         <NeedsInputDialog />
         {/* The "Sent!" moment, wherever the user is, when an application goes out. */}

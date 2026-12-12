@@ -18,7 +18,7 @@ import { Eyebrow, Skeleton } from "@/components/ui/eyebrow";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { ShellProvider } from "@/components/patterns/shell-context";
 import { BackTopBar, FeedTopBar, TitleTopBar, UsagePill } from "@/components/patterns/top-bar";
-import { AppNavSmall } from "@/components/patterns/app-nav";
+import { AppNav } from "@/components/patterns/app-nav";
 import { PageIntro, StepHeader, StickyFooter } from "@/components/patterns/layout";
 import { ChipGroup } from "@/components/patterns/chip-group";
 import { Callout, EmptyState, InfoNote, Row, SectionCard, TrustPanel } from "@/components/patterns/content";
@@ -349,7 +349,7 @@ function Patterns() {
           </div>
         </Section>
         <Section title="Tab bar">
-          <div className="-mx-5"><AppNavSmall placement="static" current="/feed" /></div>
+          <div className="-mx-5"><AppNav size="sm" placement="static" current="/feed" /></div>
         </Section>
         <Section title="Sent moment">
           <SentDemo />

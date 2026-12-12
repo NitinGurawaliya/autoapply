@@ -2,20 +2,16 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { cn } from "cn";
 import { Icon } from "@/components/ui/icons";
-import { ProfileMenu } from "@/components/patterns/profile-menu";
 import { SentCount } from "@/components/patterns/sent-count";
 
 // The three top bars of the design. The 54 px phone status bar in the boards is the device's, so the page starts
 // below the safe area instead.
 
-/** Discover: profile on the left, then the daily usage pill and the filters button on the right. */
+/** Discover: the daily usage pill and the filters button on the right (the profile is in the nav, app-nav.tsx). */
 export function FeedTopBar({ usage, filters }: { usage: ReactNode; filters: ReactNode }) {
   return (
-    // From 1024 px up the profile is in the top bar (desktop-nav.tsx), and these two sit in it, left of the profile.
+    // From 1024 px up these two sit in the nav bar (app-nav.tsx), left of the profile.
     <header className="flex h-11 flex-none items-center gap-2.5 px-5 lg:fixed lg:top-0 lg:right-24 lg:z-50 lg:h-22 lg:px-0">
-      <span className="flex lg:hidden">
-        <ProfileMenu align="left" />
-      </span>
       <div className="flex-1" />
       {usage}
       {filters}
@@ -23,15 +19,12 @@ export function FeedTopBar({ usage, filters }: { usage: ReactNode; filters: Reac
   );
 }
 
-/** "Applications": a big title with the profile on the right, and a line under it. */
+/** "Applications": a big title and a line under it (the profile is in the nav). */
 export function TitleTopBar({ title, sub }: { title: string; sub?: ReactNode }) {
   return (
     <header className="flex flex-none flex-col gap-1 px-5">
       <div className="flex h-11 items-center">
         <h1 className="m-0 flex-1 type-heading">{title}</h1>
-        <span className="flex lg:hidden">
-          <ProfileMenu align="right" />
-        </span>
       </div>
       {sub ? <span className="type-meta text-muted-foreground">{sub}</span> : null}
     </header>

@@ -85,6 +85,7 @@
   --color-brand-text: var(--brand-text);
 
   --shadow-lift: var(--shadow-lift);
+  --shadow-icon: var(--shadow-icon);
   --shadow-card: var(--shadow-card);
   --shadow-pop: var(--shadow-pop);
   --shadow-hard: var(--shadow-hard);
@@ -209,6 +210,7 @@
   --eyebrow-tracking: 0.08em;
   --eyebrow-case: uppercase;
   --shadow-lift: 0 1px 2px rgb(22 23 26 / 6%), 0 6px 20px rgb(22 23 26 / 6%);
+  --shadow-icon: 0 2px 4px rgb(22 23 26 / 10%), 0 8px 18px -4px rgb(22 23 26 / 22%);
 
   /* The design's depth: a solid ink shadow straight down, no blur. */
   --shadow-color: #16171a;
@@ -287,6 +289,7 @@
   --brand-press: #b4e02a;
   --brand-text: #f2f2f3;
   --shadow-lift: 0 1px 2px rgb(0 0 0 / 30%), 0 6px 20px rgb(0 0 0 / 25%);
+  --shadow-icon: 0 2px 4px rgb(0 0 0 / 40%), 0 8px 18px -4px rgb(0 0 0 / 55%);
 
   --shadow-color: #000000;
   --shadow-hard: 0 4px 0 #000000;
@@ -370,6 +373,8 @@
   --eyebrow-tracking: 0;
   --eyebrow-case: none;
   --shadow-lift: 0 0 0 0.5px rgb(26 24 20 / 7%), 0 2px 4px rgb(26 24 20 / 4%), 0 40px 80px -30px rgb(26 24 20 / 28%);
+  /* The app icon in the nav (owner, 12 Dec): a small tile needs a tighter, darker shadow than a card to read. */
+  --shadow-icon: 0 0 0 0.5px rgb(26 24 20 / 8%), 0 2px 4px rgb(26 24 20 / 10%), 0 10px 20px -6px rgb(26 24 20 / 30%);
   --shadow-hard: var(--shadow-lift);
   --shadow-hard-lg: var(--shadow-lift);
   --shadow-button: none;
@@ -449,6 +454,7 @@
   --eyebrow-tracking: 0;
   --eyebrow-case: none;
   --shadow-lift: 0 0 0 0.5px rgb(255 255 255 / 6%), 0 28px 56px -18px rgb(0 0 0 / 60%), inset 0 1px 0 rgb(255 255 255 / 6%);
+  --shadow-icon: 0 0 0 0.5px rgb(255 255 255 / 8%), 0 2px 4px rgb(0 0 0 / 50%), 0 10px 20px -6px rgb(0 0 0 / 70%);
   --shadow-hard: var(--shadow-lift);
   --shadow-hard-lg: var(--shadow-lift);
   --shadow-button: none;
