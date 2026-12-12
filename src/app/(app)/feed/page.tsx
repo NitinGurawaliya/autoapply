@@ -30,6 +30,9 @@ import { TRACKS } from "@/modules/jobs";
 import { AllJobsList, AllJobsSkeleton, BrowseFilterSheet, BrowseSearch, FeedModeSwitch } from "./all-jobs";
 import { FilterSheet } from "./filter-sheet";
 import { SwipeDeck } from "./swipe-deck";
+import { GuestFeed } from "./guest-feed";
+import { PendingSend } from "./pending-send";
+import { currentGuest, guestOnboardingEnabled } from "@/lib/guest";
 
 // Every board the feed can serve (FEED_BOARDS: the apply boards, and Naukri with ENABLE_NAUKRI=1); each user's chips are
 // the ones they can see (feedBoardsFor: Naukri once connected).
@@ -119,7 +122,12 @@ type ActiveFilter = { label: string; removeHref: string };
 
 export default async function FeedPage({ searchParams }: { searchParams: Promise<Query> }) {
   const user = await getCurrentUser();
-  if (!user) redirect("/sign-in");
+  if (!user) {
+    // D5 guest feed (docs/journey/TDD.md 4.5 step 6): a guest's own matches in the same deck, read by the client through
+    // /api/guest/matches and its limits. Anyone else signed out signs in.
+    if (guestOnboardingEnabled() && (await currentGuest())) return <GuestFeed />;
+    redirect("/sign-in");
+  }
   const params = await searchParams;
   if (allJobsOn() && one(params.mode) === "all") return <AllJobs userId={user.id} params={params} />;
   const filters = parseFeedFilters({
@@ -142,10 +150,13 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
   };
   // The user's own tracks, for the Track chips (the feed also shows the adjacent ones unless one is picked).
   // Whether today's set is built yet, read alongside (each round trip is ~250 ms; the page waits on both before it shows).
-  const [profile, setToday] = await Promise.all([
+  // And the two answers "Two things, once" pre-fills when a guest's pending job is waiting in this tab (PendingSend).
+  const [profile, setToday, two] = await Promise.all([
     db.profile.findUnique({ where: { userId: user.id }, select: { tracks: true, currentTitle: true, skills: true, experience: true } }),
     hasSetToday(user.id),
+    db.answer.findMany({ where: { userId: user.id, key: { in: ["notice_period", "expected_ctc"] } }, select: { key: true, answer: true } }),
   ]);
+  const twoSaved = { notice_period: two.find((row) => row.key === "notice_period")?.answer ?? "", expected_ctc: two.find((row) => row.key === "expected_ctc")?.answer ?? "" };
   const myTracks = profile ? tracksOf(profile) : [];
   const BOARDS = (await feedBoardsFor(user.id)).map((id) => ({ id, label: boardLabel(id) ?? id }));
 
@@ -272,6 +283,7 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
 
   return (
     <>
+      <PendingSend saved={twoSaved} />
       <FeedTopBar usage={<DailyUsage userId={user.id} />} filters={sheet("icon")} />
       <Suspense fallback={null}>
         <GapsLine userId={user.id} />

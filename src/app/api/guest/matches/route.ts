@@ -6,7 +6,7 @@ import { experienceChip, whereLabel } from "@/lib/job-facts";
 import { guestMatches } from "@/modules/jobs";
 import type { RevealPick } from "@/components/patterns/daily-reveal";
 
-// D5b (docs/journey/TDD.md 4.5 step 5): a guest's count and top cards, view only. 202 while `guest-warm` builds today's
+// D5 (docs/journey/TDD.md 4.5 step 5-6): a guest's count and its feed's cards (Skip only; Apply opens the sheet). 202 while `guest-warm` builds today's
 // set (the page asks again for up to 20 s); `?fallback=1` once that wait ran out. A read never calls the model.
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -37,5 +37,6 @@ export async function GET(req: Request) {
       score: job.score,
     };
   });
-  return NextResponse.json({ ready: true, stats: found.stats, picks, degraded: found.degraded }, { headers: { "Cache-Control": "no-store" } });
+  // The feed's own cards (the guest feed, 12 Dec): the same items a signed-in deck gets, the guest's skips left out.
+  return NextResponse.json({ ready: true, stats: found.stats, picks, jobs: found.jobs, degraded: found.degraded }, { headers: { "Cache-Control": "no-store" } });
 }

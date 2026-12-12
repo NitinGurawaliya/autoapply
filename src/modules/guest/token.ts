@@ -11,7 +11,7 @@ export function guestTokenHash(token: string) {
 
 /**
  * The claim intent (security review, 12 Dec): a guest is claimed only by a sign-in its own sign-in sheet started, never by
- * whatever account signs in next in that browser. The sheet gets this after its two answers (api/guest/answers) and sends
+ * whatever account signs in next in that browser. The sheet gets this from its Send code (api/guest/intent) and sends
  * it with the code; the Google button sets it as a cookie. `exp.hmac(guest session id, exp)`, keyed with AUTH_SECRET,
  * an hour; without a secret there is no intent and nothing is claimed (fail closed).
  */
