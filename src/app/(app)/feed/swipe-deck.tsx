@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -40,6 +40,10 @@ const TOAST_AFTER_SENT_MS = 1600;
 const TOAST_AFTER_STOP_MS = 4000;
 // Wingman's reaction to a swipe (D6): its face and line hold this long, then the agent's own words take over.
 const REACTION_MS = 2200;
+// From 1024 px up the deck's column fits the window beside the job's page: the card takes what is left, within these.
+const DECK_CARD_MIN = 330;
+const DECK_CARD_MAX = 490;
+const DECK_BOTTOM_PX = 16;
 
 /** The day (YYYY-MM-DD, local) this device last played the swipe hint. */
 const HINT_KEY = "wingman:swipe-hint";
@@ -467,6 +471,28 @@ export function SwipeDeck({
   // top card sways towards Apply and Skip so it is clear it can be swiped. Once a day per device; never with reduced
   // motion. Marked in the timer, so a development double run of this effect still plays it once.
   const showingCards = !reveal && cards.length > 0;
+
+  // From 1024 px up the column (count, cards, buttons, the toast's slot) stays on screen beside the job's page, so the
+  // card gets the height that fits under where the column starts: the buttons never cover it, and nothing is cut off at
+  // the bottom of a short window (1280x720). The start is taken at the top of the page, before the column sticks.
+  const column = useRef<HTMLDivElement>(null);
+  const columnTop = useRef<number | null>(null);
+  const [deckCard, setDeckCard] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!desktop || !showingCards) return;
+    function fit() {
+      const node = column.current;
+      const card = node?.querySelector<HTMLElement>("[data-deck-top]");
+      if (!node || !card) return;
+      if (window.scrollY === 0 || columnTop.current === null) columnTop.current = node.getBoundingClientRect().top + window.scrollY;
+      const others = node.offsetHeight - card.offsetHeight;
+      const room = Math.floor(window.innerHeight - columnTop.current - DECK_BOTTOM_PX - others);
+      setDeckCard(Math.max(DECK_CARD_MIN, Math.min(DECK_CARD_MAX, room)));
+    }
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [desktop, showingCards]);
   const hinted = useRef(false);
   useEffect(() => {
     if (!showingCards || hinted.current) return;
@@ -510,9 +536,12 @@ export function SwipeDeck({
   const limited = Boolean(free && used >= free.perDay);
   const upgradeNode = upgrade ? <UpgradeSheet open={upgradeOpen} onOpenChange={setUpgradeOpen} reason={upgrade} /> : null;
 
-  const toastNode =
-    agent || skipNote ? (
-      <div className="fixed inset-x-0 top-[calc(max(12px,env(safe-area-inset-top))+52px)] z-40 mx-auto box-border flex w-full max-w-120 flex-col gap-2 px-4">
+  // The after-swipe toasts: under the top bar on a phone; from 1024 px up in the slot under Skip and Apply, so they
+  // cover neither the job's page beside the deck nor the buttons (design/journey.html draws the reaction by the deck).
+  const toastsAt = (inSlot: boolean) => {
+    const hidden = inSlot ? "absolute inset-x-0 top-0" : "absolute inset-x-4 top-0";
+    return (
+      <>
         {agent ? (
           <AgentToast
             company={agent.company}
@@ -523,7 +552,7 @@ export function SwipeDeck({
             href={agent.id ? `/applications/${agent.id}` : null}
             visible={agent.visible}
             reaction={agent.reacting ? { kind: "apply", score: agent.score } : null}
-            className={agent.visible ? undefined : "absolute inset-x-4 top-0"}
+            className={agent.visible ? undefined : hidden}
           />
         ) : null}
         {skipNote ? (
@@ -534,9 +563,17 @@ export function SwipeDeck({
             href={null}
             visible={skipNote.visible}
             reaction={{ kind: "skip" }}
-            className={skipNote.visible ? undefined : "absolute inset-x-4 top-0"}
+            className={skipNote.visible ? undefined : hidden}
           />
         ) : null}
+      </>
+    );
+  };
+  const toastShowing = Boolean(agent?.visible || skipNote?.visible);
+  const toastNode =
+    agent || skipNote ? (
+      <div className="fixed inset-x-0 top-[calc(max(12px,env(safe-area-inset-top))+52px)] z-40 mx-auto box-border flex w-full max-w-120 flex-col gap-2 px-4">
+        {toastsAt(false)}
       </div>
     ) : null;
 
@@ -636,7 +673,7 @@ export function SwipeDeck({
   return (
     // From 1024 px up (design/desktop.html): the card and its buttons stay put on the left, the job's page scrolls beside them.
     <div className="flex min-h-0 flex-1 flex-col justify-center gap-6 px-5 pb-0 lg:grid lg:grid-cols-[25rem_minmax(0,1fr)] lg:items-start lg:justify-normal lg:gap-16 lg:pt-4 lg:pb-16">
-      <div className="flex flex-col gap-6 lg:sticky lg:top-24">
+      <div ref={column} className="flex flex-col gap-6 lg:sticky lg:top-24" style={deckCard ? ({ "--deck-card": `${deckCard}px` } as CSSProperties) : undefined}>
       {/* Capture phase: the card's "See details" link stops the click from bubbling to the stage, not from here. */}
       <div
         className="flex flex-col"
@@ -664,10 +701,17 @@ export function SwipeDeck({
           }}
         />
       </div>
-      <p className="m-0 hidden text-center type-meta text-muted-foreground md:block">Use the left and right arrow keys to skip or apply.</p>
+      {desktop ? (
+        <div className="relative -mt-4 flex min-h-16 flex-col gap-2">
+          {toastShowing ? null : <p className="m-0 pt-2 text-center type-meta text-muted-foreground">Use the left and right arrow keys to skip or apply.</p>}
+          {toastsAt(true)}
+        </div>
+      ) : (
+        <p className="m-0 hidden text-center type-meta text-muted-foreground md:block">Use the left and right arrow keys to skip or apply.</p>
+      )}
       </div>
       {desktop ? <JobPane key={top.id} job={top} href={jobHref(top.id, feedQuery)} /> : null}
-      {toastNode}
+      {desktop ? null : toastNode}
       {upgradeNode}
     </div>
   );

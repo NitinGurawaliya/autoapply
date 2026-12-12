@@ -4,8 +4,12 @@ import { cn } from "cn";
 import { CompanyMark, type FitTier } from "@/components/ui/marks";
 import { WingmanFace } from "@/components/brand/face";
 
-/** One height for every card, whatever the job says: the deck keeps its shape from card to card (Phase M6). */
-export const CARD_HEIGHT = "h-[clamp(440px,calc(100dvh-330px),490px)]";
+/**
+ * One height for every card, whatever the job says: the deck keeps its shape from card to card (Phase M6). From 1024 px
+ * up the deck sets `--deck-card` to what fits the window beside the job's page (swipe-deck.tsx); the card's skills give
+ * way first, so Wingman's line always shows whole.
+ */
+export const CARD_HEIGHT = "h-[clamp(360px,calc(100dvh-330px),490px)] lg:h-[var(--deck-card,490px)]";
 
 export type JobCardData = {
   company: string;
@@ -127,7 +131,7 @@ export function JobCard({ job, stamps }: { job: JobCardData; stamps?: ReactNode 
   const long = fields !== null && fields >= LONG_FORM_FIELDS;
   return (
     <div className="relative box-border flex h-full flex-col overflow-hidden rounded-card bg-surface p-5 shadow-lift">
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-3">
         <CompanyMark name={job.company} logoUrl={job.logoUrl} size={40} />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="truncate type-body leading-tight font-semibold">{job.company}</span>
@@ -142,10 +146,10 @@ export function JobCard({ job, stamps }: { job: JobCardData; stamps?: ReactNode 
         </div>
       </div>
 
-      <h2 className="m-0 mt-4 line-clamp-2 text-2xl leading-[1.12] font-semibold tracking-tight break-words" title={job.role}>
+      <h2 className="m-0 mt-4 line-clamp-2 shrink-0 text-2xl leading-[1.12] font-semibold tracking-tight break-words" title={job.role}>
         {job.role}
       </h2>
-      <p className="m-0 mt-1.5 truncate type-body text-muted-foreground" title={[job.where, job.experience.label, job.salary].filter(Boolean).join(" · ")}>
+      <p className="m-0 mt-1.5 shrink-0 truncate type-body text-muted-foreground" title={[job.where, job.experience.label, job.salary].filter(Boolean).join(" · ")}>
         {job.where}
         {" · "}
         <span className={cn(job.experience.over && "text-foreground underline decoration-dashed decoration-1 underline-offset-4")}>{job.experience.label}</span>
@@ -153,7 +157,8 @@ export function JobCard({ job, stamps }: { job: JobCardData; stamps?: ReactNode 
       </p>
 
       {skills && have && missing ? (
-        <div className="mt-4 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1.5 border-t border-line pt-3.5">
+        // The one part that gives way when the card is short: it is cut, never Wingman's line under it.
+        <div className="mt-4 grid min-h-0 shrink grid-cols-[max-content_minmax(0,1fr)] content-start gap-x-3 gap-y-1.5 overflow-hidden border-t border-line pt-3.5">
           <SkillLine label="You have">
             {have.shown.length > 0 ? (
               <>
@@ -184,12 +189,12 @@ export function JobCard({ job, stamps }: { job: JobCardData; stamps?: ReactNode 
 
       {/* Wingman's line (D6, design/journey.html Feed): why it fits, then what it will do, with the form's size when the
           board's questions were read. A form of 30 or more fields gets the side-eye. */}
-      <div className="mt-auto flex flex-col gap-2 pt-3">
+      <div className="mt-auto flex shrink-0 flex-col gap-2 pt-3">
         {job.learned ? <p className="m-0 truncate type-meta text-muted-foreground" title={job.learned}>{job.learned}</p> : null}
         <div className="flex items-end gap-2">
           <WingmanFace expression={long ? "side" : "idle"} size={32} />
           <div className="min-w-0 flex-1 rounded-control rounded-bl-xs bg-sunk px-3 py-2.5 text-sm leading-snug" data-wingman-line="">
-            <p className="m-0 line-clamp-3 text-pretty [@media(max-height:790px)]:line-clamp-2" title={why}>{why}</p>
+            <p className="m-0 line-clamp-3 text-pretty [@media(min-height:761px)_and_(max-height:790px)]:line-clamp-2 [@media(max-height:760px)]:line-clamp-1" title={why}>{why}</p>
             <p className="m-0">
               {fields !== null ? (
                 <>

@@ -166,6 +166,7 @@ export function SwipeStage({
               void animate(rotate, 0, transition.cardReturn);
             }
           }}
+          data-deck-top=""
           className={`relative z-[2] cursor-grab touch-none select-none [grid-area:1/1] active:cursor-grabbing ${CARD_HEIGHT}`}
         >
           <JobCard
@@ -184,9 +185,10 @@ export function SwipeStage({
         </motion.article>
       </div>
       {/* Always above the tab bar, like the job page's action bar: on a short phone (375x667) the stack is taller
-          than the space left, and the buttons stay on screen over its bottom edge. */}
+          than the space left, and the buttons stay on screen over its bottom edge. From 1024 px up there is no tab bar and
+          the deck sizes the card to fit the window, so the buttons sit under the stack and never cover the card. */}
       {/* Labelled buttons (design/craft-b2.html, Phase O4): Skip a quiet outline, Apply the one filled button; swipes and ← → still work. */}
-      <div className="sticky bottom-[calc(82px+max(0px,env(safe-area-inset-bottom)-24px))] z-10 mt-4 flex items-center gap-2 bg-background pt-2 pb-2">
+      <div className="sticky bottom-[calc(82px+max(0px,env(safe-area-inset-bottom)-24px))] z-10 mt-4 flex items-center gap-2 bg-background pt-2 pb-2 lg:static lg:py-0">
         <motion.button
           type="button"
           style={{ scale: skipScale }}
