@@ -673,7 +673,7 @@ export function SwipeDeck({
   return (
     // From 1024 px up (design/desktop.html): the card and its buttons stay put on the left, the job's page scrolls beside them.
     <div className="flex min-h-0 flex-1 flex-col justify-center gap-6 px-5 pb-0 lg:grid lg:grid-cols-[25rem_minmax(0,1fr)] lg:items-start lg:justify-normal lg:gap-16 lg:pt-4 lg:pb-16">
-      <div ref={column} className="flex flex-col gap-6 lg:sticky lg:top-24" style={deckCard ? ({ "--deck-card": `${deckCard}px` } as CSSProperties) : undefined}>
+      <div ref={column} className="flex flex-col gap-6 lg:sticky lg:top-26" style={deckCard ? ({ "--deck-card": `${deckCard}px` } as CSSProperties) : undefined}>
       {/* Capture phase: the card's "See details" link stops the click from bubbling to the stage, not from here. */}
       <div
         className="flex flex-col"

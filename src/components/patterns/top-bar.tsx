@@ -12,7 +12,7 @@ import { SentCount } from "@/components/patterns/sent-count";
 export function FeedTopBar({ usage, filters }: { usage: ReactNode; filters: ReactNode }) {
   return (
     // From 1024 px up the profile is in the top bar (desktop-nav.tsx), and these two sit in it, left of the profile.
-    <header className="flex h-11 flex-none items-center gap-2.5 px-5 lg:fixed lg:top-0 lg:right-22 lg:z-50 lg:h-16 lg:px-0">
+    <header className="flex h-11 flex-none items-center gap-2.5 px-5 lg:fixed lg:top-0 lg:right-24 lg:z-50 lg:h-22 lg:px-0">
       <span className="flex lg:hidden">
         <ProfileMenu align="left" />
       </span>

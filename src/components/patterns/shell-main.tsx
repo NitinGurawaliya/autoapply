@@ -57,7 +57,7 @@ export function ShellMain({ children }: { children: ReactNode }) {
   return (
     <main
       className={cn(
-        "mx-auto flex min-h-dvh w-full max-w-120 flex-1 flex-col bg-background pt-[max(12px,env(safe-area-inset-top))] pb-[calc(82px+max(0px,env(safe-area-inset-bottom)-24px))] lg:pt-20 lg:pb-0",
+        "mx-auto flex min-h-dvh w-full max-w-120 flex-1 flex-col bg-background pt-[max(12px,env(safe-area-inset-top))] pb-[calc(82px+max(0px,env(safe-area-inset-bottom)-24px))] lg:pt-26 lg:pb-0",
         wide && "lg:max-w-270",
         pages && "lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start lg:gap-11 lg:pb-16",
       )}

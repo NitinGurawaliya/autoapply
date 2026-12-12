@@ -84,7 +84,7 @@ export function AppNavLarge({ current, waitingCount, placement = "fixed", profil
       className={cn(
         placement === "fixed" && "fixed inset-x-0 top-0 z-40 hidden lg:grid",
         placement === "static" && "grid",
-        "grid-cols-[1fr_auto_1fr] items-center px-8 py-4",
+        "h-22 grid-cols-[1fr_auto_1fr] items-center bg-background/90 px-8 backdrop-blur",
       )}
     >
       <div className="justify-self-start">
@@ -123,5 +123,16 @@ export function AppNavSmall({ current, waitingCount, placement = "fixed", profil
         <Pill current={current ?? pathname} count={count} size="sm" />
       </div>
     </>
+  );
+}
+
+/** The app's phone nav: only the pill, floating at the bottom; each page already draws its own top bar with the profile. */
+export function AppNavPill() {
+  const pathname = usePathname();
+  const { waiting } = useApplicationsSummary();
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[max(16px,env(safe-area-inset-bottom))] lg:hidden">
+      <Pill current={pathname} count={waiting?.length ?? 0} size="sm" />
+    </div>
   );
 }

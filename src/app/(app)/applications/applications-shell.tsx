@@ -16,7 +16,7 @@ export function ApplicationsShell({ list, children }: { list: ReactNode; childre
   return (
     <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[25rem_minmax(0,1fr)] lg:items-start lg:gap-16">
       {!open || desktop ? (
-        <div className={cn("flex min-h-0 flex-1 flex-col lg:sticky lg:top-20 lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto lg:[scrollbar-width:none]", open && "hidden lg:flex")}>{list}</div>
+        <div className={cn("flex min-h-0 flex-1 flex-col lg:sticky lg:top-24 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:[scrollbar-width:none]", open && "hidden lg:flex")}>{list}</div>
       ) : null}
       <div className={cn("min-w-0 flex-1 flex-col", open ? "flex" : "hidden lg:flex")}>{children}</div>
     </div>
