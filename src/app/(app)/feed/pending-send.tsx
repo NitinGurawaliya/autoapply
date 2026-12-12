@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { FieldLabel, InputBox } from "@/components/ui/field";
 import { clearGuestPending, readGuestPending, type GuestPending } from "@/components/guest-pending";
+import { pendingJob } from "./pending-job";
 
 // Notice period in days, as the answers are saved ("Now" is 0); the journey's four (design/journey.html `two`).
 const NOTICE = [
@@ -34,8 +35,21 @@ export function PendingSend({ saved }: { saved: { notice_period: string; expecte
 
   // Read after mount: sessionStorage is the browser's (the server renders nothing here).
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- an external store read once on mount
-    setPending(readGuestPending());
+    // The tab keeps only the id; the title and company shown come from the server, so the screen names the job sent.
+    const stored = readGuestPending();
+    if (!stored) return;
+    let live = true;
+    void pendingJob(stored.jobId).then(
+      (job) => {
+        if (!live) return;
+        if (!job) return clearGuestPending();
+        setPending({ jobId: stored.jobId, title: job.title, company: job.company });
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
   }, []);
 
   if (!pending) return null;
