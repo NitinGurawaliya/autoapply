@@ -100,7 +100,10 @@ export function ProReturn({ initial, view: initialView }: { initial: ReturnState
 
   const until = shortDate(view.until);
   // Pay page only: checkout charges today and renews a month on (Dodo's monthly plan), so the date is today's plus one.
-  const renews = shortDate(new Date(new Date().setMonth(new Date().getMonth() + 1)).toISOString());
+  // Clamped to the next month's last day: setMonth on the 31st would land in the month after (31 Jan -> 3 Mar).
+  const now = new Date();
+  const lastOfNext = new Date(now.getFullYear(), now.getMonth() + 2, 0).getDate();
+  const renews = shortDate(new Date(now.getFullYear(), now.getMonth() + 1, Math.min(now.getDate(), lastOfNext)).toISOString());
 
   if (state === "pay") {
     return (
