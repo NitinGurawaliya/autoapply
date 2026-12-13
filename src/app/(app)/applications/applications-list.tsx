@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ApplicationActions } from "@/components/application-actions";
+import { useApplicationsSummary } from "@/components/applications-summary";
 import { buttonVariants } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { Button } from "@/components/ui/button";
@@ -93,6 +94,16 @@ export function ApplicationsList() {
   // Bumped after a cancel or retry so the list reloads and starts polling again.
   const [version, setVersion] = useState(0);
   const group = pageGroup(tab);
+
+  // The shell polls every 5 s (components/applications-summary.tsx). When its numbers move (one started, sent, failed or
+  // waiting on the user, from this tab, another, or WhatsApp), the list loads again, so it never waits for a refresh.
+  const summary = useApplicationsSummary();
+  const pulse = summary.sentToday == null ? null : `${summary.sentToday}:${summary.inProgress}:${summary.waiting?.length ?? 0}`;
+  const [seenPulse, setSeenPulse] = useState(pulse);
+  if (pulse !== seenPulse) {
+    setSeenPulse(pulse);
+    if (seenPulse !== null) setVersion((current) => current + 1);
+  }
 
   useEffect(() => {
     let stopped = false;
