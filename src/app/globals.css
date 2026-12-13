@@ -584,6 +584,12 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* A thrown card flies past the screen edge: clipped, so the page never widens and the fixed nav never shifts. clip,
+     not hidden, so sticky elements still stick. */
+  html,
+  body {
+    overflow-x: clip;
+  }
   body {
     @apply bg-background text-foreground;
   }

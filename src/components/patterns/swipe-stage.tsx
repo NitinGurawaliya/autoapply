@@ -128,7 +128,7 @@ export function SwipeStage({
             key={next.id}
             aria-hidden="true"
             style={{ scale: backScale, y: backY }}
-            className={`pointer-events-none relative z-[1] origin-bottom [grid-area:1/1] ${CARD_HEIGHT}`}
+            className={`pointer-events-none relative z-[1] origin-bottom will-change-transform [grid-area:1/1] ${CARD_HEIGHT}`}
           >
             <JobCard job={next.card} />
           </motion.article>
@@ -189,7 +189,7 @@ export function SwipeStage({
             }
           }}
           data-deck-top=""
-          className={`relative z-[2] cursor-grab touch-none select-none [grid-area:1/1] active:cursor-grabbing ${CARD_HEIGHT}`}
+          className={`relative z-[2] cursor-grab will-change-transform touch-none select-none [grid-area:1/1] active:cursor-grabbing ${CARD_HEIGHT}`}
         >
           <JobCard
             job={top.card}
