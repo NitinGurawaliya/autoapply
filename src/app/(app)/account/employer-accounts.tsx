@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { forgetVisitedPages } from "@/lib/forget-pages";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { CheckRow } from "@/components/ui/check-row";
@@ -58,6 +59,8 @@ export function EmployerAccounts({ accounts, passwordSet, allowed: allowedAtLoad
       });
       if (!response.ok) throw new Error("Could not save that. Try again.");
       setAllowed(next);
+      // The answer shows on /answers too: drop the kept pages so it isn't stale there.
+      void forgetVisitedPages().catch(() => {});
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not save that. Try again.");
     } finally {

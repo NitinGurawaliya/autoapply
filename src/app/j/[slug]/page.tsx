@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect, redirect } from "next/navigation";
 import Link from "next/link";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { Screen } from "@/components/patterns/layout";
 import { getCurrentUser } from "@/lib/auth";
@@ -27,11 +27,12 @@ import { OpenInBrowser, ShareAbout, ShareBar, ShareJobHeader, ShareMoreAt, Share
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-async function load(slug: string): Promise<PublicJob | null> {
+/** One read per request: generateMetadata and the page share it (React cache). */
+const load = cache(async (slug: string): Promise<PublicJob | null> => {
   if (!shareLinksEnabled()) return null;
   const id = jobIdFromSlug(slug);
   return id ? publicJob(id) : null;
-}
+});
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const job = await load((await params).slug);

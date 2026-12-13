@@ -25,12 +25,21 @@ type SummaryState = {
   /** Applications sent today and still on the way; null until the first poll returns (the page's own count shows). */
   sentToday: number | null;
   inProgress: number | null;
+  /** Started today against the daily cap (governance dailyUsage); null until the first poll returns. */
+  usedToday: number | null;
+  /** The latest change to any of the user's applications (ms); null until the first poll returns. */
+  changedAt: number | null;
 };
+
+type Counts = { sentToday: number | null; inProgress: number | null; usedToday: number | null; changedAt: number | null };
+const NO_COUNTS: Counts = { sentToday: null, inProgress: null, usedToday: null, changedAt: null };
 
 const POLL_MS = 5000;
 // Until when this device has shown the "Sent!" moment (ms). A first visit starts from now, so it never replays history.
 const CELEBRATED_KEY = "wingman:celebrated-until";
-const SummaryContext = createContext<SummaryState>({ waiting: null, sent: null, celebrated: () => undefined, refresh: () => undefined, sentToday: null, inProgress: null });
+const SummaryContext = createContext<SummaryState>({ waiting: null, sent: null, celebrated: () => undefined, refresh: () => undefined, ...NO_COUNTS });
+
+let blockedStart: number | undefined;
 
 function readCelebrated(): number {
   try {
@@ -41,7 +50,9 @@ function readCelebrated(): number {
     return now;
   } catch {
     // Storage blocked: this tab's own start, so at least nothing old is shown.
-    return Date.now();
+    // Fixed once, so a later poll does not move it past what was just sent.
+    blockedStart ??= Date.now();
+    return blockedStart;
   }
 }
 
@@ -52,7 +63,7 @@ function readCelebrated(): number {
 export function ApplicationsSummaryProvider({ children }: { children: React.ReactNode }) {
   const [waiting, setWaiting] = useState<WaitingApplication[] | null>(null);
   const [sent, setSent] = useState<SentNews | null>(null);
-  const [counts, setCounts] = useState<{ sentToday: number | null; inProgress: number | null }>({ sentToday: null, inProgress: null });
+  const [counts, setCounts] = useState<Counts>(NO_COUNTS);
   const inFlight = useRef(false);
   const since = useRef<number | null>(null);
 
@@ -60,18 +71,29 @@ export function ApplicationsSummaryProvider({ children }: { children: React.Reac
     if (inFlight.current || document.visibilityState === "hidden") return;
     inFlight.current = true;
     try {
-      since.current ??= readCelebrated();
+      // Another tab (or this one) may have shown the moment since the last tick: never show it twice.
+      since.current = Math.max(since.current ?? 0, readCelebrated());
       // A request that hangs must not block every later tick behind the in-flight guard.
       const response = await fetch(`/api/applications/summary?since=${since.current}`, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
       if (!response.ok) return;
-      const body = (await response.json()) as { waiting: WaitingApplication[]; sentToday?: number; inProgress?: number } & Partial<SentNews>;
-      setWaiting(body.waiting);
+      const body = (await response.json()) as { waiting: WaitingApplication[]; sentToday?: number; inProgress?: number; usedToday?: number; changedAt?: number } & Partial<SentNews>;
+      // The same list again keeps the same array, so nothing that reads it renders again.
+      setWaiting((current) => (current && JSON.stringify(current) === JSON.stringify(body.waiting) ? current : body.waiting));
       if (typeof body.sentToday === "number" && typeof body.inProgress === "number") {
-        const next = { sentToday: body.sentToday, inProgress: body.inProgress };
-        setCounts((current) => (current.sentToday === next.sentToday && current.inProgress === next.inProgress ? current : next));
+        const next: Counts = {
+          sentToday: body.sentToday,
+          inProgress: body.inProgress,
+          usedToday: typeof body.usedToday === "number" ? body.usedToday : null,
+          changedAt: typeof body.changedAt === "number" ? body.changedAt : null,
+        };
+        setCounts((current) =>
+          current.sentToday === next.sentToday && current.inProgress === next.inProgress && current.usedToday === next.usedToday && current.changedAt === next.changedAt ? current : next,
+        );
       }
-      // Only news replaces news: an empty answer while a moment is on screen must not take it away.
-      if (body.sent && body.sent.length > 0) setSent({ sent: body.sent, sentTotal: body.sentTotal ?? null, sentThisWeek: body.sentThisWeek ?? null });
+      // Only news replaces news: an empty answer while a moment is on screen must not take it away. Only what was sent
+      // after the moment last shown counts (the request may have started before another tab showed it).
+      const fresh = (body.sent ?? []).filter((application) => application.submittedAt > (since.current ?? 0));
+      if (fresh.length > 0) setSent({ sent: fresh, sentTotal: body.sentTotal ?? null, sentThisWeek: body.sentThisWeek ?? null });
     } catch {
       // Keep the last known state; the next tick tries again.
     } finally {

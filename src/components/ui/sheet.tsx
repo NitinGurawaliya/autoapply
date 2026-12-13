@@ -20,7 +20,7 @@ export function SheetContent({ className, children, ...props }: DialogPrimitive.
       <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-scrim duration-200 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
       <DialogPrimitive.Popup
         className={cn(
-          "fixed inset-x-0 bottom-0 z-[60] mx-auto box-border flex max-h-[92dvh] w-full max-w-120 flex-col overflow-y-auto rounded-t-card bg-surface px-5 pt-2.5 pb-8 text-foreground shadow-pop outline-none duration-300 ease-calm data-open:animate-in data-open:slide-in-from-bottom data-closed:animate-out data-closed:slide-out-to-bottom",
+          "fixed inset-x-0 bottom-0 z-[60] mx-auto box-border flex max-h-[92dvh] w-full max-w-120 flex-col overflow-y-auto rounded-t-card bg-surface px-5 pt-2.5 pb-[max(2rem,env(safe-area-inset-bottom))] text-foreground shadow-pop outline-none duration-300 ease-calm data-open:animate-in data-open:slide-in-from-bottom data-closed:animate-out data-closed:slide-out-to-bottom",
           className,
         )}
         {...props}

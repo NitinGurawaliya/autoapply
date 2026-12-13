@@ -236,6 +236,11 @@ export function SwipeDeck({
   const [used, setUsed] = useState(free?.used ?? 0);
   const [upgrade, setUpgrade] = useState<UpgradeReason | null>(null);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  // Past today's application cap (a swipe was refused with max_applications_per_day): an Apply springs back, no card used.
+  const [capped, setCapped] = useState(false);
+  // The last refill failed: an empty deck offers to try again instead of "You're all caught up".
+  const [refillFailed, setRefillFailed] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   // Where the deck is in today's set; null outside it (a filter, the skipped jobs, "Keep going", or no set today).
   const [set, setSet] = useState(daily ? { total: daily.total, released: daily.released, more: daily.more, next: daily.next } : null);
   const [releasing, setReleasing] = useState(false);
@@ -249,6 +254,8 @@ export function SwipeDeck({
   // cards are on screen; empty when nothing more matches, null until asked.
   const [rest, setRest] = useState<FeedJob[] | null>(null);
   const restLoading = useRef(false);
+  // That fetch failed: the end of the day counts the rest itself (DayDoneOpen) rather than trust an empty list.
+  const [restFailed, setRestFailed] = useState(false);
   const [pastSet, setPastSet] = useState(false);
 
   function setDeck(next: FeedJob[]) {
@@ -261,9 +268,11 @@ export function SwipeDeck({
     restLoading.current = true;
     try {
       const response = await fetch(`/api/jobs?${restQuery}`, { cache: "no-store" });
-      const body = response.ok ? ((await response.json()) as { jobs: FeedJob[] }) : { jobs: [] };
+      if (!response.ok) throw new Error("rest failed");
+      const body = (await response.json()) as { jobs: FeedJob[] };
       setRest(body.jobs.filter((job) => !seen.current.has(job.id) && !deck.current.some((card) => card.id === job.id)));
     } catch {
+      setRestFailed(true);
       setRest([]);
     }
   }
@@ -291,13 +300,18 @@ export function SwipeDeck({
     refilling.current = true;
     try {
       const response = await fetch(`/api/jobs?${feedQuery}`, { cache: "no-store" });
-      if (!response.ok) return;
+      if (!response.ok) {
+        setRefillFailed(true);
+        return;
+      }
       const body = (await response.json()) as { jobs: FeedJob[] };
       const have = new Set(deck.current.map((job) => job.id));
       const fresh = body.jobs.filter((job) => !have.has(job.id) && !seen.current.has(job.id));
+      setRefillFailed(false);
       if (fresh.length > 0) setDeck([...deck.current, ...fresh]);
     } catch {
-      // The deck still works with what it has; try again on the next swipe.
+      // The deck still works with what it has; try again on the next swipe (or "Try again" once it is empty).
+      setRefillFailed(true);
     } finally {
       refilling.current = false;
     }
@@ -375,6 +389,8 @@ export function SwipeDeck({
       }
       if (response.status === 403 && body.blocked) {
         const blocked = body.blocked;
+        // Today's cap: every Apply from here would be refused too, so the next ones are held on the deck (onHold).
+        if (blocked === "max_applications_per_day") setCapped(true);
         // Held back by a rule: the toast says so itself, with the application to look at when there is one.
         updateToast(toastKey, (current) => withStatus({ ...current, id: body.applicationId ?? null }, "blocked", blocked));
         return;
@@ -412,9 +428,11 @@ export function SwipeDeck({
     }
   }
 
-  function swipe(direction: Direction) {
+  function swipe(direction: Direction, id?: string) {
     const job = deck.current[0];
     if (!job) return;
+    // The thrown card is no longer on top (a failed save put another back while it flew): nothing to commit.
+    if (id !== undefined && id !== job.id) return;
     // A guest's Apply is held by the stage (onHold) and never committed; this is only a guard.
     if (guest && direction === "right") return;
     seen.current.add(job.id);
@@ -440,8 +458,12 @@ export function SwipeDeck({
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      // A held key does not throw card after card, and Alt+← stays the browser's Back (any modifier is left alone).
+      if (event.repeat || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
       const target = event.target;
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return;
+      // Arrow keys inside a menu, a list box or editable text move there, not the deck.
+      if (target instanceof Element && target.closest('[role="menu"],[role="listbox"],[contenteditable]:not([contenteditable="false"])')) return;
       if (document.querySelector('[role="dialog"]')) return;
       if (event.key === "ArrowLeft") {
         event.preventDefault();
@@ -644,8 +666,34 @@ export function SwipeDeck({
           waiting={waiting?.length ?? 0}
           freePerDay={limited && free ? free.perDay : null}
           read={daily?.read ?? null}
+          rest={restFailed ? null : (rest?.length ?? null)}
         />
       </>
+    );
+  }
+
+  if (!top && refillFailed) {
+    // The deck ran out while more jobs could not be fetched: not "all caught up", just a retry.
+    return (
+      <EmptyState
+        art={<DeckDoneArt />}
+        title="Couldn't load more jobs"
+        text="Check your connection and try again."
+        actions={
+          <Button
+            variant="primary"
+            size="xl"
+            className="w-full"
+            disabled={retrying}
+            onClick={() => {
+              setRetrying(true);
+              void refill().finally(() => setRetrying(false));
+            }}
+          >
+            {retrying ? "Loading…" : "Try again"}
+          </Button>
+        }
+      />
     );
   }
 
@@ -658,8 +706,8 @@ export function SwipeDeck({
           read={daily?.read ?? null}
           extra={
             <>
-              <SoftChip>{stats.sentToday} sent today</SoftChip>
-              <SoftChip>{stats.inProgress} in progress</SoftChip>
+              <SoftChip>{sentToday ?? stats.sentToday} sent today</SoftChip>
+              <SoftChip>{inProgress ?? stats.inProgress} in progress</SoftChip>
             </>
           }
         >
@@ -709,7 +757,13 @@ export function SwipeDeck({
                   guest.onApply(top);
                   return true;
                 }
-              : undefined
+              : capped
+                ? (direction) => {
+                    if (direction !== "right") return false;
+                    setNote({ key: ++toastKeys, visible: true, expression: "sleepy", text: "That's all for today.", detail: "Your agent starts again at midnight UTC.", ms: TOAST_AFTER_STOP_MS });
+                    return true;
+                  }
+                : undefined
           }
           onOpen={
             guest
@@ -763,9 +817,9 @@ function DayTally({ total, sent, filling, waiting, className }: { total: number;
  * shell's live counts, so an application sent while this is on screen moves from "being filled in" to "sent".
  * Phase B: once a Free user's applications for today are used, the end of the set is the ask instead (DayDoneFree).
  */
-function DayDone({ total, sent, filling, waiting, freePerDay, read }: { total: number; sent: number; filling: number; waiting: number; freePerDay: number | null; read: number | null }) {
+function DayDone({ total, sent, filling, waiting, freePerDay, read, rest }: { total: number; sent: number; filling: number; waiting: number; freePerDay: number | null; read: number | null; rest: number | null }) {
   if (freePerDay !== null) return <DayDoneFree total={total} sent={sent} filling={filling} waiting={waiting} freePerDay={freePerDay} />;
-  return <DayDoneOpen total={total} sent={sent} filling={filling} waiting={waiting} read={read} />;
+  return <DayDoneOpen total={total} sent={sent} filling={filling} waiting={waiting} read={read} rest={rest} />;
 }
 
 /** What happened to the day's jobs, in one sentence: "3 sent today, 1 being filled in." */
@@ -797,11 +851,14 @@ function SleepyEnd({ title, line, read, extra, children }: { title: string; line
   );
 }
 
-function DayDoneOpen({ total, sent, filling, waiting, read }: { total: number; sent: number; filling: number; waiting: number; read: number | null }) {
-  // Past today's set (X1): the rest of the ranked list that matches, counted once the day is done, so the end of the set
-  // is never a dead end. Null while counting or when the count failed: the button stays hidden.
-  const [more, setMore] = useState<number | null>(null);
+function DayDoneOpen({ total, sent, filling, waiting, read, rest }: { total: number; sent: number; filling: number; waiting: number; read: number | null; rest: number | null }) {
+  // Past today's set (X1): the rest of the ranked list that matches, so the end of the set is never a dead end. The deck
+  // has usually counted it already (`rest`, its own fetch of that list); only when that failed is it fetched here. Null
+  // while counting or when the count failed: the button stays hidden.
+  const [fetched, setMore] = useState<number | null>(null);
+  const more = rest ?? fetched;
   useEffect(() => {
+    if (rest !== null) return;
     let live = true;
     fetch("/api/jobs?rest=1")
       .then((response) => (response.ok ? (response.json() as Promise<{ jobs?: unknown[] }>) : null))
@@ -812,7 +869,7 @@ function DayDoneOpen({ total, sent, filling, waiting, read }: { total: number; s
     return () => {
       live = false;
     };
-  }, []);
+  }, [rest]);
   return (
     <SleepyEnd title="That's today's list." line={`${dayWords({ total, sent, filling, waiting })} New ones land tomorrow morning, and I'll have them sorted.`} read={read}>
         {more ? (
@@ -840,7 +897,7 @@ function DayDoneFree({ total, sent, filling, waiting, freePerDay }: { total: num
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex-1 px-6 pt-1">
-        <h1 className="m-0 type-heading">That&apos;s today&apos;s jobs</h1>
+        <h1 className="m-0 type-heading">That&apos;s today&apos;s list.</h1>
         <DayTally total={total} sent={sent} filling={filling} waiting={waiting} className="mt-4 flex flex-col gap-3" />
         {matches !== null ? (
           <UnlockedJobs
@@ -855,7 +912,7 @@ function DayDoneFree({ total, sent, filling, waiting, freePerDay }: { total: num
           />
         ) : null}
       </div>
-      <div className="sticky bottom-[calc(82px+max(0px,env(safe-area-inset-bottom)-24px))] z-10 bg-background lg:bottom-0 flex flex-none flex-col border-t border-line px-6 pt-2.5 pb-2">
+      <div className="sticky bottom-0 z-10 flex flex-none flex-col border-t border-line bg-background px-6 pt-2.5 pb-[max(8px,env(safe-area-inset-bottom))] lg:pb-2">
         <Button variant="primary" size="xl" className="w-full" onClick={() => setAsking(true)}>
           Keep applying with Pro
         </Button>

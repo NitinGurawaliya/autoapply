@@ -247,6 +247,8 @@ export function PhoneCodeForm({
         return;
       }
       if (body.error === "expired" || body.error === "dead") setExpired(true);
+      // A wrong code empties the boxes, so the next try starts at the first one.
+      if (body.error === "wrong") setCode("");
       setProblem(verifyProblem(body.error ?? "network", body.triesLeft));
       setBusy(false);
     } catch {
@@ -260,11 +262,12 @@ export function PhoneCodeForm({
       <>
         <button
           type="button"
+          disabled={busy}
           onClick={() => {
             setStep("number");
             setProblem(null);
           }}
-          className="-mt-2.5 -ml-1.5 inline-flex h-11 w-fit items-center gap-1.5 rounded-control border-0 bg-transparent px-1.5 type-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="-mt-2.5 -ml-1.5 inline-flex h-11 w-fit items-center gap-1.5 rounded-control border-0 bg-transparent px-1.5 type-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
         >
           <Icon name="back" size={18} />
           Back
@@ -278,6 +281,8 @@ export function PhoneCodeForm({
           <OtpInput
             id="phone-code"
             label="6-digit code"
+            numeric
+            inputMode="numeric"
             value={code}
             disabled={expired}
             invalid={problem?.tone === "error" && !expired}
@@ -310,6 +315,7 @@ export function PhoneCodeForm({
             type="button"
             variant="underline"
             size="text"
+            disabled={busy}
             onClick={() => {
               setStep("number");
               setProblem(null);

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { dailySent } from "@/modules/governance";
+import { dailySent, dailyUsage } from "@/modules/governance";
 
 export const dynamic = "force-dynamic";
 
@@ -51,8 +51,10 @@ export async function GET(request: Request) {
 
   const sinceParam = Number(new URL(request.url).searchParams.get("since"));
   // Today's sent count and the applications still on the way: the top bar's "sent today" goes up as each one is sent,
-  // and the end of the day's set counts what is being filled in (two indexed counts).
-  const [waiting, sent, sentToday, inProgress] = await Promise.all([
+  // and the end of the day's set counts what is being filled in (two indexed counts). `usedToday` is the daily-cap count
+  // (started today, not blocked) for "N left"; `changedAt` is the user's latest application change, so a list can
+  // reload on any status change, not only the ones that move the counts (both read over the userId index).
+  const [waiting, sent, sentToday, inProgress, usedToday, latest] = await Promise.all([
     db.application.findMany({
       where: { userId: user.id, status: "needs_input" },
       orderBy: { createdAt: "desc" },
@@ -61,6 +63,8 @@ export async function GET(request: Request) {
     Number.isFinite(sinceParam) && sinceParam > 0 ? sentSince(user.id, sinceParam) : Promise.resolve(null),
     dailySent(user.id),
     db.application.count({ where: { userId: user.id, status: { in: ["queued", "inspecting", "filling"] } } }),
+    dailyUsage(user.id),
+    db.application.aggregate({ where: { userId: user.id }, _max: { updatedAt: true } }),
   ]);
   const ids = waiting.map((application) => application.id);
   const [jobs, prompts] = waiting.length
@@ -90,6 +94,8 @@ export async function GET(request: Request) {
       ...(sent ?? {}),
       sentToday,
       inProgress,
+      usedToday,
+      changedAt: latest._max.updatedAt?.getTime() ?? 0,
     },
     { headers: { "Cache-Control": "no-store" } },
   );

@@ -12,13 +12,23 @@ self.addEventListener("push", (event) => {
   );
 });
 
+// Take control of open pages at once, so a tap can navigate the window that is already open.
+self.addEventListener("activate", (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = new URL((event.notification.data && event.notification.data.url) || "/feed", self.location.origin).href;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
       const open = windows.find((client) => client.url.startsWith(self.location.origin));
-      if (open) return open.navigate(url).then((client) => (client || open).focus());
+      // navigate() fails (or resolves null) on a window this worker does not control; then open a new one.
+      if (open)
+        return open
+          .navigate(url)
+          .then((client) => (client || open).focus())
+          .catch(() => self.clients.openWindow(url));
       return self.clients.openWindow(url);
     }),
   );

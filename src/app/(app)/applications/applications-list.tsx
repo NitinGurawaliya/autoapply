@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ApplicationActions } from "@/components/application-actions";
@@ -26,6 +26,7 @@ type Row = {
   location: string;
   submittedAt: string | null;
   createdAt: string;
+  updatedAt: string;
   waitingFor: "code" | "answers" | null;
   ahead?: number | null;
   applyUrl?: string | null;
@@ -86,6 +87,7 @@ export function ApplicationsList() {
   const [first, setFirst] = useState<Page | null>(() => lastFirst.get("all") ?? null);
   const [more, setMore] = useState<{ rows: Row[]; cursor: string | null } | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
   // True after switching to a tab that pages another group, until its own first page arrives: the rows already loaded
   // are filtered at once meanwhile, but Show more waits (the old cursor belongs to the other group).
   const [stale, setStale] = useState(false);
@@ -94,11 +96,17 @@ export function ApplicationsList() {
   // Bumped after a cancel or retry so the list reloads and starts polling again.
   const [version, setVersion] = useState(0);
   const group = pageGroup(tab);
+  // The group on screen now, for a Show more answer that arrives after the user switched to another group.
+  const groupRef = useRef(group);
+  useEffect(() => {
+    groupRef.current = group;
+  }, [group]);
 
-  // The shell polls every 5 s (components/applications-summary.tsx). When its numbers move (one started, sent, failed or
-  // waiting on the user, from this tab, another, or WhatsApp), the list loads again, so it never waits for a refresh.
+  // The shell polls every 5 s (components/applications-summary.tsx). When any of the user's applications changes (one
+  // started, sent, failed, waiting on the user or on their email, from this tab, another, or WhatsApp), the list loads
+  // again, so it never waits for a refresh.
   const summary = useApplicationsSummary();
-  const pulse = summary.sentToday == null ? null : `${summary.sentToday}:${summary.inProgress}:${summary.waiting?.length ?? 0}`;
+  const pulse = summary.changedAt;
   const [seenPulse, setSeenPulse] = useState(pulse);
   if (pulse !== seenPulse) {
     setSeenPulse(pulse);
@@ -109,7 +117,12 @@ export function ApplicationsList() {
     let stopped = false;
     let timer: number | undefined;
 
-    async function load() {
+    async function load(tick = false) {
+      // A hidden tab skips its polling ticks; it loads again once the user is back on it.
+      if (tick && document.hidden) {
+        timer = window.setTimeout(() => void load(true), 3000);
+        return;
+      }
       try {
         const response = await fetch(`/api/applications?group=${group}`, { cache: "no-store" });
         if (!response.ok) throw new Error("bad status");
@@ -120,9 +133,12 @@ export function ApplicationsList() {
         setStale(false);
         setFailed(false);
         // Keep polling only while something is still running; pages loaded with Show more are kept.
-        if (body.applications.some((row) => RUNNING.includes(row.status))) timer = window.setTimeout(load, 3000);
+        if (body.applications.some((row) => RUNNING.includes(row.status))) timer = window.setTimeout(() => void load(true), 3000);
       } catch {
-        if (!stopped) setFailed(true);
+        if (stopped) return;
+        setFailed(true);
+        // Try again shortly rather than never.
+        timer = window.setTimeout(() => void load(true), 5000);
       }
     }
 
@@ -137,6 +153,7 @@ export function ApplicationsList() {
   function selectTab(next: Tab) {
     if (pageGroup(next) !== group) {
       setMore(null);
+      setMoreFailed(false);
       setStale(true);
     }
     setTab(next);
@@ -145,14 +162,18 @@ export function ApplicationsList() {
   async function showMore() {
     const cursor = more ? more.cursor : first?.nextCursor;
     if (!cursor) return;
+    const asked = group;
     setLoadingMore(true);
+    setMoreFailed(false);
     try {
-      const response = await fetch(`/api/applications?group=${group}&cursor=${encodeURIComponent(cursor)}`, { cache: "no-store" });
+      const response = await fetch(`/api/applications?group=${asked}&cursor=${encodeURIComponent(cursor)}`, { cache: "no-store" });
       if (!response.ok) throw new Error("bad status");
       const body = (await response.json()) as Page;
+      // The user switched to a tab that pages another group meanwhile: this page belongs to the old one.
+      if (groupRef.current !== asked) return;
       setMore((current) => ({ rows: [...(current?.rows ?? []), ...body.applications], cursor: body.nextCursor }));
     } catch {
-      setFailed(true);
+      if (groupRef.current === asked) setMoreFailed(true);
     } finally {
       setLoadingMore(false);
     }
@@ -165,7 +186,18 @@ export function ApplicationsList() {
   if (failed && !rows) {
     return (
       <div className="px-5 pt-4">
-        <FieldError>Could not load your applications. Refresh to try again.</FieldError>
+        <FieldError>Could not load your applications.</FieldError>
+        <Button
+          variant="line"
+          size="lg"
+          className="mt-3 w-full"
+          onClick={() => {
+            setFailed(false);
+            setVersion((value) => value + 1);
+          }}
+        >
+          Try again
+        </Button>
       </div>
     );
   }
@@ -211,7 +243,7 @@ export function ApplicationsList() {
           company={row.company}
           logoUrl={row.logoUrl}
           role={row.title}
-          when={short(row.createdAt)}
+          when={short(row.updatedAt)}
           ask={verify ? "Your agent pressed Submit, but the job board didn't confirm it. Check your email for their confirmation." : code ? "The job board emailed you a code. Your agent needs it to send this." : "Your agent needs an answer only you can give."}
           cta={verify ? "See what happened" : code ? "Enter code" : "Answer"}
           actions={<ApplicationActions id={row.id} status={row.status} company={row.company} onChanged={changed} />}
@@ -308,9 +340,12 @@ export function ApplicationsList() {
             </section>
           ))}
           {nextCursor && !stale && tab !== "needs" && tab !== "progress" ? (
-            <Button variant="line" size="lg" className="w-full" disabled={loadingMore} onClick={() => void showMore()}>
-              {loadingMore ? "Loading…" : "Show more"}
-            </Button>
+            <div className="flex flex-col">
+              {moreFailed ? <FieldError className="mb-3">Could not load more. Try again.</FieldError> : null}
+              <Button variant="line" size="lg" className="w-full" disabled={loadingMore} onClick={() => void showMore()}>
+                {loadingMore ? "Loading…" : "Show more"}
+              </Button>
+            </div>
           ) : null}
         </div>
       )}

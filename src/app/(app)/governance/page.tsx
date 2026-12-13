@@ -5,6 +5,7 @@ import { EVENT_LABEL } from "@/lib/event-labels";
 import { explainOutcome } from "@/lib/explain";
 import { describeRules } from "@/lib/rule-text";
 import { governanceOverview } from "@/modules/governance";
+import { planOf, proPlanOn } from "@/modules/billing";
 import { SoftChip } from "@/components/ui/chip";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Icon } from "@/components/ui/icons";
@@ -32,9 +33,14 @@ const row = "flex flex-col gap-1 border-t border-line py-3 first:border-t-0";
 export default async function GovernancePage() {
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in");
-  const overview = await governanceOverview(user.id);
+  const [overview, plan] = await Promise.all([
+    governanceOverview(user.id),
+    // As the feed's DailyUsage: with Pro switched on, a Free user's cap is the free allowance.
+    proPlanOn() ? planOf(user.id).then((result) => result.plan, () => "free" as const) : null,
+  ]);
   const rules = describeRules(overview.rules);
   const { counters } = overview;
+  const cap = plan === "free" ? Math.min(overview.rules.free_applies_per_day, overview.rules.max_applications_per_day) : counters.cap;
 
   return (
     <>
@@ -46,7 +52,7 @@ export default async function GovernancePage() {
         <section className="flex flex-col gap-2.5" aria-label="Today">
           <Eyebrow as="h2">Today</Eyebrow>
           <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-6 lg:gap-4 lg:border-y lg:border-line">
-            <Stat label="Started" value={`${counters.started} of ${counters.cap}`} hint="Applications begun, against the daily limit" />
+            <Stat label="Started" value={`${counters.started} of ${cap}`} hint="Applications begun, against the daily limit" />
             <Stat label="Submitted" value={String(counters.submitted)} hint="Sent to a company" />
             <Stat label="Blocked" value={String(counters.blocked)} hint="Stopped by a rule" />
             <Stat label="Questions asked" value={String(counters.asked)} hint="Times it paused to ask you" />

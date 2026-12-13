@@ -5,7 +5,7 @@ import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { Icon } from "@/components/ui/icons"
 
 // Toasts (Direction B, Phase O3): the inverse fill, the control radius,
-// floating shadow, under the top bar.
+// floating shadow, under the top bar (72 px phone, 88 px wide) and the notch.
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
 
@@ -13,8 +13,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme as ToasterProps["theme"]}
       position="top-center"
-      offset={64}
-      mobileOffset={{ top: 64, left: 16, right: 16 }}
+      offset={{ top: "calc(env(safe-area-inset-top) + 84px)", left: 16, right: 16 }}
+      mobileOffset={{ top: "calc(env(safe-area-inset-top) + 80px)", left: 16, right: 16 }}
       className="toaster group"
       icons={{
         success: <Icon name="check" size={18} />,

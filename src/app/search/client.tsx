@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { cn } from "cn";
 import { Icon } from "@/components/ui/icons";
@@ -13,12 +14,14 @@ import { explainOutcome } from "@/lib/explain";
 export function SearchToggle({ q, keep }: { q: string; keep: Record<string, string> }) {
   const [open, setOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (open) input.current?.focus();
   }, [open]);
   return (
     <>
       <button
+        ref={trigger}
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
@@ -28,7 +31,14 @@ export function SearchToggle({ q, keep }: { q: string; keep: Record<string, stri
         <Icon name={open ? "close" : "search"} size={18} />
       </button>
       {open ? (
-        <div className="absolute inset-x-0 top-full z-20 pt-2">
+        <div
+          className="absolute inset-x-0 top-full z-20 pt-2"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            setOpen(false);
+            trigger.current?.focus();
+          }}
+        >
           <SearchBox q={q} keep={keep} inputRef={input} />
         </div>
       ) : null}
@@ -79,34 +89,51 @@ export function ApplyButton() {
  * card. Then the card links to the application; a swipe the rules refuse says why, on the card.
  */
 export function SwipeApply({ jobId }: { jobId: string }) {
-  const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "sent"; applicationId: string } | { kind: "said"; text: string }>({ kind: "idle" });
+  const router = useRouter();
+  const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "sent"; applicationId: string } | { kind: "said"; text: string; retry: boolean }>({ kind: "idle" });
   async function send() {
     setState({ kind: "busy" });
     try {
       const response = await fetch("/api/swipes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jobId, direction: "right" }) });
       const body = (await response.json().catch(() => ({}))) as { blocked?: string; error?: string; applicationId?: string };
-      if (response.ok && body.applicationId) return setState({ kind: "sent", applicationId: body.applicationId });
-      if (response.status === 429) return setState({ kind: "said", text: "Your agent is busy. Try again in a minute." });
-      if (response.status === 409 && body.error === "already_swiped") return setState({ kind: "said", text: "You decided on this one already." });
-      if (response.status === 403 && body.blocked) return setState({ kind: "said", text: explainOutcome("blocked", body.blocked).headline });
+      if (response.ok && body.applicationId) {
+        setState({ kind: "sent", applicationId: body.applicationId });
+        // The server-rendered list (and its router cache) still shows Apply: refreshed, Back shows the sent state.
+        router.refresh();
+        return;
+      }
+      if (response.status === 429) return setState({ kind: "said", text: "Your agent is busy. Try again in a minute.", retry: true });
+      if (response.status === 409 && body.error === "already_swiped") return setState({ kind: "said", text: "You decided on this one already.", retry: false });
+      if (response.status === 403 && body.blocked) return setState({ kind: "said", text: explainOutcome("blocked", body.blocked).headline, retry: false });
       throw new Error("not saved");
     } catch {
-      setState({ kind: "said", text: "That didn't go through. Try again." });
+      setState({ kind: "said", text: "That didn't go through.", retry: true });
     }
   }
   if (state.kind === "sent") {
     return (
       <Link href={`/applications/${state.applicationId}`} className="flex h-11 w-full items-center justify-center gap-2 rounded-full px-4 type-body font-semibold whitespace-nowrap ring-1 ring-line-strong">
-        <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-foreground" />
+        <span aria-hidden="true" className="size-2 rounded-full bg-foreground motion-safe:animate-pulse" />
         Applying
       </Link>
     );
   }
   if (state.kind === "said") {
     return (
-      <p className="m-0 flex min-h-11 items-center type-meta text-muted-foreground" role="status">
-        {state.text}
-      </p>
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <p className="m-0 type-meta text-muted-foreground" role="status">
+          {state.text}
+        </p>
+        {state.retry ? (
+          <button
+            type="button"
+            onClick={() => void send()}
+            className="flex h-11 flex-none items-center justify-center rounded-full px-4 type-body font-semibold whitespace-nowrap ring-1 ring-line-strong transition-transform duration-120 ease-calm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.98]"
+          >
+            Try again
+          </button>
+        ) : null}
+      </div>
     );
   }
   return (

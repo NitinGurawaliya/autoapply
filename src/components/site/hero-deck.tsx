@@ -162,7 +162,7 @@ export function HeroScene({ className }: { className?: string }) {
       ref={ref}
       role="img"
       aria-label="Applications leaving the phone one by one for six companies, each marked Sent"
-      className={cn("relative mx-auto h-110 w-88 max-w-full lg:h-135 lg:w-140 lg:max-xl:scale-85", className)}
+      className={cn("relative mx-auto h-110 w-88 max-w-full lg:h-135 lg:w-140 lg:max-2xl:scale-85", className)}
     >
       <PhoneLoop name="phone-swipe" label="Swiping right on a job card" className="absolute top-1/2 left-1/2 z-2 w-48 -translate-x-1/2 -translate-y-1/2" />
       <Lines size="small" tick={tick} still={still} count={SMALL} />

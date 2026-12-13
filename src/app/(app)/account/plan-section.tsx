@@ -106,10 +106,10 @@ export function PlanSection({ initial }: { initial: BillingView }) {
           <Button variant="line" size="lg" className="mt-2 w-full lg:w-auto lg:self-start" onClick={() => setUpgrading(true)}>
             Get Pro
           </Button>
-          <UpgradeSheet open={upgrading} onOpenChange={setUpgrading} reason={{ kind: "account" }} />
+          <UpgradeSheet open={upgrading} onOpenChange={setUpgrading} reason={{ kind: "account", freePerDay: view.freePerDay }} />
         </>
       )}
-      {error ? <FieldError className="mt-3">{error}</FieldError> : null}
+      {error && !confirming ? <FieldError className="mt-3">{error}</FieldError> : null}
 
       <Sheet open={confirming} onOpenChange={setConfirming}>
         <SheetContent>
@@ -119,6 +119,7 @@ export function PlanSection({ initial }: { initial: BillingView }) {
               ? `Pro stays until ${until}, the date you paid for. After that you're on Free, ${view.freePerDay} applications a day. Nothing more is charged.`
               : `You go back to Free, ${view.freePerDay} applications a day. Nothing more is charged.`}
           </SheetDescription>
+          {error ? <FieldError className="mt-3">{error}</FieldError> : null}
           <Button variant="line" size="xl" className="mt-6 w-full" disabled={busy !== null} onClick={() => void call("cancel")}>
             {busy === "cancel" ? "Cancelling…" : "Cancel Pro"}
           </Button>

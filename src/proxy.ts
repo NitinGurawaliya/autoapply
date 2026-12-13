@@ -57,6 +57,15 @@ export default auth(async (req) => {
     return NextResponse.redirect(url);
   }
 
+  // The public site's "See jobs that fit me" (components/site, from=site): for a user who already has a profile it means
+  // the feed, not the replace-resume page. Without a profile it stays the resume step, as for everyone else.
+  if (profile && pathname === "/onboarding/resume" && req.nextUrl.searchParams.get("from") === "site") {
+    const url = req.nextUrl.clone();
+    url.pathname = "/feed";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+
   // Account stays open without a profile, so someone who never finished onboarding can still export or delete their
   // data (16 Oct QA).
   // Y12: /add-number too, where a Google sign-in during the move adds its number; Y16: /change-number, an account page.

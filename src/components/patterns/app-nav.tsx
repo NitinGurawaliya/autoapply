@@ -86,7 +86,7 @@ export function AppNav({ current, waitingCount, placement = "fixed", size, profi
               key={tab.href}
               href={tab.href}
               aria-current={active ? "page" : undefined}
-              aria-label={badge ? `${tab.label}, ${count} need you` : tab.label}
+              aria-label={badge ? `${tab.label}, ${count} ${count === 1 ? "needs" : "need"} you` : tab.label}
               className={cn(
                 "relative flex items-center justify-center gap-2 rounded-full no-underline transition-colors active:scale-[0.98]",
                 pick(size, "tab"),
@@ -143,11 +143,11 @@ function SaysBubble({ says }: { says: Say | null }) {
             transition={{ duration: duration.toast, ease: ease.calm }}
             style={{ transformOrigin: "22px 0" }}
             className={cn(
-              "absolute top-full left-0 z-50 mt-3 box-border flex w-max max-w-[min(22rem,calc(100vw-2rem))] items-center gap-3 rounded-panel border bg-surface px-3.5 py-2.5 text-foreground shadow-lift",
+              "pointer-events-none absolute top-full left-0 z-50 mt-3 box-border flex w-max max-w-[min(22rem,calc(100vw-2rem))] items-center gap-3 rounded-panel border bg-surface px-3.5 py-2.5 text-foreground shadow-lift",
               says.tone === "failed" ? "border-dashed border-dash" : "border-transparent",
             )}
           >
-            {/* The tail, pointing up at the icon. */}
+            {/* The bubble lets taps through to the page under it; only its link takes them. The tail points at the icon. */}
             <span aria-hidden="true" className="absolute -top-1.5 left-4 size-3 rotate-45 bg-surface" />
             <span className="relative flex min-w-0 flex-col gap-px">
               <span className="flex min-w-0 items-center gap-2 type-body font-medium">
@@ -157,7 +157,7 @@ function SaysBubble({ says }: { says: Say | null }) {
               {says.detail ? <span className="truncate type-meta text-muted-foreground">{says.detail}</span> : null}
             </span>
             {says.href && says.action ? (
-              <Link href={says.href} className="relative flex-none type-meta font-semibold text-foreground underline decoration-1 underline-offset-4">
+              <Link href={says.href} className="pointer-events-auto relative flex-none type-meta font-semibold text-foreground underline decoration-1 underline-offset-4">
                 {says.action}
               </Link>
             ) : null}

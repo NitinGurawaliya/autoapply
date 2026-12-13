@@ -76,6 +76,13 @@ export function SignInSheet({
     if (open && step === "code" && !busy && !expired) codeRef.current?.querySelector("input")?.focus();
   }, [open, step, busy, expired, problem]);
 
+  // A reopened sheet starts without the last visit's message; the step (and a sent code) stays.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setProblem(null);
+  }
+
   const waitLeft = Math.max(0, Math.ceil((resendAt - now) / 1000));
 
   function go(next: Step) {
@@ -173,6 +180,8 @@ export function SignInSheet({
       }
       // A spent code (claim failed after it) or an expired one: only a new code goes on.
       if (body.error === "expired" || body.error === "dead" || body.error === "claim_failed") setExpired(true);
+      // A wrong code empties the boxes, so the next try starts at the first one.
+      if (body.error === "wrong") setCode("");
       setProblem(claimProblem(body.error ?? "network", body.triesLeft));
       setBusy(false);
     } catch {
@@ -280,6 +289,8 @@ export function SignInSheet({
                 <OtpInput
                   id="sheet-code"
                   label="6-digit code"
+                  numeric
+                  inputMode="numeric"
                   value={code}
                   disabled={expired}
                   invalid={problem?.tone === "error" && !expired}

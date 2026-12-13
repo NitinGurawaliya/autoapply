@@ -11,6 +11,7 @@ import { openCheckout } from "@/components/pro/checkout";
 import { PRO_APPLIES_PER_DAY, ProMark, WingmanSays } from "@/components/pro/upgrade-sheet";
 import { clearPendingApply, readPendingApply, type PendingApply } from "@/components/pro/pending";
 import { useRouter } from "next/navigation";
+import { forgetVisitedPages } from "@/lib/forget-pages";
 import { PRO_PRICE, shortDate } from "@/modules/billing/price";
 import type { BillingView } from "@/modules/billing/manage";
 
@@ -18,6 +19,16 @@ export type ReturnState = "pay" | "active" | "pending" | "failed" | "closed";
 
 const POLL_MS = 3000;
 const POLL_FOR_MS = 3 * 60 * 1000;
+/** After the first three minutes, keep reading the plan, slowly, so "we'll show it here" stays true. */
+const SLOW_POLL_MS = 15_000;
+
+/** Pay page only: checkout charges today and renews a month on (Dodo's monthly plan), so the date is today's plus one. */
+function renewalDate() {
+  // Clamped to the next month's last day: setMonth on the 31st would land in the month after (31 Jan -> 3 Mar).
+  const now = new Date();
+  const lastOfNext = new Date(now.getFullYear(), now.getMonth() + 2, 0).getDate();
+  return shortDate(new Date(now.getFullYear(), now.getMonth() + 1, Math.min(now.getDate(), lastOfNext)).toISOString());
+}
 
 export function ProReturn({ initial, view: initialView }: { initial: ReturnState; view: BillingView }) {
   const [state, setState] = useState(initial);
@@ -28,12 +39,22 @@ export function ProReturn({ initial, view: initialView }: { initial: ReturnState
   // The job the refused swipe wanted (TDD 5.2, step 6): Pro's first application, one tap away.
   const [pending, setPending] = useState<PendingApply | null>(null);
   const [sending, setSending] = useState(false);
+  // The renewal date is the browser's today, so it is worked out after mount (the server's clock and zone may differ).
+  const [renews, setRenews] = useState("");
   const router = useRouter();
   // Read after the first paint (sessionStorage is the browser's), in a timer so the effect itself sets no state.
   useEffect(() => {
-    const timer = window.setTimeout(() => setPending(readPendingApply()), 0);
+    const timer = window.setTimeout(() => {
+      setPending(readPendingApply());
+      setRenews(renewalDate());
+    }, 0);
     return () => window.clearTimeout(timer);
   }, []);
+
+  // Pro just turned on: drop the kept pages so the layout's badge, the "· Pro" pill and the feed's cap show Pro.
+  useEffect(() => {
+    if (state === "active") void forgetVisitedPages().catch(() => {});
+  }, [state]);
 
   async function sendPending(job: PendingApply) {
     setSending(true);
@@ -62,28 +83,29 @@ export function ProReturn({ initial, view: initialView }: { initial: ReturnState
     if (state !== "pending") return;
     const started = Date.now();
     let stopped = false;
-    const timer = setInterval(async () => {
+    let timer: number | undefined;
+    const tick = async () => {
       if (stopped) return;
-      if (Date.now() - started > POLL_FOR_MS) {
-        setStillWaiting(true);
-        clearInterval(timer);
-        return;
-      }
+      const slow = Date.now() - started > POLL_FOR_MS;
+      if (slow) setStillWaiting(true);
       try {
         const response = await fetch("/api/billing", { cache: "no-store" });
-        if (!response.ok) return;
-        const next = (await response.json()) as BillingView;
-        if (stopped) return;
-        setView(next);
-        if (next.plan === "pro") setState("active");
-        else if (next.status === "failed" || next.status === "expired") setState("failed");
+        if (response.ok) {
+          const next = (await response.json()) as BillingView;
+          if (stopped) return;
+          setView(next);
+          if (next.plan === "pro") return setState("active");
+          if (next.status === "failed" || next.status === "expired") return setState("failed");
+        }
       } catch {
         // Keep waiting; the next tick tries again.
       }
-    }, POLL_MS);
+      if (!stopped) timer = window.setTimeout(() => void tick(), slow ? SLOW_POLL_MS : POLL_MS);
+    };
+    timer = window.setTimeout(() => void tick(), POLL_MS);
     return () => {
       stopped = true;
-      clearInterval(timer);
+      window.clearTimeout(timer);
     };
   }, [state]);
 
@@ -99,11 +121,6 @@ export function ProReturn({ initial, view: initialView }: { initial: ReturnState
   }
 
   const until = shortDate(view.until);
-  // Pay page only: checkout charges today and renews a month on (Dodo's monthly plan), so the date is today's plus one.
-  // Clamped to the next month's last day: setMonth on the 31st would land in the month after (31 Jan -> 3 Mar).
-  const now = new Date();
-  const lastOfNext = new Date(now.getFullYear(), now.getMonth() + 2, 0).getDate();
-  const renews = shortDate(new Date(now.getFullYear(), now.getMonth() + 1, Math.min(now.getDate(), lastOfNext)).toISOString());
 
   if (state === "pay") {
     return (
@@ -122,7 +139,7 @@ export function ProReturn({ initial, view: initialView }: { initial: ReturnState
           {[
             ["Plan", "Pro, monthly"],
             ["Today", PRO_PRICE],
-            ["Renews", `${renews}, ${PRO_PRICE}`],
+            ["Renews", renews ? `${renews}, ${PRO_PRICE}` : PRO_PRICE],
           ].map(([term, value]) => (
             <div key={term} className="flex justify-between type-body">
               <dt className="text-muted-foreground">{term}</dt>

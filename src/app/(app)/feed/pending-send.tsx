@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { WingmanFace } from "@/components/brand/face";
 import { Message, Spinner, type Problem } from "@/components/account/phone-code-form";
@@ -10,9 +10,10 @@ import { FieldLabel, InputBox } from "@/components/ui/field";
 import { clearGuestPending, readGuestPending, type GuestPending } from "@/components/guest-pending";
 import { pendingJob } from "./pending-job";
 
-// Notice period in days, as the answers are saved ("Now" is 0); the journey's four (design/journey.html `two`).
+// Notice period in days, as the answers are saved ("Now" is 0); the journey's four plus onboarding's 15 days.
 const NOTICE = [
   { label: "Now", value: "0" },
+  { label: "15 days", value: "15" },
   { label: "30 days", value: "30" },
   { label: "60 days", value: "60" },
   { label: "90 days", value: "90" },
@@ -32,6 +33,9 @@ export function PendingSend({ saved }: { saved: { notice_period: string; expecte
   const [pay, setPay] = useState(saved.expected_ctc);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem>(null);
+  // The job closed while the guest signed in: said once, Send off, only "Not now" left.
+  const [gone, setGone] = useState(false);
+  const titleRef = useRef<HTMLHeadingElement>(null);
 
   // Read after mount: sessionStorage is the browser's (the server renders nothing here).
   useEffect(() => {
@@ -52,6 +56,24 @@ export function PendingSend({ saved }: { saved: { notice_period: string; expecte
     };
   }, []);
 
+  // The dialog takes focus on its title when it opens; Escape closes it unless a send is running.
+  const open = pending !== null;
+  useEffect(() => {
+    if (!open) return;
+    titleRef.current?.focus();
+  }, [open]);
+  useEffect(() => {
+    if (!open || busy) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      clearGuestPending();
+      setPending(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, busy]);
+
   if (!pending) return null;
   const job = pending;
 
@@ -61,7 +83,7 @@ export function PendingSend({ saved }: { saved: { notice_period: string; expecte
   }
 
   async function sendIt() {
-    if (busy) return;
+    if (busy || gone) return;
     const amount = pay.trim();
     if (!notice || !PAY.test(amount)) {
       setProblem({ text: !notice ? "Pick your notice period." : "Enter your expected pay in lakh, like 18 or 12.5.", tone: "error" });
@@ -105,7 +127,11 @@ export function PendingSend({ saved }: { saved: { notice_period: string; expecte
     if (response?.status === 409) return close();
     if (response?.status === 402) return setProblem({ text: "Today's free applications are used. It's in your feed for tomorrow.", tone: "plain" });
     if (response?.status === 429) return setProblem({ text: "Your agent is busy. Try again in a minute.", tone: "plain" });
-    if (response?.status === 404) return setProblem({ text: "This job is no longer open.", tone: "plain" });
+    if (response?.status === 404) {
+      clearGuestPending();
+      setGone(true);
+      return setProblem({ text: "This job is no longer open.", tone: "plain" });
+    }
     setProblem({ text: "That didn't go through. Try again.", tone: "error" });
   }
 
@@ -116,7 +142,7 @@ export function PendingSend({ saved }: { saved: { notice_period: string; expecte
           <WingmanFace expression="idle" size={30} />
           <span>Almost every form asks these.</span>
         </p>
-        <h1 id="two-title" className="m-0 type-heading">
+        <h1 id="two-title" ref={titleRef} tabIndex={-1} className="m-0 type-heading outline-none">
           Two things, once
         </h1>
         <p className="m-0 mt-1.5 type-body text-pretty text-muted-foreground">Then {job.company}&apos;s application goes out.</p>
@@ -129,7 +155,7 @@ export function PendingSend({ saved }: { saved: { notice_period: string; expecte
         >
           <fieldset className="m-0 mt-6 border-0 p-0">
             <legend className="mb-2.5 p-0 type-body font-semibold">Notice period</legend>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               {NOTICE.map((option) => (
                 <Chip
                   key={option.value}
@@ -165,7 +191,7 @@ export function PendingSend({ saved }: { saved: { notice_period: string; expecte
           <p className="m-0 mt-4 rounded-control bg-sunk px-3.5 py-3 type-meta">I never guess your pay or notice period. I reuse these.</p>
           <Message problem={problem} />
           <div className="mt-auto flex flex-col gap-1 pt-8 lg:mt-8">
-            <Button type="submit" variant="primary" size="xl" className="w-full" aria-busy={busy || undefined} disabled={busy}>
+            <Button type="submit" variant="primary" size="xl" className="w-full" aria-busy={busy || undefined} disabled={busy || gone}>
               {busy ? <Spinner /> : null}
               {busy ? "Sending" : "Send it"}
             </Button>

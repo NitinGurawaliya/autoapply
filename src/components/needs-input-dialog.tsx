@@ -49,9 +49,12 @@ export function NeedsInputDialog({ mode = "sheet" }: { mode?: "sheet" | "inline"
   const [values, setValues] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  // Bumped 5 s after the questions could not be loaded, so the load is tried again.
+  const [retry, setRetry] = useState(0);
 
   const { waiting: summary, refresh } = useApplicationsSummary();
-  const first = summary?.[0] ?? null;
+  // The application whose page is open, when it is waiting; else the first in line.
+  const first = summary?.find((application) => pathname === `/applications/${application.id}`) ?? summary?.[0] ?? null;
   const total = summary?.length ?? 0;
   const others = Math.max(total - 1, 0);
 
@@ -59,18 +62,25 @@ export function NeedsInputDialog({ mode = "sheet" }: { mode?: "sheet" | "inline"
   useEffect(() => {
     if (!first) return;
     let stopped = false;
+    let timer: number | undefined;
     void (async () => {
-      const response = await fetch(`/api/applications/${first.id}`, { cache: "no-store" });
-      if (!response.ok || stopped) return;
-      const detail = (await response.json()) as { company: string; title: string; pendingQuestions: PendingQuestion[] };
-      if (!stopped) setWaiting({ id: first.id, company: detail.company, title: detail.title, questions: detail.pendingQuestions });
+      try {
+        const response = await fetch(`/api/applications/${first.id}`, { cache: "no-store" });
+        if (stopped) return;
+        if (!response.ok) throw new Error("bad status");
+        const detail = (await response.json()) as { company: string; title: string; pendingQuestions: PendingQuestion[] };
+        if (!stopped) setWaiting({ id: first.id, company: detail.company, title: detail.title, questions: detail.pendingQuestions });
+      } catch {
+        if (!stopped) timer = window.setTimeout(() => setRetry((value) => value + 1), 5000);
+      }
     })();
     return () => {
       stopped = true;
+      window.clearTimeout(timer);
     };
     // first?.promptId: a rejected code or a second question is a new prompt for the same application.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [first?.id, first?.promptId]);
+  }, [first?.id, first?.promptId, retry]);
 
   // Shown only while the loaded questions belong to the application first in line.
   const current = waiting && first && waiting.id === first.id ? waiting : null;

@@ -3,10 +3,10 @@
 import { Screen } from "@/components/patterns/layout";
 import { PageError } from "@/components/patterns/states";
 
-export default function ShareError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function ShareError({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
   return (
     <Screen>
-      <PageError title="Could not load this job" reset={reset} error={error} />
+      <PageError title="Could not load this job" retry={retry} error={error} />
     </Screen>
   );
 }

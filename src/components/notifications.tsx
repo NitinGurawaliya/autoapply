@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useApplicationsSummary } from "@/components/applications-summary";
 import { Icon } from "@/components/ui/icons";
 import { cn } from "cn";
@@ -125,6 +125,8 @@ export function NeedsInputNotifier() {
   }, [enabled, router]);
 
   const { waiting } = useApplicationsSummary();
+  const pathname = usePathname();
+  const countRef = useRef(0);
 
   function setBadge(count: number) {
     if (baseTitle.current === null) baseTitle.current = document.title.replace(/^\(\d+\)\s*/, "");
@@ -134,6 +136,18 @@ export function NeedsInputNotifier() {
 
   useEffect(() => () => setBadge(0), []);
 
+  // A new page sets its own title, which drops the count: take the new title as the base and put the count back
+  // (again on the next frame, for a title that lands just after the navigation).
+  useEffect(() => {
+    baseTitle.current = null;
+    setBadge(countRef.current);
+    const frame = requestAnimationFrame(() => {
+      baseTitle.current = null;
+      setBadge(countRef.current);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pathname]);
+
   // Keeps this browser's push subscription saved while notifications are on (also for users who turned them on
   // before push existed).
   useEffect(() => {
@@ -142,6 +156,7 @@ export function NeedsInputNotifier() {
 
   useEffect(() => {
     if (!waiting) return;
+    countRef.current = waiting.length;
     setBadge(waiting.length);
     if (!enabledRef.current || !("Notification" in window) || Notification.permission !== "granted") return;
     const seen = readSeen();

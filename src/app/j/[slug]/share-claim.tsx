@@ -52,7 +52,7 @@ export function ShareClaim({ jobId, path, auto }: { jobId: string; path: string;
   if (state.kind === "sending") {
     return (
       <div className="flex h-14 flex-col justify-center gap-2.5" role="status" aria-live="polite">
-        <SegmentedProgress count={3} done={1} className="animate-pulse" />
+        <SegmentedProgress count={3} done={1} className="motion-safe:animate-pulse" />
         <span className="type-body font-medium">Sending to your agent</span>
       </div>
     );

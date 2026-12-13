@@ -4,6 +4,7 @@ import { CompanyMark } from "@/components/ui/marks";
 import { Cover, JobsStart, SectionHead, Starts, Ticks, WhatsAppStart } from "@/components/site/chrome";
 import { DemoVideo, PhoneLoop } from "@/components/site/media";
 import { BoardMarquee, CountUp, MoodFace, Reveal, StartsMood } from "@/components/site/motion";
+import { companyPagesEnabled } from "@/lib/company-pages-gate";
 import { dateLabel, type Post } from "@/lib/content";
 import type { EmployerRow } from "@/modules/jobs/employer-pages";
 
@@ -100,7 +101,7 @@ export function HowItWorks({ minutes }: { minutes: number }) {
         <Step n={2} time="2 seconds a job" title="Swipe right on the ones you want" art={<PhoneLoop peek name="phone-swipe" label="The feed: a job card with its match, swiped right, and Sent" className="w-52.5" />}>
           Every card says why it fits you. Nothing goes to a company you didn&apos;t pick.
         </Step>
-        <Step n={3} time={`About ${minutes} minutes, without you`} title="I fill the form and send it" art={<PhoneLoop peek name="phone-apply" label="An application filling in: each answer with where it came from, then Sent" className="w-52.5" />}>
+        <Step n={3} time={`About ${minutes} ${minutes === 1 ? "minute" : "minutes"}, without you`} title="I fill the form and send it" art={<PhoneLoop peek name="phone-apply" label="An application filling in: each answer with where it came from, then Sent" className="w-52.5" />}>
           On the company&apos;s own careers page. If a question truly needs you, I ask.
         </Step>
       </ol>
@@ -213,30 +214,50 @@ export function InCharge() {
 
 export function Hiring({ employers, openJobs, companies }: { employers: EmployerRow[]; openJobs: number; companies: number }) {
   if (employers.length === 0) return null;
+  // The company pages are a 404 while switched off (lib/company-pages-gate.ts): then the tiles are not links, and the
+  // "All companies" link is left out, as PublicNav does.
+  const linked = companyPagesEnabled();
+  const tile = "flex items-center gap-3 rounded-panel bg-surface p-3.5 shadow-soft";
   return (
     <section className="pt-25">
       <SectionHead center kick="Who's hiring" expression="wow" title={`${count(openJobs)} open jobs in India`} />
       <ul className="m-0 mt-9 grid list-none grid-cols-2 gap-3 p-0 lg:grid-cols-4">
         {employers.slice(0, 8).map((row, index) => (
           <Reveal as="li" key={row.slug} index={index}>
-            <Link href={`/companies/${row.slug}`} className="flex items-center gap-3 rounded-panel bg-surface p-3.5 shadow-soft active:bg-sunk">
-              <CompanyMark name={row.name} logoUrl={row.logoUrl} size={40} />
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate leading-tight font-semibold" title={row.name}>
-                  {row.name}
-                </span>
-                <span className="type-meta text-muted-foreground">{count(row.openIndia)} open jobs</span>
-              </span>
-            </Link>
+            {linked ? (
+              <Link href={`/companies/${row.slug}`} className={`${tile} active:bg-sunk`}>
+                <EmployerTile row={row} />
+              </Link>
+            ) : (
+              <div className={tile}>
+                <EmployerTile row={row} />
+              </div>
+            )}
           </Reveal>
         ))}
       </ul>
-      <p className="m-0 mt-5 text-center">
-        <Link href="/companies" className="type-body text-muted-foreground underline underline-offset-3 hover:text-foreground">
-          All {count(companies)} companies
-        </Link>
-      </p>
+      {linked ? (
+        <p className="m-0 mt-5 text-center">
+          <Link href="/companies" className="type-body text-muted-foreground underline underline-offset-3 hover:text-foreground">
+            All {count(companies)} companies
+          </Link>
+        </p>
+      ) : null}
     </section>
+  );
+}
+
+function EmployerTile({ row }: { row: EmployerRow }) {
+  return (
+    <>
+      <CompanyMark name={row.name} logoUrl={row.logoUrl} size={40} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate leading-tight font-semibold" title={row.name}>
+          {row.name}
+        </span>
+        <span className="type-meta text-muted-foreground">{count(row.openIndia)} open jobs</span>
+      </span>
+    </>
   );
 }
 

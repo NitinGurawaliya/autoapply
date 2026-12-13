@@ -23,13 +23,14 @@ export function GapsForm({ gaps }: { gaps: Gap[] }) {
     }
     setSaving(gap.key);
     setError((current) => ({ ...current, [gap.key]: "" }));
+    // A network error is a failed save too: the button never stays on "Saving…".
     const response = await fetch("/api/gaps", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ key: gap.key, answer }),
-    });
+    }).catch(() => null);
     setSaving(null);
-    if (!response.ok) {
+    if (!response?.ok) {
       setError((current) => ({ ...current, [gap.key]: "Could not save that answer. Try again." }));
       return;
     }

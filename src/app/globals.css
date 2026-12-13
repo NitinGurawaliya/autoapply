@@ -659,3 +659,16 @@
   font-weight: 600;
   letter-spacing: -0.03em;
 }
+
+/* The phone's "reduce motion" setting: CSS animations and transitions end at once (Framer Motion follows it through
+   components/motion-config.tsx). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

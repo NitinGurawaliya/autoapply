@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { cn } from "cn";
 import { Icon } from "@/components/ui/icons";
-import { SentCount } from "@/components/patterns/sent-count";
+import { LiveUsagePill } from "@/components/patterns/sent-count";
 
 // The three top bars of the design. The 54 px phone status bar in the boards is the device's, so the page starts
 // below the safe area instead.
@@ -48,27 +48,8 @@ export function BackTopBar({ href, label, backLabel, className }: { href: string
  * so the header reads as the agent's work, not a quota (24 Oct, owner).
  */
 /** "18 sent today": applications submitted today. Near the cap, what is left of it, counted like the daily-cap rule
- * (`used`: started today and not held back), with a small bar. */
+ * (`used`: started today and not held back), with a small bar. It starts from the page's numbers and follows the
+ * shell's poll (LiveUsagePill in sent-count.tsx). */
 export function UsagePill({ sent, used, cap, pro = false }: { sent: number; used: number; cap: number; pro?: boolean }) {
-  const percent = cap > 0 ? Math.min(100, Math.round((used / cap) * 100)) : 0;
-  // Pro (design/journey.html `.pro .use`): "N sent today · Pro", no cap bar.
-  const near = !pro && cap - used <= 5;
-  return (
-    <div
-      data-daily-usage=""
-      className="box-border flex h-8 items-center gap-2 rounded-control border border-line bg-surface px-2.5"
-      title={used >= cap ? "Daily limit reached. It resets at midnight UTC." : undefined}
-    >
-      <span className="type-meta font-semibold">
-        <SentCount initial={sent} />
-        <span className="font-medium text-muted-foreground"> {near ? (used >= cap ? "sent · done for today" : `sent · ${cap - used} left`) : pro ? "sent today · Pro" : "sent today"}</span>
-      </span>
-      <span className="sr-only">{used >= cap ? ". Daily limit reached." : ""}</span>
-      {near ? (
-        <span aria-hidden="true" className="block h-1 w-8 overflow-hidden rounded-xs bg-track">
-          <span className="block h-full bg-bar transition-[width] duration-400 ease-calm" style={{ width: `${percent}%` }} />
-        </span>
-      ) : null}
-    </div>
-  );
+  return <LiveUsagePill sent={sent} used={used} cap={cap} pro={pro} />;
 }

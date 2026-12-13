@@ -357,7 +357,7 @@ export function ConfirmForm({
     }
     setBadLinks([]);
     if (guest) {
-      setStatus("idle");
+      // Stays "saving" while onSaved navigates, so "That's me" can't be pressed a second time.
       guest.onSaved();
       return;
     }
@@ -685,28 +685,27 @@ export function ConfirmForm({
         ) : null}
           </div>
         ) : null}
-
+      </ScreenBody>
+      <StickyFooter>
+        {/* Next to the button, so they are seen on a phone (they used to sit below the fold). */}
+        {status === "answers" && unanswered.length > 0 ? <FieldError className="mb-2.5">Add your {unansweredText} to continue.</FieldError> : null}
         {status === "error" ? (
-          <FieldError className="mt-4">
+          <FieldError className="mb-2.5">
             {badLinks.length > 0
               ? `${badLinks.map((key) => ({ linkedin: "LinkedIn", github: "GitHub", portfolio: "Portfolio" })[key] ?? key).join(" and ")} ${badLinks.length === 1 ? "isn't a web address" : "aren't web addresses"}. Fix or clear ${badLinks.length === 1 ? "it" : "them"}.`
               : "Could not save. Try again."}
           </FieldError>
         ) : null}
-        {status === "missing" ? <FieldError className="mt-4">Add your full name and email to continue.</FieldError> : null}
-      </ScreenBody>
-      <StickyFooter>
-        {/* Next to the button, so it is seen on a phone (it used to sit below the fold). */}
-        {status === "answers" && unanswered.length > 0 ? <FieldError className="mb-2.5">Add your {unansweredText} to continue.</FieldError> : null}
+        {status === "missing" ? <FieldError className="mb-2.5">Add your full name and email to continue.</FieldError> : null}
         <div className="flex flex-col gap-2">
-          <Button variant="primary" size="xl" className="w-full" disabled={status === "saving"} onClick={() => void save()}>
+          <Button variant="primary" size="xl" className="w-full" disabled={status === "saving" || guest?.startingOver} onClick={() => void save()}>
             {status === "saving" ? "Saving…" : next ? "That's me, apply" : "That's me"}
           </Button>
           <Button variant="quiet" size="text" className="h-11 self-center underline underline-offset-4" aria-expanded={details} onClick={fixSomething}>
             {details ? "Hide the details" : "Fix something"}
           </Button>
           {guest ? (
-            <Button variant="quiet" size="text" className="-mt-2 self-center" disabled={guest.startingOver} onClick={guest.onStartOver}>
+            <Button variant="quiet" size="text" className="-mt-2 self-center" disabled={guest.startingOver || status === "saving"} onClick={guest.onStartOver}>
               {guest.startingOver ? "Deleting your resume…" : "Start over"}
             </Button>
           ) : null}

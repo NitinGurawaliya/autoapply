@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { cn } from "cn";
 import { IconButton } from "@/components/ui/icon-button";
 import { Icon } from "@/components/ui/icons";
@@ -23,6 +24,15 @@ export function ProfileMenu({ align = "left" }: { align?: "left" | "right" }) {
   const shell = useShell();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const pathname = usePathname();
+  const [openedOn, setOpenedOn] = useState(pathname);
+
+  // A new page closes the menu (also when the page changed some other way than its links).
+  if (openedOn !== pathname) {
+    setOpenedOn(pathname);
+    if (open) setOpen(false);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -30,7 +40,9 @@ export function ProfileMenu({ align = "left" }: { align?: "left" | "right" }) {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     }
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      trigger.current?.focus();
     }
     document.addEventListener("pointerdown", onPointer);
     document.addEventListener("keydown", onKey);
@@ -44,6 +56,7 @@ export function ProfileMenu({ align = "left" }: { align?: "left" | "right" }) {
   return (
     <div ref={root} className="relative flex-none">
       <IconButton
+        ref={trigger}
         variant="subtle"
         aria-label="Your profile and sign out"
         aria-haspopup="menu"

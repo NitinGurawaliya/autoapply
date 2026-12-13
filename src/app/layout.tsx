@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Geist, Geist_Mono, Schibsted_Grotesk } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { absoluteUrl } from "@/lib/job-slug";
@@ -6,6 +6,7 @@ import { ThemeProvider } from "next-themes";
 import { Suspense } from "react";
 import { NavTrail } from "@/components/site/nav-trail";
 import { Toaster } from "@/components/ui/sonner";
+import { ReducedMotion } from "@/components/motion-config";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -50,6 +51,16 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
 };
 
+// Edge to edge on phones with a notch (pages pad with env(safe-area-inset-*)); the browser bar takes the page's
+// --background (Direction B's light and dark values in globals.css).
+export const viewport: Viewport = {
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#11100e" },
+  ],
+};
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // next-themes sets the "dark" class from the phone's setting before paint, hence suppressHydrationWarning.
@@ -64,11 +75,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full flex flex-col">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-          {children}
-          <Suspense fallback={null}>
-            <NavTrail />
-          </Suspense>
-          <Toaster />
+          <ReducedMotion>
+            {children}
+            <Suspense fallback={null}>
+              <NavTrail />
+            </Suspense>
+            <Toaster />
+          </ReducedMotion>
         </ThemeProvider>
         {/* Vercel Web Analytics (owner, 12 Dec): cookieless page views only; no custom events, nothing personal. */}
         <Analytics />

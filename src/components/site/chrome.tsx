@@ -6,6 +6,7 @@ import { WingmanFace, type Expression } from "@/components/brand/face";
 import { buttonVariants } from "@/components/ui/button";
 import { Reveal } from "@/components/site/motion";
 import { Icon } from "@/components/ui/icons";
+import { companyPagesEnabled } from "@/lib/company-pages-gate";
 import { guestOnboardingEnabled } from "@/lib/guest-gate";
 import { whatsappStartUrl } from "@/lib/site";
 
@@ -75,8 +76,11 @@ export function WhatsAppStart({ lead = false, className, children = "Start on Wh
   );
 }
 
-/** With the guest upload on (D5), the resume comes first, signed out; else the sign-in, which goes on to it. */
-const startHref = () => (guestOnboardingEnabled() ? "/onboarding/resume" : "/sign-in");
+/**
+ * With the guest upload on (D5), the resume comes first, signed out; else the sign-in, which goes on to it. `from=site`
+ * lets the proxy send a signed-in user with a profile to the feed instead of the replace-resume page.
+ */
+const startHref = () => (guestOnboardingEnabled() ? "/onboarding/resume?from=site" : "/sign-in");
 
 /** The one action: see the jobs that fit, which starts with the resume. */
 export function JobsStart({ className, children = "See jobs that fit me" }: { className?: string; children?: ReactNode }) {
@@ -124,9 +128,10 @@ export function Ticks({ className }: { className?: string }) {
 
 export { SiteHeader } from "./site-header";
 
-const FOOT = [
+/** The footer's links; Companies hiring only while the company pages are on (a 404 otherwise, as in PublicNav). */
+const foot = () => [
   { href: "/#how", label: "How it works" },
-  { href: "/companies", label: "Companies hiring" },
+  ...(companyPagesEnabled() ? [{ href: "/companies", label: "Companies hiring" }] : []),
   { href: "/blog", label: "Blog" },
   { href: "/privacy", label: "Privacy" },
   { href: "/terms", label: "Terms" },
@@ -139,7 +144,7 @@ export function SiteFooter() {
       <footer className="flex flex-col gap-3 border-t border-line-strong pt-6.5 pb-24 type-body text-muted-foreground lg:flex-row lg:justify-between lg:pb-10">
         <span>© {new Date().getFullYear()} Wingman</span>
         <nav aria-label="Footer" className="flex flex-wrap gap-x-2 gap-y-1">
-          {FOOT.map((link, index) => (
+          {foot().map((link, index) => (
             <span key={link.href} className="inline-flex gap-2">
               {index > 0 ? <span aria-hidden="true">·</span> : null}
               <Link href={link.href} className="hover:text-foreground">

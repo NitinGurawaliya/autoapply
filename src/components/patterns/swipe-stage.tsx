@@ -1,7 +1,7 @@
 "use client";
 
 import { useImperativeHandle, useLayoutEffect, useRef, type DragEvent, type Ref } from "react";
-import { animate, motion, useMotionValue, useTransform } from "framer-motion";
+import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
 import { stampClass } from "@/components/ui/marks";
 import { CARD_HEIGHT, JobCard, type JobCardData } from "@/components/patterns/job-card";
 import { swipe as physics, swipeHint, transition } from "@/lib/motion";
@@ -40,7 +40,8 @@ export function SwipeStage({
   next?: { id: string; card: JobCardData };
   /** The card under `next`: only its edge shows. */
   after?: { id: string; card: JobCardData };
-  onCommit: (direction: Direction) => void;
+  /** `id` is the card that was thrown; it may no longer be the top one when the throw ends. */
+  onCommit: (direction: Direction, id: string) => void;
   onOpen?: () => void;
   /**
    * A guest's Apply (D5, design/journey.html `swipe()`): true holds the card, which springs back to the centre and is not
@@ -68,21 +69,31 @@ export function SwipeStage({
   const skipScale = useTransform(x, (value) => 1 + physics.buttonGrow * Math.max(0, Math.min(1, -value / physics.commitAt)));
   const applyScale = useTransform(x, (value) => 1 + physics.buttonGrow * Math.max(0, Math.min(1, value / physics.commitAt)));
 
+  // Reduced motion: the card still moves, but at once.
+  const reduced = useReducedMotion();
+  const returnTiming = reduced ? { duration: 0 } : transition.cardReturn;
+  const exitTiming = reduced ? { duration: 0 } : transition.cardExit;
+
   function fling(direction: Direction) {
     if (leaving.current) return;
     if (onHold?.(direction)) {
-      void animate(x, 0, transition.cardReturn);
-      void animate(rotate, 0, transition.cardReturn);
+      void animate(x, 0, returnTiming);
+      void animate(rotate, 0, returnTiming);
       return;
     }
     leaving.current = true;
+    // The card thrown, not whichever card is on top when the throw ends (a failed save can put another one back).
+    const id = top.id;
     const sign = direction === "right" ? 1 : -1;
-    void animate(rotate, sign * physics.exitRotate, transition.cardExit);
-    void animate(x, sign * physics.exitDistance, transition.cardExit).then(() => onCommit(direction));
+    void animate(rotate, sign * physics.exitRotate, exitTiming);
+    void animate(x, sign * physics.exitDistance, exitTiming).then(() => onCommit(direction, id));
   }
 
-  // A new top card starts at rest (reset after it mounts, so the thrown card never flashes back to the centre).
+  // A new top card starts at rest (reset after it mounts, so the thrown card never flashes back to the centre). A throw
+  // still running is stopped first, so it cannot carry the new card off.
   useLayoutEffect(() => {
+    x.stop();
+    rotate.stop();
     x.set(0);
     rotate.set(0);
     leaving.current = false;
@@ -173,8 +184,8 @@ export function SwipeStage({
             if (offset > physics.commitAt || (flick && travel > 0)) fling("right");
             else if (offset < -physics.commitAt || (flick && travel < 0)) fling("left");
             else {
-              void animate(x, 0, transition.cardReturn);
-              void animate(rotate, 0, transition.cardReturn);
+              void animate(x, 0, returnTiming);
+              void animate(rotate, 0, returnTiming);
             }
           }}
           data-deck-top=""
@@ -195,11 +206,11 @@ export function SwipeStage({
           />
         </motion.article>
       </div>
-      {/* Always above the tab bar, like the job page's action bar: on a short phone (375x667) the stack is taller
-          than the space left, and the buttons stay on screen over its bottom edge. From 1024 px up there is no tab bar and
-          the deck sizes the card to fit the window, so the buttons sit under the stack and never cover the card. */}
+      {/* Always on screen at the bottom, clear of the home indicator: on a short phone (375x667) the stack is taller
+          than the space left, and the buttons stay on screen over its bottom edge. From 1024 px up the deck sizes the
+          card to fit the window, so the buttons sit under the stack and never cover the card. */}
       {/* Labelled buttons (design/craft-b2.html, Phase O4): Skip a quiet outline, Apply the one filled button; swipes and ← → still work. */}
-      <div className="sticky bottom-[calc(82px+max(0px,env(safe-area-inset-bottom)-24px))] z-10 mt-4 flex items-center gap-2 bg-background pt-2 pb-2 lg:static lg:py-0">
+      <div className="sticky bottom-0 z-10 mt-4 flex items-center gap-2 bg-background pt-2 pb-[max(8px,env(safe-area-inset-bottom))] lg:static lg:py-0">
         <motion.button
           type="button"
           style={{ scale: skipScale }}

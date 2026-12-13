@@ -9,7 +9,7 @@ import { PageError } from "@/components/patterns/states";
 export default function AppError({ error }: { error: Error & { digest?: string } }) {
   return (
     <Screen className="justify-center">
-      <PageError title="Could not load this page" boundary="app" error={error} reset={() => window.location.reload()} />
+      <PageError title="Could not load this page" boundary="app" error={error} retry={() => window.location.reload()} />
     </Screen>
   );
 }

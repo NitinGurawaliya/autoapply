@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import Link from "next/link";
 import { signIn } from "@/lib/auth";
 import { googleMoveOpen } from "@/lib/google-move";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -57,7 +58,15 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
           below={
             <>
               <p className="m-0 mt-3.5 type-meta text-pretty text-muted-foreground">
-                We&apos;ll send a code on WhatsApp. By continuing you agree to the Terms and Privacy Policy and to messages from Wingman on WhatsApp.
+                We&apos;ll send a code on WhatsApp. By continuing you agree to the{" "}
+                <Link href="/terms" className="underline underline-offset-2 hover:text-foreground">
+                  Terms
+                </Link>{" "}
+                and{" "}
+                <Link href="/privacy" className="underline underline-offset-2 hover:text-foreground">
+                  Privacy Policy
+                </Link>{" "}
+                and to messages from Wingman on WhatsApp.
               </p>
               {chat ? (
                 <a href={`${chat}?text=Hi`} className={cn(buttonVariants({ variant: "underline", size: "text" }), "-ml-1 px-1")}>

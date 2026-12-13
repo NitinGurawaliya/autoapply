@@ -147,12 +147,18 @@ export function ResumeUploadForm({
 
   function choose(picked: File | undefined) {
     if (!picked) return;
+    // A refused file never leaves the last one picked: "Read it" would send that one instead.
+    const refuse = (message: string) => {
+      setError(message);
+      setFile(null);
+      if (input.current) input.current.value = "";
+    };
     if (!/\.pdf$/i.test(picked.name) && picked.type !== "application/pdf") {
-      setError("Choose a PDF resume.");
+      refuse("Choose a PDF resume.");
       return;
     }
     if (picked.size > maxMb * 1_000_000) {
-      setError(`That PDF is over ${maxMb} MB. Choose a smaller one.`);
+      refuse(`That PDF is over ${maxMb} MB. Choose a smaller one.`);
       return;
     }
     setError("");
@@ -179,6 +185,12 @@ export function ResumeUploadForm({
       }
       if (guest && (code === "rate_limited" || code === "guests_full")) {
         setLimited(limitWords(code, refusal?.retryAfterSeconds));
+        setStage("pick");
+        return;
+      }
+      // Offline, or our side broke: the PDF isn't to blame, so the file stays picked for another try.
+      if (!response || response.status >= 500) {
+        setError((code && UPLOAD_ERRORS[code]) || "That didn't go through. Check your connection and try again.");
         setStage("pick");
         return;
       }

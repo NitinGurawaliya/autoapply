@@ -42,7 +42,7 @@ function ago(iso: string | null) {
 
 function until(iso: string | null) {
   if (!iso) return "";
-  return new Date(iso).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleString("en-IN", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
 }
 
 /** The status line under the site's name, in the agent's words. */
@@ -71,6 +71,8 @@ export function ConnectedSites({ initial }: { initial: SourcesOverview }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // The site whose "Disconnect" was tapped once: it asks again before the saved sign-in is deleted.
+  const [confirmingOff, setConfirmingOff] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     const response = await fetch("/api/sources", { cache: "no-store" }).catch(() => null);
@@ -131,6 +133,7 @@ export function ConnectedSites({ initial }: { initial: SourcesOverview }) {
     try {
       const response = await fetch(`/api/sources/${site.site}/disconnect`, { method: "POST" });
       if (!response.ok) throw new Error(`Could not disconnect ${site.label}. Try again.`);
+      setConfirmingOff(null);
       await refresh();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not disconnect. Try again.");
@@ -173,9 +176,21 @@ export function ConnectedSites({ initial }: { initial: SourcesOverview }) {
                     {`Find ${site.label} jobs now`}
                   </Button>
                 ) : null}
-                <Button type="button" variant="line" size="lg" className="w-full" disabled={busy === site.site} onClick={() => void disconnect(site)}>
-                  {`Disconnect ${site.label}`}
-                </Button>
+                {confirmingOff === site.site ? (
+                  <div className="flex flex-col gap-2">
+                    <p className="m-0 type-meta text-muted-foreground">{`This deletes the saved ${site.label} sign-in. Your agent stops finding and applying there until you connect again.`}</p>
+                    <Button type="button" variant="strong" size="lg" className="w-full" disabled={busy === site.site} onClick={() => void disconnect(site)}>
+                      {busy === site.site ? "Disconnecting…" : `Yes, disconnect ${site.label}`}
+                    </Button>
+                    <Button type="button" variant="quiet" size="lg" className="w-full" disabled={busy === site.site} onClick={() => setConfirmingOff(null)}>
+                      Keep it
+                    </Button>
+                  </div>
+                ) : (
+                  <Button type="button" variant="line" size="lg" className="w-full" disabled={busy === site.site} onClick={() => setConfirmingOff(site.site)}>
+                    {`Disconnect ${site.label}`}
+                  </Button>
+                )}
               </div>
             ) : site.status === "connecting" ? (
               <div className="flex flex-col gap-2">

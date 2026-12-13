@@ -21,7 +21,7 @@ export const PRO_APPLIES_PER_DAY = rules.max_applications_per_day;
 export type UpgradeReason =
   | { kind: "swipe"; job: { id: string; title: string; company: string }; freePerDay: number }
   | { kind: "done"; freePerDay: number }
-  | { kind: "account" };
+  | { kind: "account"; freePerDay: number };
 
 /** The free refill time, kept current while on screen (a fact beside the ask, not a sales timer). */
 export function useRefillWords(active: boolean) {
@@ -137,7 +137,7 @@ export function UpgradeSheet({ open, onOpenChange, reason }: { open: boolean; on
   const refill = useRefillWords(open && reason.kind !== "account");
   // "5:30 am, in 6 h 12 m" → the time alone, for the button.
   const refillAt = refill?.split(",")[0] ?? null;
-  const free = reason.kind === "account" ? 0 : reason.freePerDay;
+  const free = reason.freePerDay;
 
   const subjectId = reason.kind === "swipe" ? reason.job.id : null;
   const waiting = (matches?.jobs ?? []).filter((job) => job.id !== subjectId);

@@ -75,6 +75,7 @@ export function WhatsAppCard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [choosingPause, setChoosingPause] = useState(false);
+  const [confirmingUnlink, setConfirmingUnlink] = useState(false);
 
   const read = useCallback(async () => {
     try {
@@ -105,6 +106,7 @@ export function WhatsAppCard() {
       if (document.visibilityState !== "visible") return;
       if (Date.now() > code.expiresAt) {
         setCode(null);
+        setError("That code ran out. Open WhatsApp again for a new one.");
         return;
       }
       void read();
@@ -120,6 +122,7 @@ export function WhatsAppCard() {
       if (!response.ok) throw new Error(response.status === 429 ? "Too many tries. Try again in a while." : "start");
       const body = (await response.json()) as { url: string; code: string; expiresAt: string };
       setCode({ url: body.url, code: body.code, expiresAt: Date.parse(body.expiresAt) });
+      // A try only: after the await, iOS Safari blocks this as a popup, so the card asks for a tap on its own link.
       window.open(body.url, "_blank", "noopener");
     } catch (failure) {
       setError(failure instanceof Error && failure.message !== "start" ? failure.message : "Couldn't start the link. Check your connection and try again.");
@@ -135,6 +138,7 @@ export function WhatsAppCard() {
       const response = await fetch("/api/whatsapp/link", { method: "DELETE" });
       if (!response.ok) throw new Error("unlink");
       setCode(null);
+      setConfirmingUnlink(false);
       await read();
     } catch {
       setError("Couldn't unlink. Try again.");
@@ -219,8 +223,17 @@ export function WhatsAppCard() {
         Stop messages
       </Button>
     )
+  ) : confirmingUnlink ? (
+    <>
+      <Button type="button" variant="strong" size="row" disabled={busy} onClick={() => void removeLink()}>
+        Yes, unlink
+      </Button>
+      <Button type="button" variant="quiet" size="text" disabled={busy} onClick={() => setConfirmingUnlink(false)}>
+        Keep it
+      </Button>
+    </>
   ) : (
-    <Button type="button" variant="quiet" size="text" disabled={busy} onClick={() => void removeLink()}>
+    <Button type="button" variant="quiet" size="text" disabled={busy} onClick={() => setConfirmingUnlink(true)}>
       Unlink
     </Button>
   );
@@ -302,7 +315,7 @@ export function WhatsAppCard() {
     return (
       <section className={shell}>
         <Head meta="Not linked yet" />
-        <p className="m-0 text-base leading-normal">Send the message WhatsApp opened.</p>
+        <p className="m-0 text-base leading-normal">Open WhatsApp and send the message it fills in.</p>
         <div className="rounded-control bg-sunk p-4">
           <span className="text-sm text-muted-foreground">Or send this yourself. Valid for 15 minutes.</span>
           <b className="mt-1 block text-2xl font-semibold tabular-nums">Join {code.code}</b>
@@ -313,7 +326,7 @@ export function WhatsAppCard() {
         </p>
         {errorLine}
         <div className="flex items-center gap-2">
-          {open(code.url, "Open WhatsApp again")}
+          {open(code.url, "Open WhatsApp")}
           <Button type="button" variant="quiet" size="text" onClick={() => setCode(null)}>
             Cancel
           </Button>

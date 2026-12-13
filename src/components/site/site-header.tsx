@@ -3,6 +3,7 @@ import { cn } from "cn";
 import { FaceLogo } from "@/components/brand/face";
 import { buttonVariants } from "@/components/ui/button";
 import { ShrinkBar } from "@/components/site/motion";
+import { companyPagesEnabled } from "@/lib/company-pages-gate";
 import { guestOnboardingEnabled } from "@/lib/guest-gate";
 
 // The public site's header (design/journey.html Landing, D3): one rounded, frosted bar, 1140 wide at most, 12 px from
@@ -10,9 +11,10 @@ import { guestOnboardingEnabled } from "@/lib/guest-gate";
 // the top it opens again. Fixed over a spacer (ShrinkBar), so the page never moves; still under reduced motion. The face
 // and the name, three links, Sign in, and the one action; on a phone only the name and the action.
 
-const NAV = [
+/** Companies hiring only while the company pages are on (a 404 otherwise, as in PublicNav). */
+const nav = () => [
   { href: "/#how", label: "How it works" },
-  { href: "/companies", label: "Companies hiring" },
+  ...(companyPagesEnabled() ? [{ href: "/companies", label: "Companies hiring" }] : []),
   { href: "/blog", label: "Blog" },
 ];
 
@@ -29,7 +31,7 @@ export function SiteHeader() {
         <FaceLogo size={30} />
       </Link>
       <nav aria-label="Site" className="hidden gap-6 type-body text-muted-foreground md:flex">
-        {NAV.map((item) => (
+        {nav().map((item) => (
           <Link key={item.href} href={item.href} className="hover:text-foreground">
             {item.label}
           </Link>
@@ -39,9 +41,10 @@ export function SiteHeader() {
         <Link href="/sign-in" className="hidden type-body hover:text-foreground md:inline">
           Sign in
         </Link>
-        {/* The resume first, signed out (owner, D5); "Sign in" beside it stays for returning users. */}
+        {/* The resume first, signed out (owner, D5); "Sign in" beside it stays for returning users. from=site: the proxy
+            sends a signed-in user with a profile to the feed. */}
         <Link
-          href={guestOnboardingEnabled() ? "/onboarding/resume" : "/sign-in"}
+          href={guestOnboardingEnabled() ? "/onboarding/resume?from=site" : "/sign-in"}
           className={cn(buttonVariants({ variant: "primary", size: "md" }), "rounded-full px-4.5 transition-[height,transform] duration-300 ease-calm group-data-[scrolled=true]/bar:h-9 motion-reduce:transition-none")}
         >
           See jobs that fit me

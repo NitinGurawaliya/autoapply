@@ -23,7 +23,7 @@ export function PageLoading({ label, rows = 3 }: { label: string; rows?: number 
 }
 
 /** A page that failed to load, with a way to try again. With `error`, the crash is reported (lib/client-error.ts). */
-export function PageError({ title, reset, error, boundary = "page" }: { title: string; reset: () => void; error?: Error & { digest?: string }; boundary?: string }) {
+export function PageError({ title, retry, error, boundary = "page" }: { title: string; retry: () => void; error?: Error & { digest?: string }; boundary?: string }) {
   useClientError(error, boundary);
   return (
     <EmptyState
@@ -31,7 +31,7 @@ export function PageError({ title, reset, error, boundary = "page" }: { title: s
       title={title}
       text="Something went wrong on our side. Nothing you did was lost."
       actions={
-        <Button variant="primary" size="xl" className="w-full" onClick={reset}>
+        <Button variant="primary" size="xl" className="w-full" onClick={() => retry()}>
           Try again
         </Button>
       }

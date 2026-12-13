@@ -32,9 +32,11 @@ export function CompanyPalette({ className }: { className?: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
-  const [found, setFound] = useState<Row[]>([]);
+  // The last answer with the term it answers: a slow reply for an older term is never shown (or opened) for the new one.
+  const [found, setFound] = useState<{ term: string; rows: Row[] }>({ term: "", rows: [] });
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -60,7 +62,7 @@ export function CompanyPalette({ className }: { className?: string }) {
       fetch(`/api/companies/suggest?q=${encodeURIComponent(term)}`, { signal: controller.signal })
         .then((response) => (response.ok ? response.json() : { rows: [] }))
         .then((body: { rows: Row[] }) => {
-          setFound(body.rows);
+          setFound({ term, rows: body.rows });
           setActive(0);
         })
         .catch(() => undefined);
@@ -72,19 +74,23 @@ export function CompanyPalette({ className }: { className?: string }) {
   }, [typed]);
 
   const term = typed.trim();
-  // Fewer than two letters: no suggestions (the last answer stays in state, unseen, until the next one replaces it).
-  const rows = term.length >= 2 ? found : [];
+  // Fewer than two letters, or no answer yet for this term: no suggestions (an older answer stays in state, unseen).
+  const rows = term.length >= 2 && found.term === term ? found.rows : [];
   const choices = [...rows.map((row) => `/companies/${row.slug}`), ...(term ? [`/search?q=${encodeURIComponent(term)}`] : [])];
   const go = (href: string | undefined) => {
     if (!href) return;
     setOpen(false);
     router.push(href);
   };
-  const close = () => setOpen(false);
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
 
   return (
     <>
       <button
+        ref={trigger}
         type="button"
         onClick={() => setOpen(true)}
         className={cn("flex h-13 w-full items-center gap-2.5 rounded-card bg-surface px-4 text-left type-body text-faint shadow-lift active:bg-sunk", className)}
@@ -95,7 +101,15 @@ export function CompanyPalette({ className }: { className?: string }) {
       </button>
       <AnimatePresence>
         {open ? (
-          <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Search companies">
+          <div
+            className="fixed inset-0 z-50"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Search companies"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") close();
+            }}
+          >
             <motion.div className="absolute inset-0 bg-scrim backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16, ease: ease.calm }} onClick={close} />
             <motion.form
               role="search"
@@ -118,8 +132,7 @@ export function CompanyPalette({ className }: { className?: string }) {
                   value={typed}
                   onChange={(event) => setTyped(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key === "Escape") close();
-                    else if (event.key === "ArrowDown") {
+                    if (event.key === "ArrowDown") {
                       event.preventDefault();
                       setActive((at) => Math.min(at + 1, Math.max(choices.length - 1, 0)));
                     } else if (event.key === "ArrowUp") {

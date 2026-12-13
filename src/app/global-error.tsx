@@ -23,7 +23,7 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
       <body className="min-h-full flex flex-col">
         <title>Wingman</title>
         <Screen className="justify-center">
-          <PageError title="Could not load Wingman" boundary="global" error={error} reset={() => window.location.reload()} />
+          <PageError title="Could not load Wingman" boundary="global" error={error} retry={() => window.location.reload()} />
         </Screen>
       </body>
     </html>

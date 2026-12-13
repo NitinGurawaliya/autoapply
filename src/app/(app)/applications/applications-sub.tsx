@@ -9,11 +9,11 @@ import { SentCount } from "@/components/patterns/sent-count";
  * What is left of the daily limit shows only as it comes near (24 Oct, owner).
  */
 export function ApplicationsSub({ sent, working, used, cap }: { sent: number; working: number; used: number; cap: number }) {
-  const { sentToday, inProgress } = useApplicationsSummary();
+  const { inProgress, usedToday } = useApplicationsSummary();
   const liveWorking = inProgress ?? working;
-  // Applications started since the page loaded count against the limit too.
-  const liveUsed = used + Math.max(0, (sentToday ?? sent) + liveWorking - (sent + working));
-  const left = used >= cap || liveUsed >= cap ? "Done for today" : cap - liveUsed <= 5 ? `${cap - liveUsed} left` : null;
+  // The daily-cap count from the shell's poll (started today, not blocked); the page's own until it first returns.
+  const liveUsed = usedToday ?? used;
+  const left = liveUsed >= cap ? "Done for today" : cap - liveUsed <= 5 ? `${cap - liveUsed} left` : null;
   return (
     <>
       <SentCount initial={sent} /> sent today

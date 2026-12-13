@@ -61,7 +61,7 @@ export function AnswersManager({ initial }: { initial: Row[] }) {
         return exists ? current.map((item) => (item.key === row.key ? next : item)) : [...current, next];
       });
       toast.success("Saved");
-      await forgetVisitedPages();
+      void forgetVisitedPages().catch(() => {});
       return true;
     } catch {
       toast.error("Could not save that answer.");
@@ -79,7 +79,7 @@ export function AnswersManager({ initial }: { initial: Row[] }) {
       setRows((current) => current.filter((item) => item.key !== row.key));
       setConfirming(null);
       toast.success("Deleted. The next application that needs it will ask you.");
-      await forgetVisitedPages();
+      void forgetVisitedPages().catch(() => {});
     } catch {
       toast.error("Could not delete that answer.");
     } finally {
