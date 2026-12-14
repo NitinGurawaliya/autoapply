@@ -17,7 +17,7 @@ import { livePage, openBrowser } from "./browser";
 import { boardSupported } from "./lifecycle";
 import { pickAdapter } from "./pick";
 import { jobQuestions, questionsCached } from "./questions";
-import { resolveForm } from "./resolveForm";
+import { earlierAnswersOf, resolveForm } from "./resolveForm";
 import { formUrlAllowed, mockSiteOf } from "./urls";
 import { LockStopped, withSubmitLock } from "./submitLock";
 import { sendPush } from "@/lib/push";
@@ -706,6 +706,12 @@ async function execute(applicationId: string, options: { person?: boolean }) {
 // own apply service's reply to its own page (sites/naukriChat.ts readApplyReply).
 const SITE_LABEL: Record<SignedInApplySite, string> = Object.fromEntries(SITES.map((site) => [site, SITE_INFO[site].label])) as Record<SignedInApplySite, string>;
 
+/** This application's own answers from its earlier run (resolveForm.ts earlierAnswersOf), for a rerun to reuse. */
+async function earlierOf(applicationId: string) {
+  const row = await db.application.findUnique({ where: { id: applicationId }, select: { fields: true } });
+  return earlierAnswersOf(row?.fields);
+}
+
 type SiteRunInput = {
   application: { id: string; userId: string; attempt: number };
   job: { id: string; title: string; location: string; country: string; description: string; applyUrl: string; externalId: string; applyVia: string | null; company: { name: string } };
@@ -866,6 +872,7 @@ async function runOnSite({ application, job, profile, answers, site, mock }: Sit
     watch = apply.newWatch(page, job.externalId);
     await writeEvent(applicationId, SUBMIT_ATTEMPT, `Apply is being pressed on ${label}: from here the application may have been sent`);
     maySent = true;
+    const earlier = await earlierOf(applicationId);
     let step: SiteStep = await apply.pressApply(page, watch);
     let asked = 0;
     while (step.kind === "question") {
@@ -874,7 +881,7 @@ async function runOnSite({ application, job, profile, answers, site, mock }: Sit
       if (asked > apply.maxQuestions) throw new NotSentError(`${label} asked more than ${apply.maxQuestions} questions; nothing was sent`);
       if (asked === 1) await writeEvent(applicationId, "inspect", `${label} opened its questions`);
       const question = step.question;
-      const { resolved } = await resolveForm({ userId, source: site, fields: [question.field], profile, answers, job: jobInfo, draftEssays: true, log: resolveLog });
+      const { resolved } = await resolveForm({ userId, source: site, fields: [question.field], profile, answers, job: jobInfo, draftEssays: true, log: resolveLog, earlier });
       const value = resolved.values[0];
       if (!value && !(question.skip && !question.field.required)) {
         // Asked once, with the window closed first (finally): the next run presses Apply again and answers it from the bank.
@@ -1002,6 +1009,7 @@ async function runNaukriDirect(input: SiteRunInput, jobInfo: JobInfo, resolveLog
     return fallback(error instanceof DirectUnsure ? error.code : "no_session", error instanceof Error ? error.message.slice(0, 160) : "no session");
   }
   const filled: FilledField[] = [];
+  const earlier = await earlierOf(applicationId);
   const evidence = async (reply: DirectReply, questions: number) =>
     writeEvent(applicationId, "diagnostic", `Naukri direct: ${((Date.now() - direct.started) / 1000).toFixed(1)} s, ${Math.round(direct.bytes() / 1000)} kB through the proxy, ${questions} question(s); Naukri answered ${replyShape(reply)}`.slice(0, 300), undefined, { path: "naukri_direct", ms: Date.now() - direct.started, bytes: direct.bytes(), questions } as Prisma.InputJsonValue);
   try {
@@ -1044,7 +1052,7 @@ async function runNaukriDirect(input: SiteRunInput, jobInfo: JobInfo, resolveLog
       const fresh = parsed.questions.filter((question) => !fromChat(question));
       const reused = parsed.questions.length - fresh.length;
       if (reused > 0) await writeEvent(applicationId, "resolve", `Answered ${reused} of the questionnaire as in the chat just now`);
-      const { resolved } = fresh.length > 0 ? await resolveForm({ userId, source: "naukri", fields: fresh.map((question) => question.field), profile, answers, job: jobInfo, draftEssays: true, log: resolveLog }) : { resolved: { values: [] as ChatAnswer[], pending: [] as Array<{ key: string; label: string; type: string; options?: string[]; required: boolean }> } };
+      const { resolved } = fresh.length > 0 ? await resolveForm({ userId, source: "naukri", fields: fresh.map((question) => question.field), profile, answers, job: jobInfo, draftEssays: true, log: resolveLog, earlier }) : { resolved: { values: [] as ChatAnswer[], pending: [] as Array<{ key: string; label: string; type: string; options?: string[]; required: boolean }> } };
       const out: Record<string, string | string[]> = {};
       const pending: Array<{ key: string; label: string; type: string; options?: string[]; required: boolean }> = [];
       for (const question of parsed.questions) {
@@ -1159,7 +1167,7 @@ async function runNaukriDirect(input: SiteRunInput, jobInfo: JobInfo, resolveLog
         if (asked > maxQuestions) return fallback("too_many_questions", `its chat asked more than ${maxQuestions} questions`);
         if (asked === 1) await writeEvent(applicationId, "inspect", "Naukri opened its questions");
         const question = parsed.question;
-        const { resolved } = await resolveForm({ userId, source: "naukri", fields: [question.field], profile, answers, job: jobInfo, draftEssays: true, log: resolveLog });
+        const { resolved } = await resolveForm({ userId, source: "naukri", fields: [question.field], profile, answers, job: jobInfo, draftEssays: true, log: resolveLog, earlier });
         const value = resolved.values[0];
         const pendingOf = () => (resolved.pending.length > 0 ? resolved.pending : [{ key: customQuestionKey(question.field.label), label: question.field.label, type: question.field.type, options: question.field.options, required: question.field.required }]);
         if (!value && !(question.skip && !question.field.required)) {
@@ -1290,6 +1298,7 @@ async function runHiristDirect(
     return fallback(error instanceof DirectUnsure ? error.code : "no_session", error instanceof Error ? error.message.slice(0, 160) : "no session");
   }
   const filled: FilledField[] = [];
+  const earlier = await earlierOf(applicationId);
   let asked = 0;
   const evidence = async (reply: { status: number; json: unknown }) =>
     writeEvent(applicationId, "diagnostic", `Hirist direct: ${((Date.now() - direct.started) / 1000).toFixed(1)} s, ${Math.round(direct.bytes() / 1000)} kB through the proxy, ${asked} question(s); Hirist answered ${hiristShape(reply)}`.slice(0, 300), undefined, { path: "hirist_direct", ms: Date.now() - direct.started, bytes: direct.bytes(), questions: asked } as Prisma.InputJsonValue);
@@ -1315,7 +1324,7 @@ async function runHiristDirect(
     if (screening.kind === "questions") {
       if (screening.questions.length > maxQuestions) return fallback("too_many_questions", `its screening has more than ${maxQuestions} questions`);
       await writeEvent(applicationId, "inspect", `Hirist's screening: ${screening.questions.length} question(s)`);
-      const { resolved } = await resolveForm({ userId, source: "hirist", fields: screening.questions.map((question) => question.field), profile, answers, job: jobInfo, draftEssays: true, log: resolveLog });
+      const { resolved } = await resolveForm({ userId, source: "hirist", fields: screening.questions.map((question) => question.field), profile, answers, job: jobInfo, draftEssays: true, log: resolveLog, earlier });
       const out: Array<{ id: string | number; answer: ScreeningAnswer }> = [];
       const pending: PendingQuestion[] = [];
       const fills: FilledField[] = [];

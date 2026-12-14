@@ -35,6 +35,27 @@ type Log = (message: string, data?: Record<string, unknown>) => Promise<void>;
 
 const why = (error: unknown) => (error instanceof Error ? error.message.slice(0, 80) : "error");
 
+/** The sources an earlier run of the same application worked out (not the user's own, not a default, not a draft). */
+const REUSED_SOURCES = new Set(["guessed", "derived", "matched"]);
+
+/**
+ * What an earlier run of this same application already worked out (Application.fields, written when it stopped to ask
+ * the user), by question label. A rerun answers those as before instead of asking the model again (15 Dec: a Naukri chat
+ * restarted after the user's one answer and guessed 20 questions again, 162 s). Only for this application: a guess is
+ * never reused for another job, nor ever counted as the user's own answer.
+ */
+export function earlierAnswersOf(fields: unknown): Map<string, MemoryAnswer> {
+  const out = new Map<string, MemoryAnswer>();
+  if (!Array.isArray(fields)) return out;
+  for (const item of fields) {
+    if (!item || typeof item !== "object") continue;
+    const { key, label, value, source, basis } = item as Record<string, unknown>;
+    if (typeof label !== "string" || !label || typeof value !== "string" || !value || typeof source !== "string" || !REUSED_SOURCES.has(source)) continue;
+    out.set(label, { key: typeof key === "string" ? key : "", answer: value, basis: typeof basis === "string" && basis ? basis : "worked out on this application's earlier run", score: 1, source: source as MemoryAnswer["source"] });
+  }
+  return out;
+}
+
 export async function resolveForm(input: {
   userId: string;
   source: string;
@@ -45,6 +66,8 @@ export async function resolveForm(input: {
   /** The live run drafts essays; the check before the run and the pre-scan only report which ones it will draft. */
   draftEssays: boolean;
   log?: Log;
+  /** This application's own answers from its earlier run (earlierAnswersOf): used before asking the model again. */
+  earlier?: Map<string, MemoryAnswer>;
 }) {
   const { profile, answers, job } = input;
   const log: Log = input.log ?? (async () => undefined);
@@ -53,6 +76,17 @@ export async function resolveForm(input: {
   const jobRef = { company: job.company, country: job.country };
   let resolved = resolveValues(mapped, profile, answers, undefined, undefined, jobRef);
   let memoryAnswers: Map<string, MemoryAnswer> | undefined;
+  // The user's own answers come first (resolveValues reads the bank before these); the rest of an earlier run's work is
+  // reused as it was, with its source and basis.
+  if (input.earlier && input.earlier.size > 0 && resolved.pending.length > 0) {
+    const open = new Set(resolved.pending.map((question) => question.label));
+    const reuse = new Map([...input.earlier].filter(([label]) => open.has(label)));
+    if (reuse.size > 0) {
+      memoryAnswers = reuse;
+      resolved = resolveValues(mapped, profile, answers, memoryAnswers, undefined, jobRef);
+      await log(`Answered ${reuse.size} as on this application's earlier run`, { reused: [...reuse.keys()].map((label) => label.slice(0, 120)) });
+    }
+  }
   const pendingFields = () => {
     const labels = new Set(resolved.pending.map((question) => question.label));
     return mapped.filter((item) => labels.has(item.field.label)).map((item) => item.field);
@@ -63,7 +97,7 @@ export async function resolveForm(input: {
     try {
       const memory = await answerFromMemory({ userId: input.userId, job: { company: job.company, title: job.title, location: job.location, country: job.country }, fields: pendingFields() });
       if (memory.answers.size > 0) {
-        memoryAnswers = memory.answers;
+        memoryAnswers = new Map([...(memoryAnswers ?? []), ...memory.answers]);
         resolved = resolveValues(mapped, profile, answers, memoryAnswers, undefined, jobRef);
         await log(`Answered ${memory.answers.size} from your saved answers to other questions`, { matched: [...memory.answers.keys()].map((label) => label.slice(0, 120)) });
       }
