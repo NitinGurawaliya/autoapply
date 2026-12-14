@@ -367,6 +367,11 @@ export class HiristDirect {
   }
 
   /** The job's screening questions, as the widget asks for them when the screening page opens. Names the job: after the submit gate. */
+  /** Hirist's job page call (`GET /job/detail?jobcode=`, read-only, as its page makes it on every view). */
+  detail(jobId: string) {
+    return this.api("GET", "/job/detail", { jobcode: jobId }, undefined, true);
+  }
+
   questionnaire(jobId: string) {
     return this.assess("GET", "/questionnaire", { associationPublished: jobId, invocation: "1", seeker: String(this.seekerId) }, undefined);
   }
