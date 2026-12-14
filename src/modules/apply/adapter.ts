@@ -8,6 +8,8 @@ export type FormField = {
   options?: string[];
   /** The answer key this field is, when the form tells us by name rather than by label (Lever: name, org, urls[...]). */
   hintKey?: string;
+  /** The most characters a typed answer may have, where the form limits it (Naukri's questionnaire, 14 Dec). */
+  maxLength?: number;
 };
 
 export type ResolvedValue = {

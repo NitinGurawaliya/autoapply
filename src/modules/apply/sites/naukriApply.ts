@@ -29,6 +29,9 @@ export async function readJobPage(page: Page): Promise<JobPageRead> {
   // Signed out, Naukri still shows Apply, which then asks to sign in; its header's Login link says so first.
   if (await page.locator("#login_Layer").isVisible().catch(() => false)) return { kind: "stop", stop: "needs_signin", detail: "Naukri showed the job signed out" };
   const signals = (await page.evaluate(READ_JOB_PAGE)) as JobPageSignals;
+  // 14 Dec: the page signed out with no #login_Layer (Login and Register in its header, "Continue with Google" where
+  // Apply was); it had been read as "no Apply button" for days, a failure where the user had to sign in again.
+  if (signals.signedOut && !signals.applied) return { kind: "stop", stop: "needs_signin", detail: "Naukri showed the job signed out" };
   const state = jobPageState(signals);
   if (state !== "unknown") return { kind: "state", state };
   const stopped = await pageStop(page);
@@ -49,6 +52,12 @@ const READ_JOB_PAGE = `(() => {
     // A walk-in shows "I am interested" in place of Apply (4 Dec: Elektra Cloud Forge, read as "no Apply button").
     interest: shown("#already-shared-interest") || Array.from(document.querySelectorAll("button")).some((button) => /^\\s*i am interested\\s*$/i.test(button.textContent || "") && button.getClientRects().length > 0),
     text: ((document.body && document.body.innerText) || "").slice(0, 6000),
+    // Signed out: Login and Register shown together (a signed-in header has the account's own menu), or a sign-in
+    // button where Apply is.
+    signedOut: (() => {
+      const said = (pattern, top) => Array.from(document.querySelectorAll("a, button")).some((element) => pattern.test((element.textContent || "").trim()) && element.getClientRects().length > 0 && (top === undefined || element.getBoundingClientRect().top + window.scrollY < top));
+      return (said(/^login$/i, 160) && said(/^register$/i, 160)) || said(/^(continue with google|login to apply|register to apply)$/i);
+    })(),
   };
 })()`;
 

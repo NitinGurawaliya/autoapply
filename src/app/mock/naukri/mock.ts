@@ -8,7 +8,8 @@
 // the drawer's last answer posts the apply again. The adapter (modules/apply/sites/naukriApply.ts) tells the services
 // by their paths, so the same code drives the real page and this one.
 //
-// The flow is the URL's hash: #questions (default), #instant, #refuse, #applied, #company, #signedout.
+// The flow is the URL's hash: #questions (default), #instant, #refuse, #applied, #company, #signedout, #signedout-google
+// (14 Dec, Naukri's page signed out: Login and Register in its header with no #login_Layer, "Continue with Google" for Apply).
 
 export const MOCK_NAUKRI_PATH = "/mock/naukri";
 export const APPLY_PATH = "/cloudgateway-workflow/workflow-services/apply-workflow/v1/apply";
@@ -35,6 +36,115 @@ export function mockApplyReply(body: MockApplyBody, instant = false) {
 }
 
 export const mockRespondReply = () => ({ speechResponse: [{ type: "text", response: "next" }], options: [] });
+
+// ---- The same questions as Naukri's chat bot sends them (JSON), for the direct path (docs/naukri/TDD.md 13.19) --------
+// The direct path posts the page's own apply body (chatBotSDK: true) and each answer as { input: { text, id },
+// conversation, … }; the mock page posts neither, so it keeps the exchange above. The flow comes from the job URL
+// (?flow= or its hash): "questions" (the four, the date of birth last, read only in the browser), "chat" (the first three),
+// "instant", "applied" (Naukri's "already applied", 409001), "refuse" (406).
+
+export type MockBotInput = { text?: string[]; id?: string[] };
+type MockChat = { flow: string; answers: string[]; jobId: string };
+// The conversations in flight, per process (the two service routes and the tests share them through globalThis).
+const chats = ((globalThis as { __mockNaukriChats?: Map<string, MockChat> }).__mockNaukriChats ??= new Map<string, MockChat>());
+// #flaky (14 Dec, a live proxy 504): the first apply and the first answer of each job get no answer (504), once each.
+const flaked = ((globalThis as { __mockNaukriFlaked?: Set<string> }).__mockNaukriFlaked ??= new Set<string>());
+// Chats that ended with no applyData, by job: Naukri keeps the answers with the job (flows qupage, redirect).
+const finished = ((globalThis as { __mockNaukriFinished?: Map<string, string[]> }).__mockNaukriFinished ??= new Map<string, string[]>());
+
+/** Question `index` of MOCK_NAUKRI_QUESTIONS as the bot's JSON reply (options with ids, or a box). */
+export function mockBotQuestion(index: number) {
+  const question = MOCK_NAUKRI_QUESTIONS[index];
+  const speechResponse = question.text.map((response) => ({ type: "text", response }));
+  if (question.kind === "radio") return { speechResponse, options: question.options.map((label, i) => ({ id: String(i + 1), label, type: "single_select_button" })), input: null };
+  if (question.kind === "chips") return { speechResponse, options: question.options.map((label, i) => ({ id: String(i + 1), label, type: "chip" })), input: null };
+  if (question.kind === "dob") return { speechResponse, options: [], input: { type: "date" } };
+  return { speechResponse, options: [], input: { type: "text" } };
+}
+
+const appliedReply = (jobId: string, code: number) => ({ statusCode: 0, applyStatus: { [jobId]: code }, applyRedirectUrl: `/myapply/saveApply?strJobsarr=${jobId}&multiApplyResp=${encodeURIComponent(JSON.stringify({ [jobId]: code }))}`, flowType: "default" });
+
+/**
+ * The apply service for the direct path's body. `record`: the answers to keep as a MockSubmission (it applied); null
+ * when nothing was applied.
+ */
+// The employer's questionnaire as the live replies carry it (14 Dec): a choice, a box, an optional checkbox list.
+const QUESTIONNAIRE = [
+  { questionId: "101", questionName: "Are you willing to relocate to Bengaluru?", questionType: "Radio Button", isMandatory: true, answerOption: { "1": "Yes", "2": "No" }, prefillData: [] },
+  { questionId: "102", questionName: "What is your current CTC?", questionType: "Text Box", isMandatory: true, answerOption: {}, prefillData: [] },
+  { questionId: "103", questionName: "Which of these have you used?", questionType: "Check Box", isMandatory: false, answerOption: { "1": "Java", "2": "React", "3": "Cobol" }, prefillData: [] },
+  { questionId: "104", questionName: "Describe your experience with Spring Boot microservices in production", questionType: "Text Box", isMandatory: true, answerOption: {}, prefillData: [] },
+];
+// Naukri's limit on a typed answer, which the questionnaire never states (the live one refused a long guess, 14 Dec).
+const MOCK_MAX_TEXT = 40;
+const questionnaireJob = (jobId: string) => ({ jobId, isCustom: true, questionnaire: QUESTIONNAIRE, companyName: "Mock", jobTitle: "Mock" });
+
+export function mockDirectApply(body: { strJobsarr?: string[]; applyData?: Record<string, unknown> & { answers?: string[] }; qupData?: { customJobs?: unknown } }, flow: string): { status: number; json: unknown; record: string[] | null } {
+  const jobId = body.strJobsarr?.[0] ?? "mock";
+  if (flow === "refuse") return { status: 406, json: { message: "recaptcha required" }, record: null };
+  if (flow === "flaky" && !flaked.has(`apply:${jobId}`)) {
+    flaked.add(`apply:${jobId}`);
+    return { status: 504, json: null, record: null };
+  }
+  if (flow === "applied") return { status: 200, json: appliedReply(jobId, 409001), record: null };
+  // #custom: the employer's questionnaire (14 Dec, a live apply): without the first reply's qup.customJobs back as
+  // qupData, Naukri answers with the questionnaire again instead of applying.
+  if (body.applyData && flow === "custom" && !body.qupData?.customJobs) {
+    return { status: 200, json: { statusCode: 0, jobs: [{ jobId, isCustom: true, questionnaire: [], companyName: "Mock", jobTitle: "Mock" }], userPrefilledData: {} }, record: null };
+  }
+  // #qupage: the qup step (14 Dec, Kotak): applyData {jobId: {}} with qupData answers with Naukri's own page and no
+  // verdict; the apply sent once more then applies with the chat's answers. #redirect: the employer's questionnaire,
+  // which the page finishes on its own page (applyRedirectUrl); a plain apply only sends the questionnaire again.
+  if (flow === "qupage" && body.applyData && body.qupData?.customJobs) {
+    return { status: 200, json: { statusCode: 0, applyRedirectUrl: `/mnjuser/qup?strJobsarr=${jobId}`, ncFlow: false, flowType: "qup" }, record: null };
+  }
+  if (flow === "qupage" && !body.applyData && finished.has(jobId)) {
+    const answers = finished.get(jobId)!;
+    finished.delete(jobId);
+    return { status: 200, json: appliedReply(jobId, 200), record: answers };
+  }
+  // #redirect (a chat, then the questionnaire) and #qform (the questionnaire alone): applied when every mandatory
+  // question comes back in applyData { <jobId>: { answers } }, choices as option keys; else the questionnaire again.
+  if (flow === "redirect" || flow === "qform") {
+    const given = (body.applyData?.[jobId] as { answers?: Record<string, unknown> } | undefined)?.answers;
+    if (given) {
+      const long = Object.entries(given).filter(([, value]) => typeof value === "string" && value.length > MOCK_MAX_TEXT);
+      if (long.length > 0) return { status: 200, json: { statusCode: 0, jobs: [{ jobId, isCustom: true, validationError: long.map(([field]) => ({ field, customErrorCode: 289, message: "The entered length exceeds the max allowed length." })) }], applyRedirectUrl: `/mnjuser/questionnaire?jobId=${jobId}` }, record: null };
+      const complete = QUESTIONNAIRE.every((question) => !question.isMandatory || given[question.questionId] !== undefined) && JSON.stringify(given["101"]) === JSON.stringify(["1"]);
+      if (complete) return { status: 200, json: appliedReply(jobId, 200), record: QUESTIONNAIRE.map((question) => [given[question.questionId] ?? ""].flat().join("+")) };
+    }
+    if (flow === "qform" || finished.has(jobId)) {
+      return { status: 200, json: { statusCode: 0, jobs: [questionnaireJob(jobId)], applyRedirectUrl: `/mnjuser/questionnaire?jobId=${jobId}` }, record: null };
+    }
+  }
+  if (body.applyData) return { status: 200, json: appliedReply(jobId, 200), record: body.applyData.answers ?? [] };
+  if (flow === "instant") return { status: 200, json: appliedReply(jobId, 200), record: [] };
+  const conversation = `mock-${jobId}-${Math.random().toString(36).slice(2, 10)}`;
+  chats.set(conversation, { flow, answers: [], jobId });
+  const extra = flow === "custom" || flow === "qupage" ? { qup: { customJobs: [jobId] } } : flow === "redirect" ? { applyRedirectUrl: `/mnjuser/questionnaire?jobId=${jobId}` } : {};
+  if (flow === "redirect") return { status: 200, json: { jobs: [questionnaireJob(jobId)], chatbotResponse: { currentConversationName: conversation, ...mockBotQuestion(0) }, ...extra }, record: null };
+  return { status: 200, json: { jobs: [{ jobId, status: 200 }], chatbotResponse: { currentConversationName: conversation, ...mockBotQuestion(0) }, ...extra }, record: null };
+}
+
+/** The chat bot for the direct path: keeps the answer, sends the next question, and after the last, the apply's data. */
+export function mockDirectRespond(conversation: string, input: MockBotInput): { status: number; json: unknown } {
+  const chat = chats.get(conversation);
+  if (!chat) return { status: 400, json: { message: "no such conversation" } };
+  if (chat.flow === "flaky" && chats.get(conversation) && !flaked.has(`respond:${chat.jobId}`)) {
+    flaked.add(`respond:${chat.jobId}`);
+    return { status: 504, json: null };
+  }
+  chat.answers.push((input.text ?? []).join(", "));
+  const count = ["chat", "custom", "qupage", "redirect", "flaky"].includes(chat.flow) ? 3 : MOCK_NAUKRI_QUESTIONS.length;
+  if (chat.answers.length < count) return { status: 200, json: mockBotQuestion(chat.answers.length) };
+  chats.delete(conversation);
+  if (chat.flow === "qupage" || chat.flow === "redirect") {
+    // These chats end with no applyData (the live ones did); Naukri keeps the answers with the job.
+    finished.set(chat.jobId, chat.answers);
+    return { status: 200, json: { speechResponse: [{ type: "text", response: "Thank you for your responses." }], options: [], input: null } };
+  }
+  return { status: 200, json: { speechResponse: [{ type: "text", response: "Thank you for your responses." }], options: [], input: null, otherParms: { applyData: { answers: chat.answers } } } };
+}
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
@@ -64,7 +174,7 @@ button{font:inherit;padding:8px 18px;border-radius:20px;border:1px solid #275df5
 </style>
 </head>
 <body>
-<header><a id="login_Layer" class="nI-gNb-lg-rg__login d-none">Login</a></header>
+<header><a id="login_Layer" class="nI-gNb-lg-rg__login d-none">Login</a><span id="header-auth" class="d-none"><a class="login">Login</a> <a class="register">Register</a></span></header>
 <main>
   <p>Mock Naukri, for test profiles and automated tests. Nothing here reaches Naukri or an employer.</p>
   <h1>${escape(options.title ?? "Java Full Stack Developer")}</h1>
@@ -76,7 +186,10 @@ const flow = location.hash.slice(1) || "questions";
 const buttons = document.getElementById("buttons");
 const markApplied = () => { buttons.innerHTML = '<span id="already-applied" class="already-applied">Applied</span>'; };
 if (flow === "signedout") document.getElementById("login_Layer").classList.remove("d-none");
-if (flow === "applied") markApplied();
+if (flow === "signedout-google") {
+  document.getElementById("header-auth").classList.remove("d-none");
+  buttons.innerHTML = '<button class="google-login">Continue with Google</button>';
+} else if (flow === "applied") markApplied();
 else if (flow === "company") buttons.innerHTML = '<button id="company-site-button" class="company-site-button">Apply on company site</button>';
 else buttons.innerHTML = '<button id="apply-button" class="apply-button">Apply</button>';
 

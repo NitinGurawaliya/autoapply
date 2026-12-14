@@ -28,6 +28,7 @@ const NEVER = /date of birth|\bd\.?o\.?b\b|birth ?date|aadha?a?r|\bpan\b|passpor
 
 const SYSTEM = `You fill in the last open questions of a job application for a candidate, so it can be sent without asking them. Give your best answer to EVERY question: the one most likely true for this candidate, from everything given (their resume, profile, own saved answers to other questions, the job). A close, sensible answer is better than none.
 - Options listed (numbered from 1): answer with exactly one option's full text, copied as written (several, comma-separated, only for a multi-select). Pick the closest: for a list of offices or cities the one nearest the candidate's city, else one in their country; for a subject or degree list the nearest to theirs; for "how did you hear" a job-board or careers-site option ("LinkedIn", "Job board", "Company website", "Other").
+- A question with maxLength: a short, complete answer of at most that many characters (a number, a phrase or one sentence).
 - Yes/no about a skill, tool, platform or kind of work: Yes when the resume shows it or something close (a related tool, the same field); No when nothing related is there.
 - How many years or how much experience with something: from the resume's roles and projects that use it, rounded; 0, or the lowest option, when none.
 - The candidate's situation: willing to relocate, work on site or hybrid, commute, travel, work shifts: Yes, unless their saved answers say otherwise. Authorized to work or needs sponsorship: from their citizenship and saved answers for the job's country (a citizen of the job's country is authorized and needs none). Relatives or conflicts of interest, government or political positions, a non-compete, worked at this company before (unless the resume shows it): No. Over 18, able to do the job's essential duties, agrees to a background check: Yes.
@@ -148,7 +149,7 @@ export function ownLink(field: Pick<FormField, "label" | "options">, answer: str
 }
 
 /** The model's answer, if it fits the field: an option of the form, a number for a number box, sane plain text. */
-export function fitGuess(field: Pick<FormField, "type" | "options" | "label">, answer: string, today = new Date()): string | null {
+export function fitGuess(field: Pick<FormField, "type" | "options" | "label" | "maxLength">, answer: string, today = new Date()): string | null {
   const text = answer.trim();
   if (!text) return null;
   // A date for when the candidate can start, join or leave is never in the past: the model wrote 2024-08-03 for a last
@@ -164,6 +165,8 @@ export function fitGuess(field: Pick<FormField, "type" | "options" | "label">, a
   }
   if (EMPTY.test(text)) return null;
   if (field.type === "number") return /\d/.test(text) ? text.match(/\d+(?:\.\d+)?/)![0] : null;
+  // Over the field's limit: whole words up to it, so the form does not refuse it.
+  if (field.maxLength && text.length > field.maxLength) return text.slice(0, field.maxLength + 1).replace(/\s+\S*$/, "").replace(/[\s,;:-]+$/, "") || text.slice(0, field.maxLength);
   return text.slice(0, 1500);
 }
 
@@ -200,7 +203,7 @@ export async function guessAnswers(input: {
     },
     saved,
     resume: profile.resumeText.slice(0, 6000),
-    questions: fields.map((field, index) => ({ index, question: field.label.slice(0, 400), type: field.type, ...(field.options?.length ? { options: field.options.slice(0, 120).map((option, n) => `${n + 1}. ${option}`) } : {}) })),
+    questions: fields.map((field, index) => ({ index, question: field.label.slice(0, 400), type: field.type, ...(field.maxLength ? { maxLength: field.maxLength } : {}), ...(field.options?.length ? { options: field.options.slice(0, 120).map((option, n) => `${n + 1}. ${option}`) } : {}) })),
   };
   const ask = async (questions: typeof body.questions) => {
     const text = JSON.stringify({ ...body, questions });

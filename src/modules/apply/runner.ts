@@ -25,6 +25,8 @@ import { markStopped } from "@/modules/sources";
 import { SITE_INFO, SITES } from "@/modules/sources/sites";
 import { isSignedInApplySite, runGate, type SignedInApplySite } from "./sites/gate";
 import { driverOf } from "./sites/drivers";
+import { applyBody, DirectTransient, DirectUnsure, NaukriDirect, naukriDirectOn, replyShape, type DirectReply } from "./sites/naukriDirect";
+import { naukriOwnPage, questionnaireAnswer, questionnaireOf, questionOfReply, readApplyReply, replyInputFor, shapeOf, shortAnswer, TOO_LONG_CODE, validationErrorsOf } from "./sites/naukriChat";
 import type { SiteStep, SiteWatch } from "./sites/siteApply";
 import type { Answer, Profile } from "@prisma/client";
 import { trackSubmitted } from "@/lib/funnel";
@@ -812,6 +814,10 @@ async function runOnSite({ application, job, profile, answers, site, mock }: Sit
     return new NotSentError(message);
   };
 
+  // Naukri's own requests, with no browser, where switched on (docs/naukri/TDD.md 13.19): it decides the run, or hands it
+  // to the window below whenever it is not sure.
+  if (site === "naukri" && naukriDirectOn() && (await runNaukriDirect({ application, job, profile, answers, site, mock }, jobInfo, resolveLog, apply.maxQuestions))) return;
+
   let session: Awaited<ReturnType<typeof openBrowser>> | null = null;
   let watch: SiteWatch | null = null;
   let confirmedSent = false;
@@ -962,5 +968,288 @@ async function runOnSite({ application, job, profile, answers, site, mock }: Sit
       if (still?.status === "connected") await session.saveState().catch(() => false);
     }
     await session?.close();
+  }
+}
+
+type JobInfo = { company: string; title: string; location: string; country: string; description: string };
+
+/**
+ * Naukri's apply as Naukri's own requests, with the user's sealed session through the user's own proxy and no browser
+ * (docs/naukri/TDD.md 13.19; NAUKRI_DIRECT_APPLY=1). The same rules as the window's run: check('submit') before the
+ * apply is sent, the submit attempt recorded first, every question through resolveForm (guess and send, never a
+ * sensitive key drafted), a question nothing answers asked once, and Naukri's JSON reply as the evidence. True when the
+ * run is decided here; false to apply in the browser instead (anything unsure: a refresh Naukri did not take, a refusal,
+ * a reply not understood, a question kind read only on the page). The window's run after a fallback reads the job page
+ * first, so an apply this path may have sent is counted as sent there ("Applied" after our attempt), never sent twice.
+ */
+async function runNaukriDirect(input: SiteRunInput, jobInfo: JobInfo, resolveLog: (message: string, data?: Record<string, unknown>) => Promise<void>, maxQuestions: number): Promise<boolean> {
+  const { application, job, profile, answers, mock } = input;
+  const applicationId = application.id;
+  const userId = application.userId;
+  // Every fallback carries its reason code (data.fallback) for the weekly tally (scripts/naukri-direct-report.ts).
+  const fallback = async (code: string, detail: string) => {
+    await writeEvent(applicationId, "diagnostic", `Naukri direct: ${detail}; applying in the browser instead`.slice(0, 300), undefined, { path: "naukri_direct", fallback: code } as Prisma.InputJsonValue);
+    return false;
+  };
+  let direct: NaukriDirect;
+  try {
+    direct = await NaukriDirect.open(userId, mock ? { mockUrl: job.applyUrl } : {});
+  } catch (error) {
+    return fallback(error instanceof DirectUnsure ? error.code : "no_session", error instanceof Error ? error.message.slice(0, 160) : "no session");
+  }
+  const filled: FilledField[] = [];
+  const evidence = async (reply: DirectReply, questions: number) =>
+    writeEvent(applicationId, "diagnostic", `Naukri direct: ${((Date.now() - direct.started) / 1000).toFixed(1)} s, ${Math.round(direct.bytes() / 1000)} kB through the proxy, ${questions} question(s); Naukri answered ${replyShape(reply)}`.slice(0, 300), undefined, { path: "naukri_direct", ms: Date.now() - direct.started, bytes: direct.bytes(), questions } as Prisma.InputJsonValue);
+  try {
+    await direct.ensureLiveToken();
+    // The apply may be sent by the first request (a job with no questions): the submit rules first, as before a press.
+    const submitCheck = await check("submit", { applicationId, isTest: profile.isTest, adapterSource: mock ? "mock" : "naukri", profileEmail: profile.email });
+    if (!submitCheck.ok) {
+      await setApp(applicationId, { status: "blocked", error: submitCheck.rule });
+      return true;
+    }
+    await setApp(applicationId, { status: "filling" });
+    await writeEvent(applicationId, SUBMIT_ATTEMPT, "Naukri's apply is being sent directly (Naukri's own request, no browser): from here the application may have been sent");
+    const body = applyBody(job.externalId);
+    let reply = await direct.apply(body);
+    let read = readApplyReply(reply.status, reply.json, job.externalId);
+    let asked = 0;
+    // What the apply after the chat carried, for a reply not understood (keys only, never a value).
+    let afterChat: { applyData: boolean; customJobs: boolean; firstShape: string } | null = null;
+    // The apply sent once more after the chat's step, or with the questionnaire's answers: "already applied" then is
+    // this run's own send.
+    let pressedAgain = false;
+    // This run's chat answers by question (14 Dec, live: the questionnaire after the chat repeats the chat's questions;
+    // each was guessed twice, 20 model calls and 4.5 minutes for Bandi, and could differ). The questionnaire reuses them.
+    type ChatAnswer = Awaited<ReturnType<typeof resolveForm>>["resolved"]["values"][number];
+    const chatAnswers = new Map<string, ChatAnswer>();
+    const sameQuestion = (label: string) => label.replace(/\s+/g, " ").trim().toLowerCase().replace(/[\s?.:*]+$/, "");
+    /**
+     * The employer's questionnaire (jobs[].questionnaire of the first reply), answered as Naukri's questionnaire page
+     * sends it: the apply with applyData { <jobId>: { answers } } (naukriChat.ts questionnaireOf). Every answer from
+     * resolveForm, as the chat's; Naukri's own record of the user's earlier answer (prefill) over a guess or a default.
+     * "sent": reply and read are the answer to it; "asked": the run waits for the user; else why the page must do it.
+     */
+    const answerQuestionnaire = async (first: unknown): Promise<"sent" | "asked" | string> => {
+      const parsed = questionnaireOf(first, job.externalId);
+      if (parsed.kind === "none") return "Naukri finishes this apply on its questionnaire page, with no questions in its reply";
+      if (parsed.kind === "unsupported") return `its questionnaire has ${parsed.detail}`;
+      if (parsed.questions.length > maxQuestions) return `its questionnaire has more than ${maxQuestions} questions`;
+      await writeEvent(applicationId, "inspect", `Naukri's questionnaire: ${parsed.questions.length} question(s)`);
+      const fromChat = (question: (typeof parsed.questions)[number]) => chatAnswers.get(sameQuestion(question.field.label)) ?? null;
+      const fresh = parsed.questions.filter((question) => !fromChat(question));
+      const reused = parsed.questions.length - fresh.length;
+      if (reused > 0) await writeEvent(applicationId, "resolve", `Answered ${reused} of the questionnaire as in the chat just now`);
+      const { resolved } = fresh.length > 0 ? await resolveForm({ userId, source: "naukri", fields: fresh.map((question) => question.field), profile, answers, job: jobInfo, draftEssays: true, log: resolveLog }) : { resolved: { values: [] as ChatAnswer[], pending: [] as Array<{ key: string; label: string; type: string; options?: string[]; required: boolean }> } };
+      const out: Record<string, string | string[]> = {};
+      const pending: Array<{ key: string; label: string; type: string; options?: string[]; required: boolean }> = [];
+      for (const question of parsed.questions) {
+        const chatValue = fromChat(question);
+        const value = chatValue ? { ...chatValue, selector: question.field.selector } : (resolved.values.find((entry) => entry.selector === question.field.selector) ?? null);
+        const prefill = question.prefill.length > 0 ? (question.multi ? question.prefill.join(", ") : question.prefill[0]) : null;
+        const prefillAnswer = prefill ? questionnaireAnswer(question, prefill) : null;
+        const ownAnswer = value ? questionnaireAnswer(question, value.value) : null;
+        const usePrefill = prefillAnswer !== null && (ownAnswer === null || value?.source === "guessed" || value?.source === "default");
+        const answer = usePrefill ? prefillAnswer : ownAnswer;
+        if (answer === null) {
+          if (question.field.required) pending.push(resolved.pending.find((entry) => entry.label === question.field.label) ?? { key: customQuestionKey(question.field.label), label: question.field.label, type: question.field.type, options: question.field.options, required: true });
+          continue;
+        }
+        out[question.id] = answer;
+        const text = Array.isArray(answer) ? answer.map((key) => question.options.find((option) => option.id === key)?.label ?? key).join(", ") : answer;
+        const entry = usePrefill || !value
+          ? { key: customQuestionKey(question.field.label), label: question.field.label, value: text, source: "user" as const, selector: question.field.selector, basis: "Your earlier answer on Naukri" }
+          : { key: value.key, label: value.label, value: text, source: value.source, selector: value.selector, basis: value.basis };
+        filled.push(entry);
+        await writeEvent(applicationId, "fill", `Filled ${entry.key}`, undefined, { key: entry.key, source: entry.source, selector: entry.selector, ...(entry.basis ? { basis: entry.basis } : {}) } as Prisma.InputJsonValue);
+      }
+      if (pending.length > 0) {
+        await setApp(applicationId, { status: "needs_input", attempt: application.attempt, pendingQuestions: pending as Prisma.InputJsonValue, fields: filled as Prisma.InputJsonValue });
+        await writeEvent(applicationId, "ask_user", "Naukri's questionnaire asked something your agent could not answer");
+        void notifyNeedsInput(applicationId, "answers");
+        return "asked";
+      }
+      asked += parsed.questions.length;
+      reply = await direct.apply({ ...body, applyData: { [job.externalId]: { answers: out } } });
+      read = readApplyReply(reply.status, reply.json, job.externalId);
+      // A typed answer longer than the question allows (code 289; the questionnaire does not say the limit): only those
+      // answers, cut to their first sentence and 100, then 50, then 20 characters, and sent again. A refused
+      // questionnaire records nothing, so sending it again is safe.
+      for (const max of [100, 50, 20]) {
+        const tooLong = validationErrorsOf(reply.json).filter((error) => error.code === TOO_LONG_CODE && typeof out[error.field] === "string");
+        if (read.kind === "sent" || tooLong.length === 0) break;
+        for (const error of tooLong) {
+          const shorter = shortAnswer(out[error.field] as string, max);
+          out[error.field] = shorter;
+          const entry = filled.find((item) => item.selector === `naukri-q-${error.field}`);
+          if (entry) entry.value = shorter;
+        }
+        await writeEvent(applicationId, "diagnostic", `Naukri direct: ${tooLong.length} typed answer(s) too long for Naukri; sent again at ${max} characters at most`);
+        reply = await direct.apply({ ...body, applyData: { [job.externalId]: { answers: out } } });
+        read = readApplyReply(reply.status, reply.json, job.externalId);
+      }
+      // Naukri checks the answers (14 Dec, live: jobs[].validationError): its message and each question's kind and
+      // answer kind (never an answer) for the next reader fix.
+      const refused = (reply.json as { jobs?: Array<{ validationError?: unknown }> } | null)?.jobs?.find((entry) => entry?.validationError !== undefined && entry.validationError !== null)?.validationError;
+      if (read.kind !== "sent" && refused !== undefined) {
+        const kinds = parsed.questions.map((question) => ({ id: question.id, kind: question.kind, type: question.field.type, options: question.options.length, multi: question.multi, required: question.field.required, answer: Array.isArray(out[question.id]) ? "keys" : out[question.id] === undefined ? "none" : "text" }));
+        await writeEvent(applicationId, "diagnostic", `Naukri direct: Naukri refused the questionnaire's answers: ${JSON.stringify(refused).slice(0, 220)}`, undefined, { validationError: JSON.stringify(refused).slice(0, 1000), questions: kinds } as Prisma.InputJsonValue);
+      }
+      pressedAgain = true;
+      return "sent";
+    };
+    if (read.kind === "questions") {
+      const chat = (reply.json as { chatbotResponse?: { currentConversationName?: unknown } }).chatbotResponse;
+      let conversation = typeof chat?.currentConversationName === "string" ? chat.currentConversationName : "";
+      let restarts = 0;
+      if (!conversation) return fallback("no_conversation", `its questions came with no conversation (${replyShape(reply)})`);
+      // The employer's own questionnaire (the "recruiter's questions"): the first reply's qup.customJobs goes back as
+      // qupData with the chat's applyData, as the page's chat SDK does (Chatbotworkflow, 14 Dec). Sent as {} before, a
+      // live apply came back with the questionnaire instead of applying (TDD 13.20).
+      const customJobs = (reply.json as { qup?: { customJobs?: unknown } | null }).qup?.customJobs;
+      const qupData = customJobs !== undefined && customJobs !== null ? { customJobs } : {};
+      const firstShape = shapeOf(reply.json).slice(0, 300);
+      const firstJson = reply.json;
+      const firstRedirect = (reply.json as { applyRedirectUrl?: unknown }).applyRedirectUrl;
+      const firstQuestionnaire = shapeOf((reply.json as { jobs?: Array<{ questionnaire?: unknown }> }).jobs?.[0]?.questionnaire, 0).slice(0, 400);
+      let bot: unknown = chat;
+      for (;;) {
+        const parsed = questionOfReply(bot, asked + 1);
+        if (parsed.kind === "unsupported") {
+          // The question's shape (keys and the control kinds, no wording or answers) for the next reader fix.
+          const kinds = { input: (bot as { input?: { type?: unknown } } | null)?.input?.type ?? null, options: Array.isArray((bot as { options?: unknown } | null)?.options) ? ((bot as { options: Array<{ type?: unknown }> }).options.map((option) => option?.type ?? null)) : null };
+          await writeEvent(applicationId, "diagnostic", `Naukri direct: the chat's question was ${shapeOf(bot).slice(0, 200)}`, undefined, kinds as Prisma.InputJsonValue);
+          return fallback("chat_kind", `its chat asked something read only on the page (${parsed.detail})`);
+        }
+        if (parsed.kind === "done") {
+          afterChat = { applyData: parsed.applyData !== null, customJobs: "customJobs" in qupData, firstShape };
+          // As the page's chat SDK ends it (Chatbotworkflow, read 14 Dec): the chat's applyData with qupData; else, for
+          // the qup step, applyData {jobId: {}} with qupData; else the first reply's applyRedirectUrl, which the page
+          // opens (the employer's questionnaire, its own page) and sends nothing; else the apply as it was.
+          const stepped = parsed.applyData !== null || "customJobs" in qupData;
+          if (!stepped && ((typeof firstRedirect === "string" && firstRedirect) || questionnaireOf(firstJson, job.externalId).kind !== "none")) {
+            // The page opens its questionnaire page here; its answers go back as that page sends them.
+            const done = await answerQuestionnaire(firstJson);
+            if (done === "asked") return true;
+            if (done !== "sent") {
+              await writeEvent(applicationId, "diagnostic", "Naukri direct: after the chat Naukri opens its questionnaire page", undefined, { ...afterChat, questionnaire: firstQuestionnaire } as Prisma.InputJsonValue);
+              return fallback("questionnaire", done);
+            }
+            break;
+          }
+          reply = await direct.apply(parsed.applyData !== null ? { ...body, applyData: parsed.applyData, qupData } : stepped ? { ...body, applyData: { [job.externalId]: {} }, qupData } : body);
+          read = readApplyReply(reply.status, reply.json, job.externalId);
+          // That step answered with Naukri's own page and no verdict (14 Dec, Kotak: the qup step). The window's Apply,
+          // pressed once more, then applied with no question: the same request, sent once more here.
+          // The same for any apply after the chat with no verdict (an empty reply, 13 Dec, Sailotech): sent once more,
+          // Naukri says the job is applied, or shows what is still to answer.
+          if (read.kind === "unclear") {
+            await writeEvent(applicationId, "diagnostic", `Naukri direct: after the chat Naukri answered ${replyShape(reply)}; sending the apply once more, as pressing Apply again does`.slice(0, 300));
+            reply = await direct.apply(body);
+            read = readApplyReply(reply.status, reply.json, job.externalId);
+            pressedAgain = true;
+          }
+          break;
+        }
+        asked += 1;
+        if (asked > maxQuestions) return fallback("too_many_questions", `its chat asked more than ${maxQuestions} questions`);
+        if (asked === 1) await writeEvent(applicationId, "inspect", "Naukri opened its questions");
+        const question = parsed.question;
+        const { resolved } = await resolveForm({ userId, source: "naukri", fields: [question.field], profile, answers, job: jobInfo, draftEssays: true, log: resolveLog });
+        const value = resolved.values[0];
+        const pendingOf = () => (resolved.pending.length > 0 ? resolved.pending : [{ key: customQuestionKey(question.field.label), label: question.field.label, type: question.field.type, options: question.field.options, required: question.field.required }]);
+        if (!value && !(question.skip && !question.field.required)) {
+          // Asked once; the next run sends the apply again and answers it from the bank (as the window's run does).
+          await setApp(applicationId, { status: "needs_input", attempt: application.attempt, pendingQuestions: pendingOf() as Prisma.InputJsonValue, fields: filled as Prisma.InputJsonValue });
+          await writeEvent(applicationId, "ask_user", "Naukri asked a question your agent could not answer");
+          void notifyNeedsInput(applicationId, "answers");
+          return true;
+        }
+        const botInput = replyInputFor(question, parsed.options, value ? value.value : null, parsed.format);
+        if (!botInput) {
+          // The saved answer names none of Naukri's options: nothing was sent while the question is open.
+          await setApp(applicationId, { status: "needs_input", attempt: application.attempt, pendingQuestions: pendingOf() as Prisma.InputJsonValue, fields: filled as Prisma.InputJsonValue });
+          await writeEvent(applicationId, "ask_user", `Saved answer did not fit "${question.field.label.slice(0, 60)}"`);
+          void notifyNeedsInput(applicationId, "answers");
+          return true;
+        }
+        let next: DirectReply;
+        try {
+          next = await direct.respond(conversation, botInput);
+        } catch (error) {
+          // No answer to an answer (14 Dec, Sailotech: a proxy 504): whether Naukri took it is unknown, so it is never
+          // sent twice. The apply is, as pressing Apply again does: Naukri shows its chat where it stands, or applies.
+          if (!(error instanceof DirectTransient) || restarts >= 2) throw error;
+          restarts += 1;
+          pressedAgain = true;
+          await writeEvent(applicationId, "diagnostic", `Naukri direct: ${error.message}; sending the apply again, as pressing Apply again does`.slice(0, 300));
+          reply = await direct.apply(body);
+          read = readApplyReply(reply.status, reply.json, job.externalId);
+          if (read.kind !== "questions") break;
+          const again = (reply.json as { chatbotResponse?: { currentConversationName?: unknown } }).chatbotResponse;
+          if (typeof again?.currentConversationName !== "string" || !again.currentConversationName) return fallback("no_conversation", `its questions came with no conversation (${replyShape(reply)})`);
+          conversation = again.currentConversationName;
+          bot = again;
+          asked = 0;
+          filled.length = 0;
+          continue;
+        }
+        if (next.status !== 200 || next.json === null) return fallback("chat_reply", `its chat answered ${replyShape(next)}`);
+        if (value) {
+          chatAnswers.set(sameQuestion(question.field.label), value);
+          filled.push({ key: value.key, label: value.label, value: value.value, source: value.source, selector: value.selector, basis: value.basis });
+          await writeEvent(applicationId, "fill", `Filled ${value.key}`, undefined, { key: value.key, source: value.source, selector: value.selector, ...(value.basis ? { basis: value.basis } : {}) } as Prisma.InputJsonValue);
+        }
+        bot = next.json;
+      }
+    }
+    // A questionnaire with no chat: answered the same way.
+    if (read.kind !== "sent" && read.kind !== "already_applied" && afterChat === null && !pressedAgain && questionnaireOf(reply.json, job.externalId).kind !== "none") {
+      afterChat = { applyData: false, customJobs: false, firstShape: shapeOf(reply.json).slice(0, 300) };
+      const done = await answerQuestionnaire(reply.json);
+      if (done === "asked") return true;
+      if (done !== "sent") return fallback("questionnaire", done);
+    }
+    if (read.kind === "sent") {
+      if (asked === 0) await writeEvent(applicationId, "inspect", "Found 0 fields");
+      await recordAfterSubmit(applicationId, { status: "submitted", submittedAt: new Date(), fields: filled as Prisma.InputJsonValue, pendingQuestions: [], error: null });
+      await writeEvent(applicationId, "submit", `Application submitted. Confirmation: ${read.evidence} (sent directly)`.slice(0, 300));
+      await evidence(reply, asked);
+      void trackSubmitted(applicationId);
+      if (!mock) void sendPush(userId, { title: `Sent to ${jobInfo.company}`, body: `Your agent sent your ${jobInfo.title} application on Naukri.`, url: `/applications/${applicationId}`, tag: `app-${applicationId}` }).catch(() => undefined);
+      return true;
+    }
+    if (read.kind === "already_applied") {
+      // After a send of ours on an earlier run (this run's own attempt is one), Naukri recorded it: sent.
+      const attempts = await db.applicationEvent.count({ where: { applicationId, type: SUBMIT_ATTEMPT } });
+      if (attempts > 1 || pressedAgain) {
+        await recordAfterSubmit(applicationId, { status: "submitted", submittedAt: new Date(), pendingQuestions: [], error: null });
+        await writeEvent(applicationId, "submit", "Application submitted. Confirmation: Naukri says this job is applied after your agent's earlier send");
+        await evidence(reply, asked);
+        void trackSubmitted(applicationId);
+        return true;
+      }
+      await block(applicationId, "already_applied_on_site", "You had already applied to this job on Naukri yourself");
+      return true;
+    }
+    if (read.kind === "company_site" && read.url && !naukriOwnPage(read.url)) {
+      const message = "Naukri sends this job's applications to the company's own site. Apply there.";
+      await writeEvent(applicationId, "error", message);
+      await setApp(applicationId, { status: "failed", error: message });
+      return true;
+    }
+    if (afterChat) {
+      // 14 Dec: an employer's questionnaire came back after the chat (jobs[].questionnaire, userPrefilledData); its
+      // shape and what the apply carried, so the next reader fix needs no other run.
+      const jobs = (reply.json as { jobs?: Array<{ questionnaire?: unknown }> } | null)?.jobs;
+      const questionnaire = Array.isArray(jobs) ? jobs[0]?.questionnaire : undefined;
+      await writeEvent(applicationId, "diagnostic", `Naukri direct: after the chat (applyData ${afterChat.applyData ? "sent" : "none"}, qup ${afterChat.customJobs ? "sent" : "none"}) Naukri answered ${replyShape(reply)}`.slice(0, 300), undefined, { ...afterChat, questionnaire: shapeOf(questionnaire, 0).slice(0, 400), userPrefilledData: shapeOf((reply.json as { userPrefilledData?: unknown } | null)?.userPrefilledData, 0).slice(0, 300) } as Prisma.InputJsonValue);
+    }
+    return fallback(`apply_${read.kind}`, read.kind === "refused" || read.kind === "unclear" ? read.detail : `Naukri answered ${replyShape(reply)}`);
+  } catch (error) {
+    if (error instanceof DirectUnsure) return fallback(error.code, error.message);
+    return fallback("error", error instanceof Error ? error.message.slice(0, 160) : "error");
+  } finally {
+    await direct.close();
   }
 }

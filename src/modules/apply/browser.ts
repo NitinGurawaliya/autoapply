@@ -332,7 +332,7 @@ export async function openBrowser(
  * One window's proxy traffic, kept (ProxyWindow). Raw SQL, so a worker on a Prisma client generated before the table still
  * writes it. Never fails the run: a lost count is only a lost count.
  */
-async function recordProxyWindow(site: string, owner: string, up: number, down: number, lean: boolean) {
+export async function recordProxyWindow(site: string, owner: string, up: number, down: number, lean: boolean) {
   try {
     await db.$executeRaw`INSERT INTO "ProxyWindow" ("id", "site", "owner", "upBytes", "downBytes", "lean") VALUES (${`pw_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`}, ${site}, ${owner}, ${Math.min(up, 2147483647)}, ${Math.min(down, 2147483647)}, ${lean})`;
   } catch (error) {

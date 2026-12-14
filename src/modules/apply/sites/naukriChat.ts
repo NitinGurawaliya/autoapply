@@ -23,7 +23,7 @@ export const RESPOND_CALL = /\/cloudgateway-chatbot\/chatbot-services\/botapi\/v
 /** What a Naukri job page offers before anything is pressed. */
 export type { JobPageState } from "./siteApply";
 
-export type JobPageSignals = { apply: boolean; companySite: boolean; applied: boolean; interest: boolean; text: string };
+export type JobPageSignals = { apply: boolean; companySite: boolean; applied: boolean; interest: boolean; text: string; signedOut?: boolean };
 
 // 2 Dec: Naukri's own closed page says "Job you are looking for is expired" (BMW Techworks, read as "no Apply button").
 const EXPIRED = /(job|this job)( you are looking for| you're looking for)? (is )?(no longer (available|active|accepting)|has expired|expired)|no longer accepting applications|job not found|this job has been removed/i;
@@ -42,6 +42,7 @@ const applyReplySchema = z
     jobs: z.array(z.object({ jobId: z.union([z.string(), z.number()]).transform(String).optional(), status: z.number().nullable().optional() }).passthrough()).nullable().optional(),
     chatbotResponse: z.unknown().optional(),
     applyRedirectUrl: z.string().nullable().optional(),
+    applyStatus: z.record(z.string(), z.unknown()).nullable().optional(),
   })
   .passthrough();
 
@@ -63,8 +64,35 @@ export type ApplyReply =
   | { kind: "sent"; evidence: string }
   | { kind: "questions" }
   | { kind: "company_site"; url: string | null }
+  /** Naukri says this account had already applied (409001): nothing new was recorded. */
+  | { kind: "already_applied" }
   | { kind: "refused"; detail: string }
   | { kind: "unclear"; detail: string };
+
+// Naukri's per-job apply codes in `applyStatus` (14 Dec, the direct-call spike, docs/naukri/TDD.md 13.18): 409001 is
+// "already applied" (the owner's already-applied job). 200 and 202 are taken as applied: the job page's own fallback
+// page says `multiApplyResp={"<id>":202}` after an apply.
+const APPLIED_CODES = new Set([200, 202]);
+const ALREADY_APPLIED_CODE = 409001;
+
+/** A redirect to Naukri's own pages (its /myapply/saveApply confirmation), not to a company's site. */
+/** Whether a link is on Naukri itself (any page), relative links included. */
+export function naukriHost(url: string) {
+  try {
+    return /(^|\.)naukri\.com$/i.test(new URL(url, "https://www.naukri.com").hostname);
+  } catch {
+    return false;
+  }
+}
+
+export function naukriOwnPage(url: string) {
+  try {
+    const parsed = new URL(url, "https://www.naukri.com");
+    return /(^|\.)naukri\.com$/i.test(parsed.hostname) && /^\/(myapply|showAcp|mnjuser)\b/i.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
 
 export function readApplyReply(httpStatus: number, body: unknown, jobId: string): ApplyReply {
   if (httpStatus === 406) return { kind: "refused", detail: "Naukri asked for a reCAPTCHA (406)" };
@@ -74,11 +102,23 @@ export function readApplyReply(httpStatus: number, body: unknown, jobId: string)
   if (!parsed.success) return { kind: "unclear", detail: `Naukri's apply answer was not in the expected shape (${shapeOf(body).slice(0, 160)})` };
   const reply = parsed.data;
   if (reply.chatbotResponse) return { kind: "questions" };
+  // The shape of the reply with no drawer (14 Dec): { applyStatus: { <jobId>: code }, applyRedirectUrl: <Naukri's own
+  // saveApply page> }. Read before the redirect, which here is Naukri's confirmation page, not a company's site.
+  const status = reply.applyStatus && typeof reply.applyStatus === "object" ? (reply.applyStatus as Record<string, unknown>)[jobId] : undefined;
+  if (typeof status === "number") {
+    if (APPLIED_CODES.has(status)) return { kind: "sent", evidence: `Naukri's apply service answered ${status} for job ${jobId}` };
+    if (status === ALREADY_APPLIED_CODE) return { kind: "already_applied" };
+  }
+  if (reply.applyRedirectUrl && naukriOwnPage(reply.applyRedirectUrl) && status === undefined && !reply.jobs?.length) {
+    return { kind: "unclear", detail: "Naukri's apply answer pointed to its own page without saying whether it applied" };
+  }
   const mine = reply.jobs?.find((job) => job.jobId === jobId);
   if (mine?.status === 200) return { kind: "sent", evidence: `Naukri's apply service answered 200 for job ${jobId}` };
   // The answer to this job's own apply request, naming one job without its id: that job is this one.
   const only = reply.jobs?.length === 1 && reply.jobs[0].jobId === undefined ? reply.jobs[0] : null;
   if (only?.status === 200) return { kind: "sent", evidence: "Naukri's apply service answered 200 for the one job in its answer" };
+  // Naukri's own page (14 Dec: its questionnaire page, after the chat) is not the company's site: no verdict.
+  if (reply.applyRedirectUrl && naukriHost(reply.applyRedirectUrl)) return { kind: "unclear", detail: "Naukri sent the apply on to its own page without saying whether it applied" };
   if (reply.applyRedirectUrl) return { kind: "company_site", url: reply.applyRedirectUrl };
   if (mine) return { kind: "unclear", detail: `Naukri's apply service answered ${mine.status ?? "no status"} for this job` };
   return { kind: "unclear", detail: `Naukri's apply answer did not name this job (${shapeOf(body).slice(0, 160)})` };
@@ -165,6 +205,241 @@ export function questionOf(snapshot: DrawerSnapshot, step: number): DrawerQuesti
     return { field: { selector, label, type: number ? "number" : "text", required: !skip }, control: number ? "number" : "text", skip };
   }
   return null;
+}
+
+// ---- The chat bot's own JSON, read without the drawer (the direct path, docs/naukri/TDD.md 13.19) ----------------------
+// From Naukri's chat bundle (vendors~nkchatbotdesktop, read 14 Dec): a bot reply is { speechResponse: string[] or
+// [{ type: "text", response }], options: [{ id, label | text | value, type }], input: { type } | null, constraints,
+// isEditable, dataCommitted }, and the conversation's last reply carries otherParms.applyData, which the page sends back
+// with the apply. An answer goes back as { text: [...], id: [...] }: a chip's id and its value (or its text), "-1" for
+// typed text. Only the kinds read here are answered directly; anything else is "unsupported" and the run goes to the
+// browser (naukriApply.ts), which knows the drawer's other controls.
+
+export type ReplyOption = { id: string; label: string; value: string };
+/** How an answer is written for the bot: as given, a date as its own picker sends it, or a comma list split. */
+export type ReplyFormat = "plain" | "dob" | "month_year" | "date" | "year" | "split";
+export type ReplyQuestion =
+  | { kind: "question"; question: DrawerQuestion; options: ReplyOption[]; format: ReplyFormat }
+  /** The conversation is over: Naukri's data for the apply that follows (null: none came; the page then re-posts the apply as it was). */
+  | { kind: "done"; applyData: unknown | null }
+  | { kind: "unsupported"; detail: string };
+
+// Every kind the chat bundle draws (vendors~nkchatbotdesktop, its own tables, 14 Dec): options "pb" and "card_pb" (one
+// choice), "multiselect" (several), "upload" (a file); inputs text, number, numberwithdecimal (drawn as number),
+// single_select_button and single_select_search (the options, one), multiselect_checkbox (the options, several; also a
+// text input over "multiselect" options), dd_suggestor(_multi) (typed, Naukri's suggestions only a help; several are
+// comma-split, each id "-1"), dob (sent "DD/MM/YYYY"), month_year_start/end ("Mar 2024", September "Sept"),
+// date_start/end ("15 Mar 2024"), year ("2024"), date_range and file (the page's).
+const SINGLE_OPTIONS = new Set(["pb", "card_pb", "single_select_button", "single_select", "single_select_search", "radio", "radio_button", "button", "chip", "chips", "text", ""]);
+const MULTI_OPTIONS = new Set(["multiselect", "multi_select", "multiselect_checkbox", "checkbox", "checkboxes", "multi_checkbox"]);
+const TEXT_INPUTS = new Set(["text", "textarea", "number", "numberwithdecimal", "email", "tel", ""]);
+const SINGLE_INPUTS = new Set(["single_select_button", "single_select_search", "single_select"]);
+const MULTI_INPUTS = new Set(["multiselect_checkbox", "multiselect", "multi_select"]);
+const CALENDAR_INPUTS: Record<string, ReplyFormat> = { month_year_start: "month_year", month_year_end: "month_year", date_start: "date", date_end: "date", year: "year" };
+
+const record = (value: unknown): Record<string, unknown> | null => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null);
+const str = (value: unknown) => (typeof value === "string" ? value : typeof value === "number" ? String(value) : "");
+
+function speechTexts(speech: unknown): string[] {
+  if (!Array.isArray(speech)) return typeof speech === "string" ? [speech] : [];
+  return speech.flatMap((item) => {
+    if (typeof item === "string") return [item];
+    const entry = record(item);
+    if (!entry || (entry.type !== undefined && entry.type !== "text")) return [];
+    return Array.isArray(entry.response) ? entry.response.map(str) : [str(entry.response)];
+  }).map(clean).filter(Boolean);
+}
+
+/** The conversation's data for the apply, wherever this reply carries it (top level, or the bot item's). */
+export function applyDataOf(reply: unknown): unknown | null {
+  const top = record(reply);
+  const other = record(top?.otherParms) ?? record(record(top?.botItem)?.otherParms);
+  return other && other.applyData !== undefined && other.applyData !== null ? other.applyData : null;
+}
+
+/**
+ * The question in a bot reply (the apply's chatbotResponse, or a respond reply), as a field for resolveForm, with the
+ * options' ids for the answer and how the answer is written. "done" when the reply ends the conversation; "unsupported"
+ * for the kinds only the page answers (a file, a date range, anything not in the bundle's tables).
+ */
+export function questionOfReply(reply: unknown, step: number): ReplyQuestion {
+  const body = record(reply);
+  if (!body) return { kind: "unsupported", detail: `the bot's reply was ${shapeOf(reply).slice(0, 80)}` };
+  const applyData = applyDataOf(body);
+  const texts = speechTexts(body.speechResponse);
+  const rawOptions = Array.isArray(body.options) ? body.options.map(record).filter((o): o is Record<string, unknown> => o !== null) : [];
+  const input = record(body.input);
+  const inputType = str(input?.type).toLowerCase();
+  const asked = [...texts].reverse().find((text) => !ASIDE.test(text) || /\?$/.test(text));
+  if (rawOptions.length === 0 && !input) {
+    if (applyData !== null || !asked) return { kind: "done", applyData };
+    return { kind: "unsupported", detail: "the bot asked something with no options and no box" };
+  }
+  if (!asked) return { kind: "unsupported", detail: "the bot's reply had controls but no question" };
+  const at = texts.lastIndexOf(asked);
+  const lastQuestion = texts.slice(0, at).findLastIndex((text) => /\?$/.test(text) && !ASIDE.test(text));
+  const label = (/\?$/.test(asked) || lastQuestion < 0 ? asked : texts.slice(lastQuestion, at + 1).join(" ")).slice(0, 500);
+  const selector = `naukri-chat-${step}`;
+
+  const options: ReplyOption[] = rawOptions.map((option) => {
+    const text = clean(str(option.label) || str(option.text) || str(option.chipText) || str(option.name) || str(option.value));
+    return { id: str(option.id) || "-1", label: text, value: clean(str(option.value) || str(option.chipValue)) || text };
+  }).filter((option) => option.label);
+  const optionKinds = new Set(rawOptions.map((option) => str(option.type).toLowerCase()));
+  const skip = options.find((option) => SKIP.test(option.label))?.label ?? null;
+  const choices = options.filter((option) => !SKIP.test(option.label));
+  const ask = (field: Omit<FormField, "selector" | "label" | "required">, control: DrawerControl, format: ReplyFormat): ReplyQuestion => ({
+    kind: "question",
+    question: { field: { selector, label, required: !skip, ...field }, control, skip },
+    options,
+    format,
+  });
+  const single = () => (choices.length > 0 ? ask({ type: "select", options: choices.map((option) => option.label) }, "chips", "plain") : null);
+  const multi = () => (choices.length > 0 ? ask({ type: "checkbox-group", options: choices.map((option) => option.label) }, "multi_chips", "plain") : null);
+  const none = { kind: "unsupported", detail: "options with nothing to choose" } as const;
+
+  if ([...optionKinds].some((kind) => kind === "upload" || kind === "file")) return { kind: "unsupported", detail: "a file to upload" };
+  if (input) {
+    if (inputType === "dob") return ask({ type: "date" }, "dob", "dob");
+    if (CALENDAR_INPUTS[inputType]) return ask({ type: "date" }, "calendar", CALENDAR_INPUTS[inputType]);
+    if (inputType === "dd_suggestor") return ask({ type: "combobox" }, "suggest", "plain");
+    if (inputType === "dd_suggestor_multi") return ask({ type: "text" }, "suggest", "split");
+    if (MULTI_INPUTS.has(inputType)) return multi() ?? none;
+    if (SINGLE_INPUTS.has(inputType)) return single() ?? none;
+    if (!TEXT_INPUTS.has(inputType)) return { kind: "unsupported", detail: `a "${inputType}" box` };
+    // A text box over "multiselect" options is the bundle's checkbox list; over one-choice chips, the box is the answer
+    // and the chips only shortcuts (and Skip), as questionOf reads the drawer.
+    if (choices.length > 0 && [...optionKinds].every((kind) => MULTI_OPTIONS.has(kind))) return multi() ?? none;
+    if ([...optionKinds].every((kind) => SINGLE_OPTIONS.has(kind) || MULTI_OPTIONS.has(kind))) {
+      const number = inputType === "number" || inputType === "numberwithdecimal";
+      return ask({ type: number ? "number" : "text" }, number ? "number" : "text", "plain");
+    }
+    return { kind: "unsupported", detail: `options of kind ${[...optionKinds].join(",").slice(0, 60)}` };
+  }
+  if ([...optionKinds].every((kind) => SINGLE_OPTIONS.has(kind))) return single() ?? none;
+  if ([...optionKinds].every((kind) => MULTI_OPTIONS.has(kind) || SINGLE_OPTIONS.has(kind)) && [...optionKinds].some((kind) => MULTI_OPTIONS.has(kind))) return multi() ?? none;
+  return { kind: "unsupported", detail: `options of kind ${[...optionKinds].join(",").slice(0, 60) || "none"}` };
+}
+
+// The calendar's month names (the bundle's own table: September is "Sept").
+const CALENDAR_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "Dec"];
+
+/** A saved date as the bot's pickers send it, or null when the value is not one. */
+export function pickerText(value: string, format: "dob" | "month_year" | "date" | "year"): string | null {
+  if (format === "year") return value.match(/\b(19|20)\d{2}\b/)?.[0] ?? null;
+  if (format === "month_year") {
+    const my = monthYear(value);
+    return my ? `${CALENDAR_MONTHS[Number(my.slice(0, 2)) - 1]} ${my.slice(3)}` : null;
+  }
+  const parts = dobParts(value);
+  if (!parts) return null;
+  return format === "dob" ? `${parts.day}/${parts.month}/${parts.year}` : `${Number(parts.day)} ${CALENDAR_MONTHS[Number(parts.month) - 1]} ${parts.year}`;
+}
+
+/**
+ * The answer as the bot takes it ({ text, id }): the option's id and value, a date as its picker writes it, a comma list
+ * split, or the typed text with id "-1". Null when `value` fits nothing (the runner then asks the user, as the drawer's
+ * answer does); null value = the question's Skip.
+ */
+export function replyInputFor(question: DrawerQuestion, options: ReplyOption[], value: string | null, format: ReplyFormat = "plain"): { text: string[]; id: string[] } | null {
+  const byLabel = (label: string) => options.find((option) => option.label === label) ?? null;
+  if (value === null) {
+    const skip = question.skip ? byLabel(question.skip) : null;
+    return skip ? { text: [skip.value], id: [skip.id] } : null;
+  }
+  if (question.control === "chips") {
+    const label = optionFor(question.field.options ?? [], value);
+    const option = label ? byLabel(label) : null;
+    return option ? { text: [option.value], id: [option.id] } : null;
+  }
+  if (question.control === "multi_chips") {
+    const labels = optionsFor(question.field.options ?? [], value);
+    const picked = labels?.map(byLabel).filter((option): option is ReplyOption => option !== null) ?? [];
+    return labels && picked.length === labels.length ? { text: picked.map((option) => option.value), id: picked.map((option) => option.id) } : null;
+  }
+  if (format === "dob" || format === "month_year" || format === "date" || format === "year") {
+    const text = pickerText(value, format);
+    return text ? { text: [text], id: ["-1"] } : null;
+  }
+  if (format === "split") {
+    const items = value.split(",").map((item) => item.trim()).filter(Boolean);
+    return items.length > 0 ? { text: items, id: items.map(() => "-1") } : null;
+  }
+  return { text: [value], id: ["-1"] };
+}
+
+// The employer's questionnaire (14 Dec, live replies): jobs[].questionnaire of { questionId, questionName, questionType,
+// isMandatory, answerOption: { <key>: <text> }, prefillData: string[], … }, with userPrefilledData { <questionId>:
+// [{ id, value }] } beside it, which Naukri's questionnaire page fills in and sends back as applyData { <jobId>:
+// { answers: { <questionId>: value } } }: typed text as a string, a choice as a list of option keys (NopeRi's client,
+// the one public one that sends it). A date or a type with no options and no box is the page's.
+// Naukri's questionnaire refused a long typed answer (14 Dec) and never states its limit: answers are kept to this,
+// and one it still refuses is cut shorter (runner.ts, TOO_LONG_CODE).
+export const QUESTIONNAIRE_TEXT_MAX = 100;
+export type QuestionnaireQuestion = { id: string; kind: string; field: FormField; options: ReplyOption[]; multi: boolean; prefill: string[] };
+
+export function questionnaireOf(reply: unknown, jobId: string): { kind: "questions"; questions: QuestionnaireQuestion[] } | { kind: "none" } | { kind: "unsupported"; detail: string } {
+  const body = record(reply);
+  const jobs = Array.isArray(body?.jobs) ? body.jobs.map(record).filter((job): job is Record<string, unknown> => job !== null) : [];
+  const job = jobs.find((entry) => str(entry.jobId) === jobId) ?? (jobs.length === 1 ? jobs[0] : null);
+  const items = Array.isArray(job?.questionnaire) ? job.questionnaire.map(record).filter((item): item is Record<string, unknown> => item !== null) : [];
+  if (items.length === 0) return { kind: "none" };
+  const prefilled = record(body?.userPrefilledData);
+  const questions: QuestionnaireQuestion[] = [];
+  for (const item of items) {
+    const id = str(item.questionId);
+    const label = clean(str(item.questionName)).slice(0, 500);
+    const kind = str(item.questionType).toLowerCase();
+    if (!id || !label) return { kind: "unsupported", detail: "a questionnaire item with no id or wording" };
+    const answerOption = record(item.answerOption) ?? {};
+    const options: ReplyOption[] = Object.entries(answerOption).map(([key, text]) => ({ id: key, label: clean(str(text)), value: key })).filter((option) => option.label);
+    const fromNaukri = Array.isArray(prefilled?.[id]) ? (prefilled[id] as unknown[]).map((entry) => str(record(entry)?.value)) : [];
+    const prefill = [...(Array.isArray(item.prefillData) ? item.prefillData.map(str) : []), ...fromNaukri].map(clean).filter(Boolean);
+    const required = item.isMandatory === true || str(item.isMandatory).toLowerCase() === "true" || str(item.isMandatory) === "1";
+    const selector = `naukri-q-${id}`;
+    if (/date|calendar/.test(kind)) return { kind: "unsupported", detail: `a "${kind}" question` };
+    if (options.length > 0) {
+      const multi = /check/.test(kind);
+      questions.push({ id, kind, field: { selector, label, type: multi ? "checkbox-group" : "select", required, options: options.map((option) => option.label) }, options, multi, prefill });
+    } else if (kind === "" || /text|number|box|area/.test(kind)) {
+      questions.push({ id, kind, field: { selector, label, type: /number/.test(kind) ? "number" : "text", required, maxLength: QUESTIONNAIRE_TEXT_MAX }, options, multi: false, prefill });
+    } else return { kind: "unsupported", detail: `a "${kind}" question` };
+  }
+  return { kind: "questions", questions };
+}
+
+/** A questionnaire answer as the page sends it: option keys in a list, or the text; null when it names no option. */
+export function questionnaireAnswer(question: QuestionnaireQuestion, value: string): string | string[] | null {
+  if (question.options.length === 0) return value;
+  const labels = question.multi ? optionsFor(question.field.options ?? [], value) : [optionFor(question.field.options ?? [], value)].filter((label): label is string => label !== null);
+  if (!labels || labels.length === 0) {
+    // Naukri's own prefill names the option by its key.
+    const key = question.options.find((option) => option.id === value.trim())?.id;
+    return key ? [key] : null;
+  }
+  const keys = labels.map((label) => question.options.find((option) => option.label === label)?.id).filter((key): key is string => Boolean(key));
+  return keys.length === labels.length ? keys : null;
+}
+
+/** Naukri's checks of a questionnaire's answers (jobs[].validationError): which question, its code, its message. */
+export function validationErrorsOf(reply: unknown): Array<{ field: string; code: number | null; message: string }> {
+  const jobs = record(reply)?.jobs;
+  if (!Array.isArray(jobs)) return [];
+  return jobs.flatMap((job) => {
+    const errors = record(job)?.validationError;
+    return (Array.isArray(errors) ? errors : errors ? [errors] : []).map(record).filter((error): error is Record<string, unknown> => error !== null).map((error) => ({ field: str(error.field), code: typeof error.customErrorCode === "number" ? error.customErrorCode : null, message: str(error.message).slice(0, 200) }));
+  });
+}
+
+// Naukri's "The entered length exceeds the max allowed length." (customErrorCode 289, 14 Dec, live).
+export const TOO_LONG_CODE = 289;
+
+/** A typed answer cut to at most `max` characters: its first sentence, then whole words. */
+export function shortAnswer(value: string, max: number): string {
+  const first = clean(value).split(/(?<=[.;!?])\s|\n/)[0] ?? "";
+  if (first.length <= max) return first;
+  const cut = first.slice(0, max + 1).replace(/\s+\S*$/, "");
+  return (cut.length > 0 ? cut : first.slice(0, max)).replace(/[\s,;:-]+$/, "");
 }
 
 /** The one option a saved value means, by Naukri's own wording (case and spacing aside); null when none does. */
