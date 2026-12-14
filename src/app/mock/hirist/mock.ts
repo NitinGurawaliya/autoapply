@@ -8,7 +8,8 @@
 // answer), kind (a question type the direct path does not handle; Hirist's page shows no control for it), applied (the
 // user applied themselves), profile (an incomplete profile: the apply is refused, the page opens Hirist's profile wizard),
 // renew (the session needs Hirist's refresh first), flaky (the first apply gets no answer, though Hirist took it), check
-// (Hirist asks for a check), signedout (the session is gone). The page's job is ?job=<id>.
+// (Hirist asks for a check), signedout (the session is gone), taken (as live on 14 Dec: Hirist applies when it takes the
+// screening answers, then refuses "screening done" with JOB_ALREADY_APPLIED). The page's job is ?job=<id>.
 
 export const MOCK_HIRIST_PATH = "/mock/hirist";
 export const MOCK_TOKEN = "mock-hirist-token";
@@ -23,6 +24,7 @@ const SCREENING: Question[] = [
 ];
 const QUESTIONS: Record<string, Question[]> = {
   screening: SCREENING,
+  taken: SCREENING,
   ask: [SCREENING[0], { id: 9, question: "What is your date of birth?", type: 4, mandatory: true }],
   kind: [{ id: 5, question: "Record a short video about yourself", type: 6, mandatory: true }],
 };
@@ -78,10 +80,12 @@ export function mockHirist({ run, store, method, path, flow, query, body }: Mock
       const complete = record.questionnaireId === "qn-mock" && record.seeker === MOCK_SEEKER && record.profileUpdateCheckbox === 0 && questions.every((question) => answers.some((answer) => answer.id === question.id && answer.answer !== undefined && answer.answer !== ""));
       if (!complete || run.answered) return fail(400, "INVALID_RESPONSE", "Invalid response");
       run.answered = true;
+      if (flow === "taken") store.applied.add(String(record.associationPublished ?? ""));
       return { status: 200, json: { success: true }, sent: { kind: "answers", answers } };
     }
     case "POST /gladiator/job/assessment_complete":
       if (!run.answered) return fail(400, "ASSESSMENT_PENDING", "Assessment pending");
+      if (applied) return fail(400, "JOB_ALREADY_APPLIED", "You have already applied to this job");
       run.assessed = true;
       return { status: 200, json: { success: true } };
     case "POST /gladiator/job/apply": {

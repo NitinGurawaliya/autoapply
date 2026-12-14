@@ -51,11 +51,12 @@ Design: [13.2 V2](TDD.md#132-v2-what-the-page-sends-static-signed-out-14-dec) ·
 **Done when:** each call answers as 13.2 reads it with no check, the bytes are recorded, and 13.4's "Open until V1" items are answered in the TDD; or a refusal is written down and the direct path is not built.
 
 <a id="h3"></a>
-### [~] H3 — Hirist applies as Hirist's own requests (direct call), behind a flag
+### [x] H3 — Hirist applies as Hirist's own requests (direct call), behind a flag
 Do: `apply/sites/hiristDirect.ts`, `apply/sites/hiristScreening.ts`, `apply/sites/directJar.ts` (the cookie helpers out of `naukriDirect.ts`, by site domains), `runner.ts runHiristDirect`, `app/mock/hirist/api/[...path]`, `scripts/hirist-direct-smoke.ts`, `--site hirist` in `scripts/naukri-direct-report.ts`, a `ProxyWindow` row (site `hirist`) for the Hirist window, `HIRIST_DIRECT_APPLY` and `HIRIST_DIRECT_UA` in ARCHITECTURE §11 and 6.20. After H2 passes.
 Design: [13.4 Design](TDD.md#134-design-direct-first-the-window-when-unsure-h3) · [13.5 Data](TDD.md#135-data-per-1000-applies).
 **Done when:** `hirist-direct-smoke` PASS on every mock flow (nothing sent twice, no window, a check stops the run); `naukri-direct-smoke`, `naukri-adapter-test` and `hirist-apply-test` still PASS; the owner's first real direct apply is sent, with its bytes and seconds in the Done line.
 Built 14 Dec on the mock, not committed: `sites/hiristDirect.ts`, `sites/hiristScreening.ts`, `runner.ts runHiristDirect`, `app/mock/hirist/` (job and screening pages as Hirist's, and both APIs), `urls.ts` (`/mock/hirist`), `hiristApply.ts` (mock API paths; the number box in lakhs), `scripts/hirist-direct-smoke.ts` (10 direct flows and 3 window flows PASS in the stealthy Chrome, 13 s a direct run), `--site hirist` in the report; differences from 13.4 in its "As built". Open: H1 deployed and the owner signed in on hirist.com, H2, then the first real direct apply with the owner's go.
+Done 14 Dec: the owner's 3 live Hirist applies all sent. Rainclouds 19.8 s, 64 kB, 4 questions, and Kuku FM 10.3 s, 41 kB, no screening, both direct (Hirist answered 200 "Successfully Applied to Job"); BitScale took the answers and refused "screening done" (400), so the browser confirmed it (2.1 MB), now fixed: that refusal goes on to the apply, whose "already applied" after our answers is the send (`runner.ts runHiristDirect`, mock flow `taken`, smoke 10a; event shows Hirist's error name).
 
 <a id="h4"></a>
 ### [ ] H4 — Direct applies on a screenless cloud worker (later)

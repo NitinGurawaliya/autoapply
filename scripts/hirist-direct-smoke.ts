@@ -169,8 +169,13 @@ async function main() {
     const signedOut = await run("signedout");
     check("10. signed out: handed over before the submit gate", fallbackOf(signedOut.events) === "signed_out" && !signedOut.events.some((event) => event.type === "submit_attempt"), `${fallbackOf(signedOut.events)}`);
 
+    // 10a. As live on 14 Dec (BitScale): Hirist applies when it takes the answers and refuses "screening done" as already
+    // applied. Sent directly: the apply's "already applied" after our answers confirms it, no page.
+    const taken = await run("taken");
+    check("10a. Hirist took it with the answers: the refused last step is no handover, sent directly", taken.done.status === "submitted" && fallbackOf(taken.events) === null && taken.events.some((event) => /screening done answered 400 JOB_ALREADY_APPLIED/.test(event.message)) && taken.events.some((event) => /applied after your agent's send/.test(event.message)), `${taken.done.status} ${taken.done.error ?? ""} ${fallbackOf(taken.events)}`);
+
     const directViews = pageViews;
-    const decided = ["instant", "screening", "ask", "applied", "renew", "flaky", "check"];
+    const decided = ["instant", "screening", "taken", "ask", "applied", "renew", "flaky", "check"];
     check("a run the direct path decided opened no page; only its handovers did", decided.every((flow) => !viewsOn.has(flow)) && ["kind", "profile", "signedout"].every((flow) => viewsOn.has(flow)), JSON.stringify([...viewsOn]));
     check("10. signed out: the window then saw Hirist's page signed out, nothing sent", signedOut.done.status !== "submitted" && sentFor("signedout", "apply").length === 0, `${signedOut.done.status} ${signedOut.done.error ?? ""}`);
     switchOn = false;
@@ -189,7 +194,7 @@ async function main() {
 
     const applies = sent.filter((entry) => entry.kind === "apply").map((entry) => entry.job);
     const answered = sent.filter((entry) => entry.kind === "answers").map((entry) => entry.job);
-    check("nothing was ever sent twice for a job", new Set(applies).size === applies.length && new Set(answered).size === answered.length && answered.length === 2, JSON.stringify(sent.map((entry) => `${entry.flow}:${entry.kind}`)));
+    check("nothing was ever sent twice for a job", new Set(applies).size === applies.length && new Set(answered).size === answered.length && answered.length === 3, JSON.stringify(sent.map((entry) => `${entry.flow}:${entry.kind}`)));
   } finally {
     server.close();
     const shots = await db.applicationEvent.findMany({ where: { application: { userId: user.id }, type: "screenshot" }, select: { message: true } }).catch(() => []);

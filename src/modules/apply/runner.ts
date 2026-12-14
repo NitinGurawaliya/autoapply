@@ -1343,9 +1343,12 @@ async function runHiristDirect(
       asked = screening.questions.length;
       const response = await direct.questionResponse(responseBody(screening.questionnaireId, direct.seekerId, job.externalId, out));
       if (response.status < 200 || response.status >= 300) return fallback("screening_refused", `its screening service answered the answers with ${hiristShape(response)}`);
-      const complete = await direct.assessmentComplete(job.externalId);
-      if (complete.status < 200 || complete.status >= 300) return fallback("screening_refused", `marking the screening done answered ${hiristShape(complete)}`);
       screened = true;
+      const complete = await direct.assessmentComplete(job.externalId);
+      // 14 Dec, the first live direct apply (BitScale): Hirist took the application with the answers and refused this step
+      // (400), and its page then showed the job applied. So a refusal here is not a handover: the apply says where it
+      // stands, "already applied" after our answers is sent, a screening Hirist still wants is its refusal (the browser).
+      if (complete.status < 200 || complete.status >= 300) await writeEvent(applicationId, "diagnostic", `Hirist direct: marking the screening done answered ${hiristShape(complete)}; the apply says where it stands`.slice(0, 300));
     } else {
       await writeEvent(applicationId, "inspect", "Found 0 fields");
     }

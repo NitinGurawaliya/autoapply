@@ -203,7 +203,7 @@ Design: [docs/naukri/TDD.md](naukri/TDD.md) (final, 3 Nov). Tasks with their Do,
 - [ ] [K20 — Hirist profile setup from the user's resume (later)](hirist/TASKS.md#k20)
 - [~] [H1 — Hirist on hirist.com: the domain move](hirist/TASKS.md#h1)
 - [ ] [H2 — Hirist direct apply: V1, live, no page (owner's go)](hirist/TASKS.md#h2)
-- [~] [H3 — Hirist applies as Hirist's own requests (direct call), behind a flag](hirist/TASKS.md#h3)
+- [x] [H3 — Hirist applies as Hirist's own requests (direct call), behind a flag](hirist/TASKS.md#h3)
 - [ ] [H4 — Direct applies on a screenless cloud worker (later)](hirist/TASKS.md#h4)
 - [x] [K21 — The Naukri container from main, on Vertex, with an env file that lasts](naukri/TASKS.md#k21)
 - [x] [K22 — The relay on a public address (Tailscale Funnel)](naukri/TASKS.md#k22)

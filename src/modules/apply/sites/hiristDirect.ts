@@ -118,9 +118,14 @@ export function mergeSetCookiesFor(jar: Cookie[], lines: string[], host: string,
 type Sent = DirectReply & { text: string; changed: string[] };
 type Init = { method: "GET" | "POST"; headers: Record<string, string>; body?: string };
 
-/** What a reply looked like, for an event: status and key names only, never a value. */
+/**
+ * What a reply looked like, for an event: its status, Hirist's own error name when it gave one (JOB_ALREADY_APPLIED and
+ * the like: a code, never the user's data), and the key names, never a value.
+ */
 export function hiristShape(reply: { status: number; json: unknown }) {
-  return `${reply.status} ${shapeOf(reply.json).slice(0, 160)}`;
+  const name = (reply.json as { error?: { name?: unknown } } | null)?.error?.name;
+  const code = typeof name === "string" && /^[A-Z][A-Z0-9_]{1,60}$/.test(name) ? `${name} ` : "";
+  return `${reply.status} ${code}${shapeOf(reply.json).slice(0, 160)}`;
 }
 
 const errorOf = (json: unknown) => {
