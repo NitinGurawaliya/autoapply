@@ -66,6 +66,16 @@ export const SLUG_LISTS: SlugList[] = [
     version: "live",
     ownerApproved: "owner, 9 Dec 2026: the site's owner permits reading its API; names and board addresses only",
   },
+  // Owner's decision, 14 Dec: Indian startups that hire junior engineers, a fixed list (indiaStartups.ts/.json) from
+  // the YC company directory (active, India) and public press lists of Indian startups. Company names, their websites'
+  // domains and the job-board links those websites publish; never job texts. Every board is checked on its own API.
+  {
+    name: "indiastartups",
+    licence: "none",
+    source: "slugSources/indiaStartups.json (YC directory India via yc-oss.github.io/api, public startup lists, the startups' own careers pages)",
+    version: "2026-12-14",
+    ownerApproved: "owner, 14 Dec 2026: Indian startups hiring junior engineers, company names only",
+  },
   // Known and refused: its data is non-commercial only.
   { name: "feashliaa", licence: "CC-BY-NC-4.0", source: "https://github.com/Feashliaa/job-board-aggregator", version: "-" },
 ];
