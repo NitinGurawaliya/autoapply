@@ -2,6 +2,7 @@ import type { Page, Response } from "playwright";
 import { customQuestionKey } from "@/modules/answers";
 import { NeedsAnswerError, NotSentError } from "../adapter";
 import { pageStop } from "./hirist";
+import { lakhs } from "./hiristScreening";
 import { optionsFor } from "./naukriChat";
 import type { JobPageRead, SiteApply, SiteStep, SiteWatch } from "./siteApply";
 
@@ -13,16 +14,19 @@ import type { JobPageRead, SiteApply, SiteStep, SiteWatch } from "./siteApply";
  *
  * As the signed-in probes saw it (28 Nov, scripts/hirist-apply-probe*.ts, nothing pressed): the job page has an "Apply"
  * button; a job with `assessmentFlags` 0 has no questions, one with 1 opens `/job/<id>/screening`, whose questions come from
- * `assessmentapi.hirist.tech/v1/questionnaire` (`{ data: [{ sections: [{ questions: [{ question, mandatory, type,
+ * `assessmentapi.hirist.com/v1/questionnaire` (`{ data: [{ sections: [{ questions: [{ question, mandatory, type,
  * answerOptions }] }] }] }`; free text, one question with buttons such as "Immediately Available") and whose "Next" stays
  * disabled until the mandatory ones are answered. What follows "Next", and the apply call's own path, are read by the
  * watch below and confirmed by the first real apply (K19 Done): until then an answer nothing confirms ends as "unclear", which
  * the runner records as pending verification and never retries.
  */
 
-const DETAIL_CALL = /gladiator\.hirist\.tech\/job\/detail\?/i;
-const QUESTIONNAIRE_CALL = /assessmentapi\.hirist\.tech\/v1\/questionnaire/i;
-const APPLY_HOST = /gladiator\.hirist\.tech/i;
+// Hirist's APIs, or the same APIs of this app's mock Hirist (app/mock/hirist: /mock/hirist/gladiator, /mock/hirist/assessment/v1),
+// told apart by their paths there as the Naukri adapter tells its mock's.
+const DETAIL_CALL = /(?:gladiator\.hirist\.(?:com|tech)|\/mock\/hirist\/gladiator)\/job\/detail\?/i;
+const QUESTIONNAIRE_CALL = /(?:assessmentapi\.hirist\.(?:com|tech)\/v1|\/mock\/hirist\/assessment\/v1)\/questionnaire/i;
+const APPLY_HOST = /gladiator\.hirist\.(?:com|tech)/i;
+const MOCK_API = /^\/mock\/hirist\/(?:gladiator|assessment)\//;
 const APPLY_PATH = /apply/i;
 const WAIT_MS = 30_000;
 
@@ -45,12 +49,12 @@ export class HiristWatch implements SiteWatch {
   private readonly onResponse = (response: Response) => {
     const url = new URL(response.url());
     const method = response.request().method();
-    if (method !== "GET" && APPLY_HOST.test(url.host) && APPLY_PATH.test(url.pathname)) {
+    if (method !== "GET" && (APPLY_HOST.test(url.host) || url.pathname.startsWith("/mock/hirist/gladiator/")) && APPLY_PATH.test(url.pathname)) {
       this.replies.push({ status: response.status(), path: url.pathname.replace(/[0-9]{4,}/g, "<id>"), ok: response.status() >= 200 && response.status() < 300 });
     }
     // Every Hirist API call since the press, reads too (28 Nov: the first log kept only writes and failures and showed none while
     // the page raised a missing-field modal), except the page's constant background calls.
-    if (/hirist/i.test(url.host) && !/audit-uba|^logs\.|chat/.test(url.host) && !/getLatestBlogs|industry|notification|saved-jobs|similarjobs|magic-rank|validate/.test(url.pathname)) {
+    if ((/hirist/i.test(url.host) || MOCK_API.test(url.pathname)) && !/audit-uba|^logs\.|chat/.test(url.host) && !/getLatestBlogs|industry|notification|saved-jobs|similarjobs|magic-rank|validate/.test(url.pathname)) {
       const line = `${method} ${response.status()} ${url.pathname.replace(/[0-9]{4,}/g, "<id>")}`;
       void response
         .json()
@@ -100,7 +104,7 @@ const visibleButtons = (page: Page) => page.locator("button:visible");
 // The job page asks Hirist for the user's own profile a moment after its Apply button shows, and checks the profile on the press
 // (28 Nov: a press made the instant the button appeared got "Functional area required!" with the profile complete, as the
 // owner's own browser applied fine). So a press waits until the page's own profile call has answered.
-const PROFILE_CALL = /gladiator\.hirist\.tech\/user\/profile/i;
+const PROFILE_CALL = /(?:gladiator\.hirist\.(?:com|tech)|\/mock\/hirist\/gladiator)\/user\/profile/i;
 const profileSeen = new WeakMap<Page, { answered: boolean }>();
 function trackProfile(page: Page) {
   if (profileSeen.has(page)) return;
@@ -265,10 +269,10 @@ async function settle(page: Page, watch: HiristWatch, ms: number, questionsExpec
     if ((await page.locator("iframe[src*='recaptcha/api2/bframe'], iframe[src*='recaptcha/enterprise/bframe'], iframe[src*='hcaptcha']").count().catch(() => 0)) > 0) return { kind: "stopped", stop: "challenge", detail: "Hirist asked for a check" };
     if (await page.locator("input[name='otpIdentifier']").first().isVisible().catch(() => false)) return { kind: "stopped", stop: "needs_signin", detail: "Hirist asked to sign in" };
     const gap = await profileGapShown(page);
-    if (gap) throw new ProfileNudge(`Hirist wants "${gap.toLowerCase()}" set in your Hirist profile before it takes applications. Nothing was sent. Update it on hirist.tech, then retry. (Calls since the press: ${watch.calls.slice(-7).join("; ") || "none"})`);
+    if (gap) throw new ProfileNudge(`Hirist wants "${gap.toLowerCase()}" set in your Hirist profile before it takes applications. Nothing was sent. Update it on hirist.com, then retry. (Calls since the press: ${watch.calls.slice(-7).join("; ") || "none"})`);
     // Hirist takes no application until the profile is complete (28 Nov, the owner's first real Apply: the press opened its
     // profile wizard, "Please fill in your Personal Details", Step 1 of 5, resume to upload). Nothing was sent.
-    if (await profileWizardShown(page)) throw new NotSentError("Hirist wants your Hirist profile finished first (resume and personal details) before it takes applications. Nothing was sent. Finish it on hirist.tech, then retry.");
+    if (await profileWizardShown(page)) throw new NotSentError("Hirist wants your Hirist profile finished first (resume and personal details) before it takes applications. Nothing was sent. Finish it on hirist.com, then retry.");
     // After a real apply Hirist moves the page to /job/applied?jobId=<id> ("Your application has been submitted successfully!").
     if (new URL(page.url()).pathname === "/job/applied") return { kind: "sent", evidence: "Hirist moved the job page to its applied page" };
     const sent = watch.replies.find((reply) => reply.ok);
@@ -345,7 +349,13 @@ export async function answer(page: Page, watch: SiteWatch, step: Extract<SiteSte
     } else {
       const area = page.locator(`textarea[data-hq="${index}"], input[data-hq="${index}"]`).first();
       if (!(await area.isVisible().catch(() => false))) throw new NotSentError("Hirist's screening page showed no box for a question");
-      await area.fill(value);
+      // Hirist's Numeric question is a number box (its widget, 14 Dec), pay in lakhs up to 9999.99: it takes no "12 LPA",
+      // and silently drops a figure over its maximum, so Next would stay disabled.
+      if ((await area.getAttribute("type").catch(() => null)) === "number") {
+        const figure = numberFor(field.label, value);
+        if (figure === null) throw new NeedsAnswerError(pending());
+        await area.fill(figure);
+      } else await area.fill(value);
     }
   }
   await page.waitForTimeout(500);
@@ -367,6 +377,16 @@ export async function answer(page: Page, watch: SiteWatch, step: Extract<SiteSte
     }
   }
   return outcome;
+}
+
+/** A saved answer as Hirist's number box takes it: pay in lakhs (its salary questions), otherwise the answer's first number. */
+export function numberFor(label: string, value: string): string | null {
+  if (/salary|ctc|compensation|package|lpa|lakh/i.test(label)) {
+    const amount = lakhs(value);
+    return amount === null ? null : String(amount);
+  }
+  const match = value.replace(/,/g, "").match(/\d+(?:\.\d+)?/);
+  return match ? match[0] : null;
 }
 
 export const hiristApply: SiteApply = {

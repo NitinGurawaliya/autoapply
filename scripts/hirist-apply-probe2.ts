@@ -23,7 +23,7 @@ async function main() {
   const connection = await db.siteConnection.findFirst({ where: { site: "hirist", status: "connected" }, select: { userId: true } });
   if (!connection) throw new Error("no connected Hirist account");
   const jobs = await db.job.findMany({ where: { source: "hirist", closedAt: null }, orderBy: { postedAt: "desc" }, take: count, select: { externalId: true, applyUrl: true } });
-  const session = await openBrowser("https://www.hirist.tech/", connection.userId, { site: "hirist", persist: false });
+  const session = await openBrowser("https://www.hirist.com/", connection.userId, { site: "hirist", persist: false });
   const page = session.page;
   let detail: unknown = null;
   let questionnaire: unknown = null;
@@ -47,7 +47,7 @@ async function main() {
       const buttons = await page.locator("button:visible").evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).innerText.trim()).filter((text) => /apply|applied|follow|chat/i.test(text)));
       console.log(`\njob ${job.externalId}: applyStatus=${d.applyStatus} applyCount=${typeof d.applyCount === "string" ? d.applyCount.length + " chars" : d.applyCount} externalApplyUrl=${d.applyUrl ? "yes" : "no"} hasExpired=${d.hasExpired} assessmentFlags=${d.assessmentFlags} mediaResume=${d.mediaResume} buttons=${JSON.stringify(buttons)}`);
       await sleep(8000);
-      await page.goto(`https://www.hirist.tech/job/${job.externalId}/screening`, { waitUntil: "domcontentloaded", timeout: 30_000 });
+      await page.goto(`https://www.hirist.com/job/${job.externalId}/screening`, { waitUntil: "domcontentloaded", timeout: 30_000 });
       await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => undefined);
       await sleep(2500);
       const landed = new URL(page.url()).pathname.replace(/[0-9]+/g, "<id>");

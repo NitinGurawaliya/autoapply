@@ -23,9 +23,9 @@ import { CHECK_TEXT, readCall, type PageRead, type PageStop } from "./read";
 
 const SEARCH_CALL = /gladiator\.hirist\.tech\/job\/(?:search|keyword)(?:[/?]|$)/i;
 const JOB_CALL = (jobId: string) => new RegExp(`gladiator\\.hirist\\.tech/job/detail\\?jobcode=${jobId.replace(/[^0-9]/g, "")}(?:&|$)`, "i");
-const HOME = "https://www.hirist.tech/";
+const HOME = "https://www.hirist.com/";
 // The page asks Hirist whether the session is signed in on every load: 401 signed out (probe, 27 Nov), 200 signed in.
-const VALIDATE_CALL = /gladiator\.hirist\.tech\/auth\/validate/i;
+const VALIDATE_CALL = /gladiator\.hirist\.(?:com|tech)\/auth\/validate/i;
 
 /** What the page is showing when it did not give us the listings: a check, a refusal page, or nothing we recognise. */
 export async function pageStop(page: Page): Promise<{ stop: PageStop; detail: string }> {

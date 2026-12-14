@@ -19,7 +19,7 @@ async function main() {
     take: ids.length > 0 ? ids.length : 3,
     select: { externalId: true, applyUrl: true },
   });
-  const session = await openBrowser("https://www.hirist.tech/", connection.userId, { site: "hirist", persist: false });
+  const session = await openBrowser("https://www.hirist.com/", connection.userId, { site: "hirist", persist: false });
   const page = session.page;
   let questionnaire: unknown = null;
   page.on("response", (response) => {
@@ -33,7 +33,7 @@ async function main() {
       const read = await hiristApply.readJobPage(page);
       await sleep(8_000);
       questionnaire = null;
-      await page.goto(`https://www.hirist.tech/job/${job.externalId}/screening`, { waitUntil: "domcontentloaded", timeout: 30_000 });
+      await page.goto(`https://www.hirist.com/job/${job.externalId}/screening`, { waitUntil: "domcontentloaded", timeout: 30_000 });
       await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => undefined);
       await sleep(2_500);
       const questions = askedOf(questionnaire);

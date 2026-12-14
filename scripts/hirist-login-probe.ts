@@ -38,7 +38,7 @@ async function controls(page: import("playwright").Page, label: string) {
 }
 
 async function main() {
-  const session = await openBrowser("https://www.hirist.tech/", readerOwner(1, 0), { site: "hirist", fresh: true, persist: false });
+  const session = await openBrowser("https://www.hirist.com/", readerOwner(1, 0), { site: "hirist", fresh: true, persist: false });
   const page = session.page;
   try {
     await page.waitForLoadState("domcontentloaded", { timeout: 20000 }).catch(() => undefined);

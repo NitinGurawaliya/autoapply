@@ -4,7 +4,7 @@
 //   No Hirist, no proxy: a local Chromium opens a page served at Hirist's own address (routed, nothing leaves this
 //   machine) with the controls the K18 probe read on 27 Nov: the header's "Login", a modal with input[name=otpIdentifier]
 //   and "Get OTP" (disabled until the box holds a mobile number or an email), then the code boxes, and Hirist's own
-//   session check (gladiator.hirist.tech/auth/validate: 401 signed out, 200 signed in). The code boxes' layout is a guess
+//   session check (gladiator.hirist.com/auth/validate: 401 signed out, 200 signed in). The code boxes' layout is a guess
 //   until a real code is sent (the owner's connect, K18 Done), so both likely layouts are exercised: one box, a box a digit.
 //   Made-up numbers and codes only; the real login is never opened.
 import { chromium } from "playwright";
@@ -28,7 +28,7 @@ const PAGE = (layout: "single" | "boxes") => `<!doctype html><html><body>
 </div>
 <script>
   const q = (s) => document.querySelector(s);
-  fetch("https://gladiator.hirist.tech/auth/validate").catch(() => {});
+  fetch("https://gladiator.hirist.com/auth/validate").catch(() => {});
   q("#cookie").onclick = () => q("#cookie").remove();
   q("#open").onclick = () => { q("#modal").style.display = "block"; };
   const id = q("input[name=otpIdentifier]");
@@ -40,7 +40,7 @@ const PAGE = (layout: "single" | "boxes") => `<!doctype html><html><body>
   const check = () => {
     const code = [...document.querySelectorAll("#codeform input")].map((i) => i.value).join("");
     if (code.length < 6) return;
-    if (code === "${RIGHT_CODE}") { q("#modal").style.display = "none"; fetch("https://gladiator.hirist.tech/auth/validate"); }
+    if (code === "${RIGHT_CODE}") { q("#modal").style.display = "none"; fetch("https://gladiator.hirist.com/auth/validate"); }
     else q("#cerr").textContent = "Invalid OTP, please try again";
   };
   document.querySelectorAll("#codeform input").forEach((input, index, all) => {
@@ -53,14 +53,14 @@ async function session(layout: "single" | "boxes") {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext();
   let signedIn = false;
-  await context.route("https://www.hirist.tech/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: PAGE(layout) }));
+  await context.route("https://www.hirist.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: PAGE(layout) }));
   // The page's own session check: 401 until the right code has been entered, then 200 with the account's name.
-  await context.route("https://gladiator.hirist.tech/auth/validate", (route) => {
+  await context.route("https://gladiator.hirist.com/auth/validate", (route) => {
     if (!signedIn) return route.fulfill({ status: 401, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ error: { statusCode: 401 } }) });
     return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ data: { firstName: "Asha", email: "asha@example.test" } }) });
   });
   const page = await context.newPage();
-  await page.goto("https://www.hirist.tech/", { waitUntil: "domcontentloaded" });
+  await page.goto("https://www.hirist.com/", { waitUntil: "domcontentloaded" });
   return { browser, page, signIn: () => (signedIn = true) };
 }
 

@@ -30,9 +30,9 @@ export const SITE_INFO: Record<Site, SiteInfo> = {
   hirist: {
     site: "hirist",
     label: "Hirist",
-    domain: "hirist.tech",
-    loginUrl: "https://www.hirist.tech/",
-    homeUrl: "https://www.hirist.tech/",
+    domain: "hirist.com",
+    loginUrl: "https://www.hirist.com/",
+    homeUrl: "https://www.hirist.com/",
   },
 };
 

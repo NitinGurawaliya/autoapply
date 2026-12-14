@@ -26,6 +26,8 @@ import { SITE_INFO, SITES } from "@/modules/sources/sites";
 import { isSignedInApplySite, runGate, type SignedInApplySite } from "./sites/gate";
 import { driverOf } from "./sites/drivers";
 import { applyBody, DirectTransient, DirectUnsure, NaukriDirect, naukriDirectOn, replyShape, type DirectReply } from "./sites/naukriDirect";
+import { HiristCheck, HiristDirect, hiristDirectOn, hiristShape, readHiristApply } from "./sites/hiristDirect";
+import { answerOf, answerText, responseBody, screeningOf, type ScreeningAnswer } from "./sites/hiristScreening";
 import { naukriOwnPage, questionnaireAnswer, questionnaireOf, questionOfReply, readApplyReply, replyInputFor, shapeOf, shortAnswer, TOO_LONG_CODE, validationErrorsOf } from "./sites/naukriChat";
 import type { SiteStep, SiteWatch } from "./sites/siteApply";
 import type { Answer, Profile } from "@prisma/client";
@@ -817,6 +819,8 @@ async function runOnSite({ application, job, profile, answers, site, mock }: Sit
   // Naukri's own requests, with no browser, where switched on (docs/naukri/TDD.md 13.19): it decides the run, or hands it
   // to the window below whenever it is not sure.
   if (site === "naukri" && naukriDirectOn() && (await runNaukriDirect({ application, job, profile, answers, site, mock }, jobInfo, resolveLog, apply.maxQuestions))) return;
+  // Hirist's own requests, the same way (docs/hirist/TDD.md 13.4; HIRIST_DIRECT_APPLY=1).
+  if (site === "hirist" && hiristDirectOn() && (await runHiristDirect({ application, job, profile, answers, site, mock }, jobInfo, resolveLog, apply.maxQuestions, stopSite))) return;
 
   let session: Awaited<ReturnType<typeof openBrowser>> | null = null;
   let watch: SiteWatch | null = null;
@@ -1247,6 +1251,137 @@ async function runNaukriDirect(input: SiteRunInput, jobInfo: JobInfo, resolveLog
     }
     return fallback(`apply_${read.kind}`, read.kind === "refused" || read.kind === "unclear" ? read.detail : `Naukri answered ${replyShape(reply)}`);
   } catch (error) {
+    if (error instanceof DirectUnsure) return fallback(error.code, error.message);
+    return fallback("error", error instanceof Error ? error.message.slice(0, 160) : "error");
+  } finally {
+    await direct.close();
+  }
+}
+
+/**
+ * Hirist's apply as Hirist's own requests, with the user's sealed session through the user's own proxy and no browser
+ * (docs/hirist/TDD.md 13.4; HIRIST_DIRECT_APPLY=1). The same rules as the window's run. Only Hirist's session check, which
+ * names no job, goes before check('submit') and the submit attempt; every call naming the job comes after them (13.2:
+ * the questionnaire is not proven read-only, so it counts as part of the apply). Every question through resolveForm
+ * (guess and send, pay and notice from the standing answers, never drafted), a question nothing answers asked once, and
+ * Hirist's JSON reply as the evidence. A check stops the run as the window's does (never answered, never the window).
+ * True when the run is decided here; false to apply in the browser instead. The window's run after a fallback reads the
+ * job page first, so an apply this path may have sent is counted as sent there ("Applied" after our attempt).
+ */
+async function runHiristDirect(
+  input: SiteRunInput,
+  jobInfo: JobInfo,
+  resolveLog: (message: string, data?: Record<string, unknown>) => Promise<void>,
+  maxQuestions: number,
+  stopSite: (stop: "needs_signin" | "challenge" | "refused" | "error", detail: string) => Promise<Error>,
+): Promise<boolean> {
+  const { application, job, profile, answers, mock } = input;
+  const applicationId = application.id;
+  const userId = application.userId;
+  // Every fallback carries its reason code (data.fallback) for the weekly tally (naukri-direct-report.ts --site hirist).
+  const fallback = async (code: string, detail: string) => {
+    await writeEvent(applicationId, "diagnostic", `Hirist direct: ${detail}; applying in the browser instead`.slice(0, 300), undefined, { path: "hirist_direct", fallback: code } as Prisma.InputJsonValue);
+    return false;
+  };
+  let direct: HiristDirect;
+  try {
+    direct = await HiristDirect.open(userId, mock ? { mockUrl: job.applyUrl } : {});
+  } catch (error) {
+    return fallback(error instanceof DirectUnsure ? error.code : "no_session", error instanceof Error ? error.message.slice(0, 160) : "no session");
+  }
+  const filled: FilledField[] = [];
+  let asked = 0;
+  const evidence = async (reply: { status: number; json: unknown }) =>
+    writeEvent(applicationId, "diagnostic", `Hirist direct: ${((Date.now() - direct.started) / 1000).toFixed(1)} s, ${Math.round(direct.bytes() / 1000)} kB through the proxy, ${asked} question(s); Hirist answered ${hiristShape(reply)}`.slice(0, 300), undefined, { path: "hirist_direct", ms: Date.now() - direct.started, bytes: direct.bytes(), questions: asked } as Prisma.InputJsonValue);
+  try {
+    // Names no job: Hirist's own session check (and its refresh on a 406).
+    await direct.signIn();
+    const submitCheck = await check("submit", { applicationId, isTest: profile.isTest, adapterSource: mock ? "mock" : "hirist", profileEmail: profile.email });
+    if (!submitCheck.ok) {
+      await setApp(applicationId, { status: "blocked", error: submitCheck.rule });
+      return true;
+    }
+    await setApp(applicationId, { status: "filling" });
+    await writeEvent(applicationId, SUBMIT_ATTEMPT, "Hirist's apply is being sent directly (Hirist's own requests, no browser): from here the application may have been sent");
+    await direct.screeningSignIn();
+    const asking = await direct.questionnaire(job.externalId);
+    if (asking.status < 200 || asking.status >= 300) return fallback("screening_unread", `its screening service answered ${hiristShape(asking)}`);
+    const screening = screeningOf(asking.json);
+    if (screening.kind === "unsupported") {
+      await writeEvent(applicationId, "diagnostic", `Hirist direct: the questionnaire was ${shapeOf(asking.json).slice(0, 200)}`);
+      return fallback("screening_kind", `its screening has ${screening.detail}`);
+    }
+    let screened = false;
+    if (screening.kind === "questions") {
+      if (screening.questions.length > maxQuestions) return fallback("too_many_questions", `its screening has more than ${maxQuestions} questions`);
+      await writeEvent(applicationId, "inspect", `Hirist's screening: ${screening.questions.length} question(s)`);
+      const { resolved } = await resolveForm({ userId, source: "hirist", fields: screening.questions.map((question) => question.field), profile, answers, job: jobInfo, draftEssays: true, log: resolveLog });
+      const out: Array<{ id: string | number; answer: ScreeningAnswer }> = [];
+      const pending: PendingQuestion[] = [];
+      const fills: FilledField[] = [];
+      for (const question of screening.questions) {
+        const value = resolved.values.find((entry) => entry.selector === question.field.selector) ?? null;
+        const answer = value ? answerOf(question, value.value) : null;
+        if (answer === null) {
+          if (question.field.required) pending.push(resolved.pending.find((entry) => entry.label === question.field.label) ?? { key: customQuestionKey(question.field.label), label: question.field.label, type: question.field.type, options: question.field.options, required: true });
+          continue;
+        }
+        out.push({ id: question.id, answer });
+        fills.push({ key: value!.key, label: value!.label, value: answerText(question, answer), source: value!.source, selector: value!.selector, basis: value!.basis });
+      }
+      if (pending.length > 0) {
+        // Asked once; nothing of the screening was sent. The next run answers it from the bank.
+        await setApp(applicationId, { status: "needs_input", attempt: application.attempt, pendingQuestions: pending as Prisma.InputJsonValue, fields: fills as Prisma.InputJsonValue });
+        await writeEvent(applicationId, "ask_user", "Hirist's screening asked something your agent could not answer");
+        void notifyNeedsInput(applicationId, "answers");
+        return true;
+      }
+      for (const entry of fills) {
+        filled.push(entry);
+        await writeEvent(applicationId, "fill", `Filled ${entry.key}`, undefined, { key: entry.key, source: entry.source, selector: entry.selector, ...(entry.basis ? { basis: entry.basis } : {}) } as Prisma.InputJsonValue);
+      }
+      asked = screening.questions.length;
+      const response = await direct.questionResponse(responseBody(screening.questionnaireId, direct.seekerId, job.externalId, out));
+      if (response.status < 200 || response.status >= 300) return fallback("screening_refused", `its screening service answered the answers with ${hiristShape(response)}`);
+      const complete = await direct.assessmentComplete(job.externalId);
+      if (complete.status < 200 || complete.status >= 300) return fallback("screening_refused", `marking the screening done answered ${hiristShape(complete)}`);
+      screened = true;
+    } else {
+      await writeEvent(applicationId, "inspect", "Found 0 fields");
+    }
+    const reply = await direct.apply(job.externalId);
+    const read = readHiristApply(reply.status, reply.json);
+    if (read.kind === "sent") {
+      await recordAfterSubmit(applicationId, { status: "submitted", submittedAt: new Date(), fields: filled as Prisma.InputJsonValue, pendingQuestions: [], error: null });
+      await writeEvent(applicationId, "submit", `Application submitted. Confirmation: ${read.evidence} (sent directly)`.slice(0, 300));
+      await evidence(reply);
+      void trackSubmitted(applicationId);
+      if (!mock) void sendPush(userId, { title: `Sent to ${jobInfo.company}`, body: `Your agent sent your ${jobInfo.title} application on Hirist.`, url: `/applications/${applicationId}`, tag: `app-${applicationId}` }).catch(() => undefined);
+      return true;
+    }
+    if (read.kind === "already_applied") {
+      // After a send of ours (an earlier run's attempt, or this run's apply sent again after no answer): sent.
+      const attempts = await db.applicationEvent.count({ where: { applicationId, type: SUBMIT_ATTEMPT } });
+      if (attempts > 1 || screened || direct.applySends > 1) {
+        await recordAfterSubmit(applicationId, { status: "submitted", submittedAt: new Date(), fields: filled as Prisma.InputJsonValue, pendingQuestions: [], error: null });
+        await writeEvent(applicationId, "submit", "Application submitted. Confirmation: Hirist says this job is applied after your agent's send");
+        await evidence(reply);
+        void trackSubmitted(applicationId);
+        return true;
+      }
+      await block(applicationId, "already_applied_on_site", "You had already applied to this job on Hirist yourself");
+      return true;
+    }
+    return fallback(`apply_${read.kind}`, read.detail);
+  } catch (error) {
+    if (error instanceof HiristCheck) {
+      // Never answered, and not the window either: it would meet the same check on more data.
+      const stopped = await stopSite(error.stop, error.message);
+      await writeEvent(applicationId, "diagnostic", `Hirist direct: ${error.message}`, undefined, { path: "hirist_direct", stop: error.stop } as Prisma.InputJsonValue);
+      await writeEvent(applicationId, "error", stopped.message);
+      await setApp(applicationId, { status: "failed", error: stopped.message });
+      return true;
+    }
     if (error instanceof DirectUnsure) return fallback(error.code, error.message);
     return fallback("error", error instanceof Error ? error.message.slice(0, 160) : "error");
   } finally {

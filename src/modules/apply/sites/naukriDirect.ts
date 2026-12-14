@@ -68,7 +68,7 @@ function tunnel(proxyPort: number, host: string): Promise<Socket> {
 }
 
 /** One request with Node's own http/https: through the forwarder's tunnel for https, direct otherwise (mock, "off"). */
-async function call(url: string, init: { method: string; headers: Record<string, string>; body?: string }, proxyPort: number | null): Promise<Raw> {
+export async function call(url: string, init: { method: string; headers: Record<string, string>; body?: string }, proxyPort: number | null): Promise<Raw> {
   const target = new URL(url);
   const secure = target.protocol === "https:";
   const socket = secure && proxyPort !== null ? await tunnel(proxyPort, target.hostname) : null;

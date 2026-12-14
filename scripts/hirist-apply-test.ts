@@ -74,7 +74,7 @@ const JOB_PAGE = (mode: Mode) => `<!doctype html><html><body>
 <header>${mode.header ?? ""}<button>Follow-up</button></header>
 <main id="app"><h1>Senior Engineer</h1><button class="a1">${mode.button ?? "Apply"}</button><button class="a2">${mode.button ?? "Apply"}</button></main>
 <script>
-  const CORS = "https://gladiator.hirist.tech";
+  const CORS = "https://gladiator.hirist.com";
   fetch(CORS + "/job/detail?jobcode=1").catch(() => {});
   // Hirist's page learns the user's profile a moment after its Apply button shows; a press before that gets the missing-field modal.
   let profileReady = false;
@@ -96,7 +96,7 @@ const JOB_PAGE = (mode: Mode) => `<!doctype html><html><body>
     if (${mode.wizard ? "true" : "false"}) { app.innerHTML = '<h2>Please fill in your Personal Details</h2><button>Save & Next</button>'; return; }
     if (${mode.form ? "true" : "false"}) {
       history.pushState({}, "", "/job/1/screening");
-      fetch("https://assessmentapi.hirist.tech/v1/questionnaire?associationPublished=1").catch(() => {});
+      fetch("https://assessmentapi.hirist.com/v1/questionnaire?associationPublished=1").catch(() => {});
       app.innerHTML = ${JSON.stringify(FORM_HTML)};
       const next = document.getElementById("next");
       const refresh = () => {
@@ -111,7 +111,7 @@ const JOB_PAGE = (mode: Mode) => `<!doctype html><html><body>
     }
     if (${mode.screening ? "true" : "false"}) {
       history.pushState({}, "", "/job/1/screening");
-      fetch("https://assessmentapi.hirist.tech/v1/questionnaire?associationPublished=1").catch(() => {});
+      fetch("https://assessmentapi.hirist.com/v1/questionnaire?associationPublished=1").catch(() => {});
       app.innerHTML = '<p>How many years of experience do you have in SAP LE?</p><textarea placeholder="Enter your answer"></textarea>'
         + '<p>What is your notice period?</p><div><button class="o">Immediately Available</button><button class="o">1 month</button><button class="o">2 month</button></div>'
         + '<button id="next" disabled>Next</button>';
@@ -130,17 +130,17 @@ async function open(mode: Mode) {
   const browser = await chromium.launch({ headless: true, args: ["--disable-gpu", "--disable-dev-shm-usage"] });
   const context = await browser.newContext();
   const cors = { "access-control-allow-origin": "*" };
-  await context.route("https://www.hirist.tech/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: JOB_PAGE(mode) }));
-  await context.route("https://gladiator.hirist.tech/job/detail**", (route) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ data: { id: 1, hasExpired: false, permanentlyRemoved: false, applyUrl: "", ...mode.detail } }) }));
-  await context.route("https://gladiator.hirist.tech/user/profile**", (route) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ id: 1, functionalArea: { id: 1, name: "Software Developer" } }) }));
-  await context.route("https://assessmentapi.hirist.tech/**", (route) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(mode.form ? FORM_QUESTIONNAIRE : QUESTIONNAIRE) }));
+  await context.route("https://www.hirist.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: JOB_PAGE(mode) }));
+  await context.route("https://gladiator.hirist.com/job/detail**", (route) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ data: { id: 1, hasExpired: false, permanentlyRemoved: false, applyUrl: "", ...mode.detail } }) }));
+  await context.route("https://gladiator.hirist.com/user/profile**", (route) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ id: 1, functionalArea: { id: 1, name: "Software Developer" } }) }));
+  await context.route("https://assessmentapi.hirist.com/**", (route) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(mode.form ? FORM_QUESTIONNAIRE : QUESTIONNAIRE) }));
   let presses = 0;
-  await context.route("https://gladiator.hirist.tech/job/apply", (route) => {
+  await context.route("https://gladiator.hirist.com/job/apply", (route) => {
     presses += 1;
     return route.fulfill({ status: mode.applyStatus ?? 200, contentType: "application/json", headers: cors, body: JSON.stringify({ message: "ok" }) });
   });
   const page = await context.newPage();
-  await page.goto("https://www.hirist.tech/j/senior-engineer-1", { waitUntil: "domcontentloaded" });
+  await page.goto("https://www.hirist.com/j/senior-engineer-1", { waitUntil: "domcontentloaded" });
   return { browser, page, presses: () => presses };
 }
 

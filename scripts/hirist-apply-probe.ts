@@ -47,7 +47,7 @@ async function main() {
   const job = await db.job.findFirst({ where: { source: "hirist", closedAt: null, ...(at > 0 ? { externalId: process.argv[at + 1] } : {}) }, select: { externalId: true, applyUrl: true } });
   if (!job) throw new Error("no Hirist job");
   // The saved sign-in, never written back: persist is off.
-  const session = await openBrowser("https://www.hirist.tech/", connection.userId, { site: "hirist", persist: false });
+  const session = await openBrowser("https://www.hirist.com/", connection.userId, { site: "hirist", persist: false });
   const page = session.page;
   const seen: string[] = [];
   page.on("response", (response) => {
@@ -75,7 +75,7 @@ async function main() {
     seen.forEach((line) => console.log(line));
     seen.length = 0;
     await sleep(8000);
-    const target = `https://www.hirist.tech/job/${job.externalId}/screening`;
+    const target = `https://www.hirist.com/job/${job.externalId}/screening`;
     await page.goto(target, { waitUntil: "domcontentloaded", timeout: 30_000 });
     await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => undefined);
     await sleep(3000);

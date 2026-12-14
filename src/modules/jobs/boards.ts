@@ -389,7 +389,7 @@ export const BOARDS: Board[] = [
       throw new Error("hirist is read by the shared reader, through the user's own account");
     },
     stores: indiaEligible,
-    formHost: /^www\.hirist\.tech$/i,
+    formHost: /^www\.hirist\.(?:com|tech)$/i,
     slugOf: (text) => text.trim(),
   },
 ];
