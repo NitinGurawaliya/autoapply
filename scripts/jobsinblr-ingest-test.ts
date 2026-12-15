@@ -1,7 +1,7 @@
 // The daily jobsinblr run's choices (modules/jobs/jobsinblrIngest.ts), no network and no writes: which listed jobs are
 // read (new and recent), which are stamped seen (ours), and the company slug.
 //   npx tsx scripts/jobsinblr-ingest-test.ts
-import { companySlugOf, planJobsinblr } from "../src/modules/jobs/jobsinblrIngest";
+import { companySlugOf, outsideBoardOf, planJobsinblr } from "../src/modules/jobs/jobsinblrIngest";
 import { hiristJobId, hiristListingOf } from "../src/modules/jobs/jobsinblrHirist";
 import { workdayJobOf, workdayPostingOf } from "../src/modules/jobs/jobsinblrWorkday";
 
@@ -41,7 +41,16 @@ const h = hiristListingOf("jib2", hiristRecord, new Map([["piramalfinance", "424
 check("a jobsinblr record becomes the Hirist job, applied on Hirist, its company's slug kept", h?.externalId === "1689371" && h.applyKind === "site" && h.applyUrl === "https://www.hirist.tech/j/piramal-sde-iii-1689371" && h.company.slug === "4242" && h.raw.jobsinblrId === "jib2" && h.description.includes("Hirist lists 7-10 years of experience."));
 check("no Hirist address: not stored", hiristListingOf("jib3", { ...hiristRecord, applyLinks: [{ link: "https://www.linkedin.com/jobs/view/1" }] }, new Map()) === null);
 
+// Naukri sending the applicant to a board we apply on (15 Dec): the Workday posting, or the board's company.
+const via = (link: string) => outsideBoardOf({ applyLinks: [{ link }] }, ["greenhouse", "smartrecruiters", "workday", "keka"]);
+check("a Naukri record sent to a Workday posting is Workday's", via("https://cisco.wd5.myworkdayjobs.com/Cisco_Careers/job/Bangalore-India/Engineer_R-1")?.kind === "workday");
+const sr = via("https://jobs.smartrecruiters.com/Visa/744000098765432-software-engineer");
+check("one sent to SmartRecruiters names the company's board", sr?.kind === "board" && sr.source === "smartrecruiters" && sr.slug.toLowerCase() === "visa");
+const gh = via("https://job-boards.greenhouse.io/acme/jobs/123");
+check("one sent to Greenhouse names the company's board", gh?.kind === "board" && gh.source === "greenhouse" && gh.slug === "acme");
+check("a Naukri page, a board we don't apply on or a company site is not one", [via("https://www.naukri.com/job-listings-x-121226015367"), via("https://jobs.lever.co/acme/1"), via("https://careers.ey.com/job/1"), via("https://ejwl.fa.us2.oraclecloud.com/x")].every((x) => x === null));
+
 if (failures.length > 0) {
   console.log(`FAIL jobsinblr-ingest-test: ${failures.join("; ")}`);
   process.exitCode = 1;
-} else console.log("PASS jobsinblr-ingest-test: 14 checks");
+} else console.log("PASS jobsinblr-ingest-test: 18 checks");

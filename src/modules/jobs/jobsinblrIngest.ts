@@ -14,13 +14,14 @@
  *   today), `indiaOpen` (its open India jobs with us), `lastIndiaAt`, and its logo when it had none.
  */
 import { db } from "@/lib/db";
-import { adapterBoardOfHost } from "./boards";
+import { boardFromUrl, verifySeeds, type SeedSource } from "./boardSeeds";
 import { normalName } from "./discovery";
-import { jobsinblrDetail, jobsinblrNaukriJobs, listingOf, naukriGroupOf, type JobsinblrHubJob } from "./fetchers/jobsinblrNaukri";
+import { jobsinblrDetail, jobsinblrNaukriJobs, listingOf, naukriGroupOf, naukriJobId, type JobsinblrDetail, type JobsinblrHubJob } from "./fetchers/jobsinblrNaukri";
 import type { SiteListing } from "./fetchers/siteListing";
 import { DEFAULT_INGEST_DAYS, storeSiteListings, type SiteStoreResult } from "./ingest";
 import { ingestJobsinblrHirist, type JobsinblrHiristRun } from "./jobsinblrHirist";
-import { ingestJobsinblrWorkday, type JobsinblrWorkdayRun } from "./jobsinblrWorkday";
+import { ingestJobsinblrWorkday, workdayPostingOf, type JobsinblrWorkdayRun } from "./jobsinblrWorkday";
+import { APPLY_BOARDS } from "./pool";
 import { JOBSINBLR_CITIES } from "./slugSources/jobsinblr";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -52,6 +53,23 @@ export function companySlugOf(name: string, logo: string | null | undefined, byN
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || null;
 }
 
+/**
+ * Where a Naukri record that Naukri sends elsewhere is applied (owner, 15 Dec: "the workday smartrecruiters fix"): a
+ * Workday posting becomes the Workday job itself (jobsinblrWorkday.ts), another board we apply on is added as a company
+ * board so the hourly ingest reads the job from the board; anything else is not ours. A Naukri copy that "applies on
+ * Greenhouse" is never stored any more: the agent refuses those (runner.ts board_not_supported). Pure.
+ */
+export function outsideBoardOf(detail: JobsinblrDetail, applyBoards: readonly string[] = APPLY_BOARDS): { kind: "workday" } | { kind: "board"; source: SeedSource; slug: string } | null {
+  const links = Array.isArray(detail.applyLinks) ? detail.applyLinks.flatMap((item) => (item && typeof item === "object" && typeof (item as { link?: unknown }).link === "string" ? [(item as { link: string }).link] : [])) : [];
+  for (const link of links) {
+    if (naukriJobId(link)) return null;
+    if (applyBoards.includes("workday") && workdayPostingOf(link)) return { kind: "workday" };
+    const board = boardFromUrl(link);
+    if (board && board.source !== "workday" && applyBoards.includes(board.source)) return { kind: "board", ...board };
+  }
+  return null;
+}
+
 export type JobsinblrRun = {
   listed: number;
   failedPages: number;
@@ -68,6 +86,8 @@ export type JobsinblrRun = {
   workday: JobsinblrWorkdayRun | null;
   /** Its Hirist jobs (owner, 15 Dec; jobsinblrHirist.ts), from the same walk. */
   hirist: JobsinblrHiristRun | null;
+  /** Naukri records that Naukri sends to a board we apply on (owner, 15 Dec): Workday postings, other boards' links. */
+  outside: { workday: number; boards: Record<string, number>; added: number };
 };
 
 export async function ingestJobsinblrNaukri(options: { days?: number; write: boolean; log?: (line: string) => void; now?: Date }): Promise<JobsinblrRun> {
@@ -95,14 +115,20 @@ export async function ingestJobsinblrNaukri(options: { days?: number; write: boo
 
   const listings: SiteListing[] = [];
   const skipped = { gone: 0, elsewhere: 0 };
+  // Sent to a board we apply on: Workday postings join the Workday import, the other boards' companies are checked.
+  const toWorkday: JobsinblrHubJob[] = [];
+  const boardSlugs = new Map<SeedSource, string[]>();
   for (let i = 0; i < plan.todo.length; i += LANES) {
     await Promise.all(
       plan.todo.slice(i, i + LANES).map(async (job) => {
         const detail = await jobsinblrDetail(job.id);
-        const listing = detail ? listingOf(job.id, detail, adapterBoardOfHost) : null;
+        const listing = detail ? listingOf(job.id, detail, () => null) : null;
+        const outside = detail && !listing ? outsideBoardOf(detail) : null;
         if (!detail) skipped.gone += 1;
-        else if (!listing) skipped.elsewhere += 1;
-        else listings.push(listing);
+        else if (listing) listings.push(listing);
+        else if (outside?.kind === "workday") toWorkday.push(job);
+        else if (outside?.kind === "board") boardSlugs.set(outside.source, [...(boardSlugs.get(outside.source) ?? []), outside.slug]);
+        else skipped.elsewhere += 1;
       }),
     );
     if (i > 0 && i % 1000 === 0) log(`read ${i}/${plan.todo.length}`);
@@ -120,7 +146,8 @@ export async function ingestJobsinblrNaukri(options: { days?: number; write: boo
   }
   const fresh = unique.filter((job) => !ours.has(job.externalId));
   const onBoards = fresh.filter((job) => job.applyKind === "board").length;
-  log(`read ${plan.todo.length}: ${listings.length} listings (gone ${skipped.gone}, sent elsewhere or incomplete ${skipped.elsewhere}); already ours ${ours.size}; new ${fresh.length} (${fresh.length - onBoards} on Naukri, ${onBoards} on a board)`);
+  const boardCounts = Object.fromEntries([...boardSlugs].map(([source, slugs]) => [source, slugs.length]));
+  log(`read ${plan.todo.length}: ${listings.length} on Naukri, ${toWorkday.length} on Workday, ${JSON.stringify(boardCounts)} on other boards (gone ${skipped.gone}, sent elsewhere or incomplete ${skipped.elsewhere}); already ours ${ours.size}; new ${fresh.length}${onBoards > 0 ? ` (${onBoards} on a board)` : ""}`);
 
   const stored: SiteStoreResult = { kept: 0, created: 0, updated: 0, createdEligible: 0, closed: 0, companies: 0 };
   let companies = 0;
@@ -133,8 +160,18 @@ export async function ingestJobsinblrNaukri(options: { days?: number; write: boo
     companies = await writeCompanyStats(hub, byName, now);
     log(`stored: ${JSON.stringify(stored)}; companies updated: ${companies}`);
   }
+  // The boards' companies Naukri sends applicants to: checked on the board's own API and added when they have an open
+  // India job, as scripts/discover-jobsinblr.ts does; the hourly ingest then reads the job from the board.
+  let added = 0;
+  for (const [source, slugs] of boardSlugs) {
+    const result = await verifySeeds(source, slugs, { limit: 5000, write: options.write, from: "list:jobsinblr", anyIndia: true, log, lanes: source === "workable" ? 1 : undefined }).catch((error: unknown) => {
+      log(`outside ${source}: failed (${error instanceof Error ? error.message.slice(0, 160) : "error"})`);
+      return null;
+    });
+    added += result ? (options.write ? result.added : result.passing) : 0;
+  }
   // A Workday failure leaves the Naukri import standing: it is reported, never thrown.
-  const workday = await ingestJobsinblrWorkday(workdayHub, { days, write: options.write, log, now }).catch((error: unknown) => {
+  const workday = await ingestJobsinblrWorkday([...workdayHub, ...toWorkday], { days, write: options.write, log, now }).catch((error: unknown) => {
     log(`workday: failed (${error instanceof Error ? error.message.slice(0, 160) : "error"})`);
     return null;
   });
@@ -143,7 +180,7 @@ export async function ingestJobsinblrNaukri(options: { days?: number; write: boo
     log(`hirist: failed (${error instanceof Error ? error.message.slice(0, 160) : "error"})`);
     return null;
   });
-  return { listed: hub.length, failedPages, seen: plan.seen.length, old: plan.old, read: plan.todo.length, gone: skipped.gone, elsewhere: skipped.elsewhere, alreadyOurs: ours.size, fresh: fresh.length, stored, companies, workday, hirist };
+  return { listed: hub.length, failedPages, seen: plan.seen.length, old: plan.old, read: plan.todo.length, gone: skipped.gone, elsewhere: skipped.elsewhere, alreadyOurs: ours.size, fresh: fresh.length, stored, companies, workday, hirist, outside: { workday: toWorkday.length, boards: boardCounts, added } };
 }
 
 /** Each company's numbers, as a board fetch leaves them: what jobsinblr lists for it today and its open India jobs. */
