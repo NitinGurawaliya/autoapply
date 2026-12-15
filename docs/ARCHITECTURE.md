@@ -750,6 +750,7 @@ SIGNED_IN_PROXY_URL=             # 6.20 egress (K7): the residential proxy gatew
 SIGNED_IN_PROXY_SECRET=          # 6.20 egress: names each user's sticky proxy session; falls back to BROWSER_STATE_KEY
 SOURCE_STREAM_SECRET=            # 6.20 streamed sign-in (K8): web and worker, 32+ characters; signs the phone's pass to its own sign-in stream
 SOURCE_STREAM_PORT=              # 6.20 streamed sign-in, worker: the relay's port; with SOURCE_STREAM_PUBLIC_URL, else the sign-in opens on the worker's own screen (K1)
+SOURCE_STREAM_ORIGINS=           # 6.20 streamed sign-in, worker: the app's other https addresses besides APP_URL, comma-separated; a page on any other address is refused
 SOURCE_STREAM_PUBLIC_URL=        # 6.20 streamed sign-in, worker: the https address phones reach the relay at
 ENABLE_NAUKRI=                   # 1: Naukri jobs in the feed of users whose account is connected (6.20)
 ENABLE_NAUKRI_APPLY=             # 1 (with ENABLE_NAUKRI=1): a right swipe on a Naukri job applies there (6.20, K4); on after the owner's first real submit

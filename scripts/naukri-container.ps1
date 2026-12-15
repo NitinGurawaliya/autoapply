@@ -6,7 +6,8 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\naukri-container.ps1 -NoBuild   (replace, same image)
 # Its env file lives outside the repo (secrets): C:\Users\USER\swipeapply-tasks\naukri.env. It must carry
 # LLM_PROVIDER=vertex (OpenAI has no credits) and VERTEX_SA_FILE=/secrets/vertex-sa.json; the key is mounted read-only
-# from -KeyFile. For phones (K22): SOURCE_STREAM_PUBLIC_URL=https://connect.<domain> and APP_URL=<the production app>.
+# from -KeyFile. For phones (K22): SOURCE_STREAM_PUBLIC_URL=https://connect.<domain> and APP_URL=<the production app>,
+# with the app's other addresses in SOURCE_STREAM_ORIGINS (its own domain, with and without www): the relay refuses the rest.
 # Sessions are sealed in Postgres (lib/storage.ts), not in the container, so replacing it signs nobody out.
 # It refuses while a Naukri or Hirist apply or a sign-in is running: replacing the container would kill it.
 param(

@@ -22,7 +22,8 @@ import { inputEventSchema, viewportSchema, type ScreenStream } from "./screen-st
  * six characters of the user id, as every connect log does.
  *
  * Env (worker): SOURCE_STREAM_PORT (listen), SOURCE_STREAM_PUBLIC_URL (the https address the phone reaches, e.g. the
- * host's domain or a tunnel), SOURCE_STREAM_SECRET (as the web app), APP_URL (the only Origin allowed).
+ * host's domain or a tunnel), SOURCE_STREAM_SECRET (as the web app), APP_URL (the Origin allowed), SOURCE_STREAM_ORIGINS
+ * (the app's other addresses, comma-separated: its own domain beside the Vercel one; https only).
  */
 
 export type StreamOutcome = "connected" | "failed" | "cancelled" | "expired";
@@ -77,23 +78,29 @@ const RESEND_AFTER_MS = 25_000;
 type Env = Record<string, string | undefined>;
 
 /** The relay's settings, or why there is none (a worker without them shows K1's window on its own screen). */
-export function relayConfig(env: Env = process.env): { port: number; base: string; origin: string } | { error: string } {
+export function relayConfig(env: Env = process.env): { port: number; base: string; origins: string[] } | { error: string } {
   const port = Number(env.SOURCE_STREAM_PORT);
   const raw = env.SOURCE_STREAM_PUBLIC_URL?.trim();
   if (!Number.isInteger(port) || port <= 0 || port > 65535 || !raw) return { error: "SOURCE_STREAM_PORT and SOURCE_STREAM_PUBLIC_URL are not set" };
   if (!streamSecret(env)) return { error: "SOURCE_STREAM_SECRET is not set (32 characters or more)" };
   let base: URL;
-  let origin: string;
+  const origins: string[] = [];
   try {
     base = new URL(raw);
-    origin = new URL(env.APP_URL?.trim() || "").origin;
+    origins.push(new URL(env.APP_URL?.trim() || "").origin);
   } catch {
     return { error: "SOURCE_STREAM_PUBLIC_URL or APP_URL is not a valid address" };
+  }
+  // The app answers on more than one address (16 Dec: users on its own domain were refused, APP_URL being the Vercel one).
+  for (const item of (env.SOURCE_STREAM_ORIGINS ?? "").split(",").map((part) => part.trim()).filter(Boolean)) {
+    const url = URL.canParse(item) ? new URL(item) : null;
+    if (!url || url.protocol !== "https:") return { error: "SOURCE_STREAM_ORIGINS must be https addresses, comma-separated" };
+    if (!origins.includes(url.origin)) origins.push(url.origin);
   }
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname);
   // A password crosses this stream: only https leaves the machine.
   if (base.protocol !== "https:" && !(local && base.protocol === "http:")) return { error: "SOURCE_STREAM_PUBLIC_URL must be https" };
-  return { port, base: base.toString().replace(/\/$/, ""), origin };
+  return { port, base: base.toString().replace(/\/$/, ""), origins };
 }
 
 /** Whether this worker serves streamed sign-ins now. */
@@ -107,7 +114,7 @@ export async function startRelay(env: Env = process.env): Promise<string | null>
   const config = relayConfig(env);
   if ("error" in config) return null;
   const listening = createServer((req, res) => {
-    handle(req, res, config.origin).catch(() => {
+    handle(req, res, config.origins).catch(() => {
       if (!res.headersSent) res.writeHead(500);
       res.end();
     });
@@ -118,7 +125,7 @@ export async function startRelay(env: Env = process.env): Promise<string | null>
   });
   server = listening;
   publicBase = config.base;
-  console.log(`relay: streamed sign-ins served on :${config.port} as ${config.base}`);
+  console.log(`relay: streamed sign-ins served on :${config.port} as ${config.base} to ${config.origins.join(", ")}`);
   return publicBase;
 }
 
@@ -187,7 +194,7 @@ async function readBody(req: IncomingMessage) {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-async function handle(req: IncomingMessage, res: ServerResponse, origin: string) {
+async function handle(req: IncomingMessage, res: ServerResponse, origins: readonly string[]) {
   const url = new URL(req.url ?? "/", "http://relay");
   const match = /^\/stream\/([A-Za-z0-9_-]{16,64})(\/input|\/login|\/code)?$/.exec(url.pathname);
   if (!match) {
@@ -195,7 +202,8 @@ async function handle(req: IncomingMessage, res: ServerResponse, origin: string)
     return;
   }
   // Only the app's own pages, in a browser, use the stream.
-  if (req.headers.origin !== origin) {
+  const origin = req.headers.origin;
+  if (!origin || !origins.includes(origin)) {
     res.writeHead(403).end();
     return;
   }
