@@ -1,5 +1,5 @@
 /**
- * jobsinblr.in's Naukri jobs, once a day (owner, 11 Dec: "make the jobsinblr import run daily … only save new jobs …
+ * jobsinblr.in's Naukri jobs (and its Workday and Hirist ones), once a day (owner, 11 Dec: "make the jobsinblr import run daily … only save new jobs …
  * save per company data properly just like job boards"; the site's owner permits reading its API, 9 Dec). ARCHITECTURE
  * 6.20 "jobsinblr.in's Naukri jobs".
  *
@@ -19,6 +19,7 @@ import { normalName } from "./discovery";
 import { jobsinblrDetail, jobsinblrNaukriJobs, listingOf, naukriGroupOf, type JobsinblrHubJob } from "./fetchers/jobsinblrNaukri";
 import type { SiteListing } from "./fetchers/siteListing";
 import { DEFAULT_INGEST_DAYS, storeSiteListings, type SiteStoreResult } from "./ingest";
+import { ingestJobsinblrHirist, type JobsinblrHiristRun } from "./jobsinblrHirist";
 import { ingestJobsinblrWorkday, type JobsinblrWorkdayRun } from "./jobsinblrWorkday";
 import { JOBSINBLR_CITIES } from "./slugSources/jobsinblr";
 
@@ -65,15 +66,18 @@ export type JobsinblrRun = {
   companies: number;
   /** Its Workday jobs (owner, 12 Dec; jobsinblrWorkday.ts), read from the same walk of the hubs. */
   workday: JobsinblrWorkdayRun | null;
+  /** Its Hirist jobs (owner, 15 Dec; jobsinblrHirist.ts), from the same walk. */
+  hirist: JobsinblrHiristRun | null;
 };
 
 export async function ingestJobsinblrNaukri(options: { days?: number; write: boolean; log?: (line: string) => void; now?: Date }): Promise<JobsinblrRun> {
   const log = options.log ?? (() => {});
   const now = options.now ?? new Date();
   const days = options.days ?? JOBSINBLR_DEFAULT_DAYS;
-  const { jobs: walked, failedPages } = await jobsinblrNaukriJobs(JOBSINBLR_CITIES, log, ["naukri", "workday"]);
+  const { jobs: walked, failedPages } = await jobsinblrNaukriJobs(JOBSINBLR_CITIES, log, ["naukri", "workday", "hirist"]);
   const hub = walked.filter((job) => job.via === "naukri");
   const workdayHub = walked.filter((job) => job.via === "workday");
+  const hiristHub = walked.filter((job) => job.via === "hirist");
   if (hub.length === 0) throw new Error(`jobsinblr listed no Naukri jobs (${failedPages} pages failed)`);
 
   const imported = new Set(
@@ -134,7 +138,12 @@ export async function ingestJobsinblrNaukri(options: { days?: number; write: boo
     log(`workday: failed (${error instanceof Error ? error.message.slice(0, 160) : "error"})`);
     return null;
   });
-  return { listed: hub.length, failedPages, seen: plan.seen.length, old: plan.old, read: plan.todo.length, gone: skipped.gone, elsewhere: skipped.elsewhere, alreadyOurs: ours.size, fresh: fresh.length, stored, companies, workday };
+  // Hirist's the same way: a failure is reported, never thrown.
+  const hirist = await ingestJobsinblrHirist(hiristHub, { days, write: options.write, log, now }).catch((error: unknown) => {
+    log(`hirist: failed (${error instanceof Error ? error.message.slice(0, 160) : "error"})`);
+    return null;
+  });
+  return { listed: hub.length, failedPages, seen: plan.seen.length, old: plan.old, read: plan.todo.length, gone: skipped.gone, elsewhere: skipped.elsewhere, alreadyOurs: ours.size, fresh: fresh.length, stored, companies, workday, hirist };
 }
 
 /** Each company's numbers, as a board fetch leaves them: what jobsinblr lists for it today and its open India jobs. */

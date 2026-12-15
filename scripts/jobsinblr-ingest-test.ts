@@ -2,6 +2,7 @@
 // read (new and recent), which are stamped seen (ours), and the company slug.
 //   npx tsx scripts/jobsinblr-ingest-test.ts
 import { companySlugOf, planJobsinblr } from "../src/modules/jobs/jobsinblrIngest";
+import { hiristJobId, hiristListingOf } from "../src/modules/jobs/jobsinblrHirist";
 import { workdayJobOf, workdayPostingOf } from "../src/modules/jobs/jobsinblrWorkday";
 
 const now = Date.parse("2026-12-11T00:00:00Z");
@@ -33,7 +34,14 @@ check("anything else is not a posting", [workdayPostingOf("https://wf.wd1.mywork
 const made = workdayJobOf("jib1", { title: "Engineer", metadataPostedAt: "2026-12-11T00:00:00.000Z", applyLinks: [{ link: "https://ad.doubleclick.net/x" }, { link: "https://wd1.myworkdaysite.com/recruiting/wf/WellsFargoJobs/job/Bengaluru-India/Engineer_R-1" }], company: { name: "Wells Fargo" }, locations: [{ city: "Bengaluru", state: "Karnataka", country: "India" }], description: "<p>Build things</p>" });
 check("a jobsinblr record becomes the Workday job, its jobsinblr id kept", made?.job.externalId === "wf:Engineer_R-1" && made.job.location === "Bengaluru" && made.company === "Wells Fargo" && made.job.raw.jobsinblrId === "jib1" && made.job.description.includes("Build things"));
 
+// Hirist (15 Dec): stored as Hirist's own job, by the id in its address, applied on Hirist.
+check("Hirist's job id from its address, only on hirist.tech /j/", hiristJobId("https://www.hirist.tech/j/piramal-sde-iii-1689371") === "1689371" && hiristJobId("https://evil.example/j/x-1689371") === null && hiristJobId("https://www.hirist.tech/c/1689371") === null);
+const hiristRecord = { title: "Piramal Enterprises - SDE III", metadataPostedAt: "2026-12-11T00:00:00.000Z", applyLinks: [{ link: "https://www.hirist.tech/j/piramal-sde-iii-1689371" }], company: { name: "Piramal Finance" }, minExperience: 7, maxExperience: 10, locations: [{ city: "Bengaluru", state: "Karnataka", country: "India" }], description: "<p>Build things</p>" };
+const h = hiristListingOf("jib2", hiristRecord, new Map([["piramalfinance", "4242"]]));
+check("a jobsinblr record becomes the Hirist job, applied on Hirist, its company's slug kept", h?.externalId === "1689371" && h.applyKind === "site" && h.applyUrl === "https://www.hirist.tech/j/piramal-sde-iii-1689371" && h.company.slug === "4242" && h.raw.jobsinblrId === "jib2" && h.description.includes("Hirist lists 7-10 years of experience."));
+check("no Hirist address: not stored", hiristListingOf("jib3", { ...hiristRecord, applyLinks: [{ link: "https://www.linkedin.com/jobs/view/1" }] }, new Map()) === null);
+
 if (failures.length > 0) {
   console.log(`FAIL jobsinblr-ingest-test: ${failures.join("; ")}`);
   process.exitCode = 1;
-} else console.log("PASS jobsinblr-ingest-test: 11 checks");
+} else console.log("PASS jobsinblr-ingest-test: 14 checks");
