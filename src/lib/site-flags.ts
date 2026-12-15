@@ -32,10 +32,11 @@ export function siteListed(site: string, env: Env = process.env): boolean {
 }
 
 /**
- * Sites with no read through a user's own account at all (Hirist, K17: its jobs come from the shared reader only). A user's
- * connection there is for applying; no run, no tick and no "Find jobs now" reads with it.
+ * Sites with no read through a user's own account at all (Hirist, K17: its jobs come from the shared reader only; Foundit,
+ * F4: a connection for applying, docs/foundit/TDD.md 13). A user's connection there is for applying; no run, no tick and
+ * no "Find jobs now" reads with it.
  */
-const READER_ONLY: readonly string[] = ["hirist"];
+const READER_ONLY: readonly string[] = ["hirist", "foundit"];
 export function readerOnly(site: string): boolean {
   return READER_ONLY.includes(site);
 }

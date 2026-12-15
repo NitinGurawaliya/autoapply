@@ -1,6 +1,6 @@
 import { hostname } from "node:os";
 import { db } from "@/lib/db";
-import { APPLY_QUEUE, BILLING_SYNC_QUEUE, getBoss, GUEST_SWEEP_QUEUE, GUEST_WARM_QUEUE, INGEST_SOURCE_QUEUE, LEGACY_APPLY_QUEUES, READER_PLAN_QUEUE, READER_RUN_QUEUE, SITE_APPLY_QUEUE, SOURCE_CONNECT_QUEUE, SOURCE_INGEST_TICK, WHATSAPP_INBOUND_POLL_SECONDS, WHATSAPP_INBOUND_QUEUE, WHATSAPP_NUDGE_QUEUE, WHATSAPP_RESUME_QUEUE, WHATSAPP_SEND_QUEUE, WHATSAPP_WARM_QUEUE } from "@/lib/queue";
+import { APPLY_QUEUE, BILLING_SYNC_QUEUE, DIRECT_APPLY_QUEUE, getBoss, GUEST_SWEEP_QUEUE, GUEST_WARM_QUEUE, INGEST_SOURCE_QUEUE, LEGACY_APPLY_QUEUES, READER_PLAN_QUEUE, READER_RUN_QUEUE, SITE_APPLY_QUEUE, SOURCE_CONNECT_QUEUE, SOURCE_INGEST_TICK, WHATSAPP_INBOUND_POLL_SECONDS, WHATSAPP_INBOUND_QUEUE, WHATSAPP_NUDGE_QUEUE, WHATSAPP_RESUME_QUEUE, WHATSAPP_SEND_QUEUE, WHATSAPP_WARM_QUEUE } from "@/lib/queue";
 import { billingConfigured, reconcileStale } from "@/modules/billing";
 import { guardUndiciParserAssertions } from "@/lib/undici-guard";
 import { sealKeyReady } from "@/lib/sealed";
@@ -34,6 +34,26 @@ import { claimWorkerLock } from "./single";
 // runs, docs/naukri/TDD.md 4.2), beside a normal worker or with none: it takes no applications, schedules or reaping,
 // so trying Naukri on a laptop never picks up real applications from the shared queues.
 const ONLY_SOURCES = process.argv.includes("--only=sources") || process.env.WORKER_ONLY === "sources";
+// `--only=direct` (or WORKER_ONLY=direct): applications on a site applied to by its own requests only (Foundit,
+// lib/queue.ts DIRECT_APPLY_QUEUE), one at a time. No browser and no screen, so no worker lock (the lock guards the browser
+// folders) and nothing else: no sign-ins, reads, other applications, schedules or reaping.
+const ONLY_DIRECT = process.argv.includes("--only=direct") || process.env.WORKER_ONLY === "direct";
+
+async function directOnly() {
+  if (!sitesOn("apply").includes("foundit")) throw new Error("--only=direct needs ENABLE_FOUNDIT=1 and ENABLE_FOUNDIT_APPLY=1");
+  const boss = await getBoss();
+  await boss.work(DIRECT_APPLY_QUEUE, { localConcurrency: 1 }, handleApply);
+  console.log(`worker (direct only) listening for ${DIRECT_APPLY_QUEUE}; no browser, no other queues, schedules or reaping`);
+  let stopping = false;
+  const stop = (signal: string) => {
+    if (stopping) process.exit(1);
+    stopping = true;
+    console.log(`worker: ${signal}: finishing the run in progress (signal again to stop now)`);
+    void boss.stop({ graceful: true, timeout: 2 * 60 * 1000 }).finally(() => process.exit(0));
+  };
+  process.on("SIGINT", () => stop("SIGINT"));
+  process.on("SIGTERM", () => stop("SIGTERM"));
+}
 
 /**
  * Streamed sign-ins (K8): with SOURCE_STREAM_PORT, SOURCE_STREAM_PUBLIC_URL and SOURCE_STREAM_SECRET set, this worker
@@ -70,8 +90,10 @@ async function sourcesOnly() {
   await boss.work(INGEST_SOURCE_QUEUE, { localConcurrency: 1 }, handleSourceIngest);
   // Applications on the user's own signed-in site (Naukri), one at a time: never the shared apply queue.
   await boss.work(SITE_APPLY_QUEUE, { localConcurrency: 1 }, handleApply);
+  // Foundit's, sent as its own requests (lib/queue.ts DIRECT_APPLY_QUEUE): the same container takes them when Foundit is on.
+  if (sitesOn("apply").includes("foundit")) await boss.work(DIRECT_APPLY_QUEUE, { localConcurrency: 1 }, handleApply);
   await startReader(boss);
-  console.log(`worker (sources only) listening for ${SOURCE_CONNECT_QUEUE}, ${INGEST_SOURCE_QUEUE} and ${SITE_APPLY_QUEUE}; no other applications, schedules or reaping`);
+  console.log(`worker (sources only) listening for ${SOURCE_CONNECT_QUEUE}, ${INGEST_SOURCE_QUEUE}, ${SITE_APPLY_QUEUE}${sitesOn("apply").includes("foundit") ? ` and ${DIRECT_APPLY_QUEUE}` : ""}; no other applications, schedules or reaping`);
   let stopping = false;
   const stop = (signal: string) => {
     if (stopping) process.exit(1);
@@ -92,6 +114,7 @@ async function sourcesOnly() {
 }
 
 async function main() {
+  if (ONLY_DIRECT) return directOnly();
   if (ONLY_SOURCES) return sourcesOnly();
   claimWorkerLock();
   guardUndiciParserAssertions();
@@ -112,6 +135,7 @@ async function main() {
   // container and failed it with "sign-in isn't available right now").
   const signedIn = applies && sealKeyReady();
   if (signedIn && sitesOn("apply").length > 0) await boss.work(SITE_APPLY_QUEUE, { localConcurrency: 1 }, handleApply);
+  if (signedIn && sitesOn("apply").includes("foundit")) await boss.work(DIRECT_APPLY_QUEUE, { localConcurrency: 1 }, handleApply);
   // Signing in to a user's own job-site account (Naukri): a window the person sees, so a screen is needed (docs/naukri/TDD.md 4.2).
   if (signedIn) await startSignInRelay();
   if (signedIn) await boss.work(SOURCE_CONNECT_QUEUE, { localConcurrency: 2 }, handleSourceConnect);

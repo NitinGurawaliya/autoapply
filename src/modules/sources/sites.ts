@@ -3,7 +3,7 @@
  * browser: the web app, the worker and browser.ts all read it. LinkedIn joins with K3.
  */
 
-export const SITES = ["naukri", "hirist"] as const;
+export const SITES = ["naukri", "hirist", "foundit"] as const;
 export type Site = (typeof SITES)[number];
 
 export type SiteInfo = {
@@ -33,6 +33,15 @@ export const SITE_INFO: Record<Site, SiteInfo> = {
     domain: "hirist.com",
     loginUrl: "https://www.hirist.com/",
     homeUrl: "https://www.hirist.com/",
+  },
+  // Foundit (F4, docs/foundit/TASKS.md#f4): the connect only, for its applies (docs/foundit/TDD.md 13); no reader yet.
+  // Its login page (signed out 200) and its profile, which sends a signed-out visitor to the login (read 14 Dec).
+  foundit: {
+    site: "foundit",
+    label: "Foundit",
+    domain: "foundit.in",
+    loginUrl: "https://www.foundit.in/rio/login/seeker",
+    homeUrl: "https://www.foundit.in/seeker/profile",
   },
 };
 

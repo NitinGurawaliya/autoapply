@@ -214,6 +214,10 @@ Design: [docs/naukri/TDD.md](naukri/TDD.md) (final, 3 Nov). Tasks with their Do,
 - [x] [K27 — Company buckets cut by department and experience band](naukri/TASKS.md#k27)
 - [x] [K28 — Naukri applies as Naukri's own requests (direct call), behind a flag](naukri/TASKS.md#k28)
 - [~] [K29 — Direct first in production, with a weekly fallback tally](naukri/TASKS.md#k29)
+- [x] [F4 — Foundit connect: mobile + OTP on its own page, then the V1 check](foundit/TASKS.md#f4)
+- [x] [F5 — Foundit apply by its own requests, the mock and the smoke](foundit/TASKS.md#f5)
+- [ ] [F6 — One real Foundit apply on the owner's account](foundit/TASKS.md#f6)
+- [~] [F7 — Foundit jobs from jobsinblr, in the feed, applied from a swipe](foundit/TASKS.md#f7)
 
 ## Phase L — Resume tailored to each job (owner, 5 Nov)
 

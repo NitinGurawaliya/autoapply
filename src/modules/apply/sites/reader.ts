@@ -7,7 +7,7 @@ import { embedPendingJobs } from "@/modules/jobs/semantic";
 import { claimBuckets, failBucket, finishBucket, finishReaderRun, isSite, readerOwner, readerState, releaseBuckets, startReaderRun, type ReaderCounts, type Site } from "@/modules/sources";
 import { openBrowser } from "../browser";
 import { worthDetail } from "./ingest";
-import { driverOf, type SiteDriver } from "./drivers";
+import { driverOf, type SiteReader } from "./drivers";
 import type { PageRead } from "./read";
 
 /**
@@ -50,7 +50,7 @@ function siteOfReader(site: string): Site | null {
   return isSite(site) ? site : isSite(base) ? base : null;
 }
 
-function readerDriverFor(site: string): SiteDriver["reader"] | null {
+function readerDriverFor(site: string): SiteReader | null {
   const real = siteOfReader(site);
   return real ? driverOf(real).reader : null;
 }
@@ -78,7 +78,7 @@ async function storedIds(site: string, ids: string[]) {
 /** One bucket: its first pages (further ones only while they still bring jobs we do not have), the job pages of new jobs worth showing, stored. */
 async function readBucket(
   site: string,
-  driver: SiteDriver["reader"],
+  driver: SiteReader,
   bucket: { kind: string; keyword: string; location: string | null; experience: number | null; department?: number | null; lastReadAt: Date | null },
   window: ReaderWindow,
   rules: ReaderRules,

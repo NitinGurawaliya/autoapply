@@ -1,6 +1,7 @@
 # K21 (docs/naukri/TASKS.md#k21, owner 2 Dec): the Naukri worker on the owner's laptop, from main. It builds the screen
 # image (Dockerfile.worker --target screen) from a clean checkout of main and runs `wingman-naukri`: --only=sources
-# (Naukri and Hirist sign-ins, the shared readers, applies on the user's own account), Xvfb, the relay on 8787.
+# (Naukri, Hirist and Foundit sign-ins, the shared readers, applies on the user's own account: apply-site, and
+# apply-direct for Foundit with ENABLE_FOUNDIT=1 and ENABLE_FOUNDIT_APPLY=1), Xvfb, the relay on 8787.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\naukri-container.ps1            (build and replace)
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\naukri-container.ps1 -NoBuild   (replace, same image)
 # Its env file lives outside the repo (secrets): C:\Users\USER\swipeapply-tasks\naukri.env. It must carry

@@ -22,7 +22,14 @@ export const LEGACY_APPLY_QUEUES = ["apply-handoff", "apply-unprotected", "apply
 export const SITE_APPLY_QUEUE = "apply-site";
 /** The sources whose applications go on SITE_APPLY_QUEUE (modules/sources/sites.ts SITES). */
 const SIGNED_IN_SOURCES: readonly string[] = SITES;
-export const APPLY_QUEUES = [APPLY_QUEUE, ...LEGACY_APPLY_QUEUES, SITE_APPLY_QUEUE];
+/**
+ * Applications on a signed-in site that applies only by its own requests, with no browser and no screen (Foundit,
+ * apply/sites/founditDirect.ts; docs/foundit/TASKS.md F7). Their own queue, so a sources worker on older code (which
+ * takes SITE_APPLY_QUEUE) never picks one up and fails it; taken by `--only=direct` and by a worker with Foundit on.
+ */
+export const DIRECT_APPLY_QUEUE = "apply-direct";
+export const DIRECT_SOURCES: readonly string[] = ["foundit"];
+export const APPLY_QUEUES = [APPLY_QUEUE, ...LEGACY_APPLY_QUEUES, SITE_APPLY_QUEUE, DIRECT_APPLY_QUEUE];
 /**
  * Boards whose challenge goes to the person in the window (the adapters' `ctx.handoff`), and where an Ashby check, once
  * shown, keeps later runs of that application with the person (`withPerson`).
@@ -146,7 +153,7 @@ export async function enqueueApply(applicationId: string, delaySeconds = 0, opti
   // One hour covers a form plus waiting behind another application's security code, or a person pressing Submit (15
   // minutes); no automatic pg-boss retry, because the runner retries on its own and a blind re-run could apply twice.
   const data = person ? { applicationId, person: true } : { applicationId };
-  const queue = row && SIGNED_IN_SOURCES.includes(row.source) ? SITE_APPLY_QUEUE : APPLY_QUEUE;
+  const queue = row && DIRECT_SOURCES.includes(row.source) ? DIRECT_APPLY_QUEUE : row && SIGNED_IN_SOURCES.includes(row.source) ? SITE_APPLY_QUEUE : APPLY_QUEUE;
   return boss.send(queue, data, { expireInSeconds: 3600, retryLimit: 0, ...(delaySeconds > 0 ? { startAfter: delaySeconds } : {}) });
 }
 

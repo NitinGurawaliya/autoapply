@@ -16,7 +16,7 @@ import { tagPosting } from "./tagging";
  * here plus a fetcher and an adapter (docs/INGEST_CONTRACT.md).
  */
 
-export type BoardSource = "greenhouse" | "lever" | "ashby" | "workday" | "zohorecruit" | "keka" | "smartrecruiters" | "workable" | "naukri" | "hirist";
+export type BoardSource = "greenhouse" | "lever" | "ashby" | "workday" | "zohorecruit" | "keka" | "smartrecruiters" | "workable" | "naukri" | "hirist" | "foundit";
 
 /** How discovery (discovery.ts) checks names against a board. */
 export type BoardDiscovery = {
@@ -390,6 +390,19 @@ export const BOARDS: Board[] = [
     },
     stores: indiaEligible,
     formHost: /^www\.hirist\.(?:com|tech)$/i,
+    slugOf: (text) => text.trim(),
+  },
+  {
+    // Foundit (F4-F5, docs/foundit/TDD.md 13): applied on through the user's own account, by Foundit's own requests (no
+    // browser, sites/founditDirect.ts). No reader yet; its company rows are inactive.
+    source: "foundit",
+    label: "Foundit",
+    perUser: true,
+    fetch: async () => {
+      throw new Error("foundit has no reader yet; its jobs are applied on through the user's own account");
+    },
+    stores: indiaEligible,
+    formHost: /^www\.foundit\.in$/i,
     slugOf: (text) => text.trim(),
   },
 ];

@@ -28,9 +28,11 @@ import { driverOf } from "./sites/drivers";
 import { applyBody, DirectTransient, DirectUnsure, NaukriDirect, naukriDirectOn, replyShape, type DirectReply } from "./sites/naukriDirect";
 import { HiristCheck, HiristDirect, hiristDirectOn, hiristShape, readHiristApply } from "./sites/hiristDirect";
 import { answerOf, answerText, responseBody, screeningOf, type ScreeningAnswer } from "./sites/hiristScreening";
+import { founditAnswer, FounditDirect, founditReplyShape, FOUNDIT_TEXT_MAX, readFounditReply, type FounditRead } from "./sites/founditDirect";
 import { naukriOwnPage, questionnaireAnswer, questionnaireOf, questionOfReply, readApplyReply, replyInputFor, shapeOf, shortAnswer, TOO_LONG_CODE, validationErrorsOf } from "./sites/naukriChat";
 import type { SiteStep, SiteWatch } from "./sites/siteApply";
 import type { Answer, Profile } from "@prisma/client";
+import type { FormField } from "./adapter";
 import { trackSubmitted } from "@/lib/funnel";
 
 /** The user (or a queue clear) cancelled this application while it was running. */
@@ -795,7 +797,7 @@ async function runOnSite({ application, job, profile, answers, site, mock }: Sit
   const userId = application.userId;
   const label = SITE_LABEL[site];
   const apply = driverOf(site).apply;
-  if (!apply) {
+  if (!apply && site !== "foundit") {
     await block(applicationId, "board_not_supported", `Applying on ${label} is not built yet`);
     return;
   }
@@ -821,6 +823,13 @@ async function runOnSite({ application, job, profile, answers, site, mock }: Sit
     await writeEvent(applicationId, "diagnostic", `${label}: ${detail}`.slice(0, 300));
     return new NotSentError(message);
   };
+
+  // Foundit applies only by its own requests (F5, docs/foundit/TDD.md 13.7): there is no window path for it yet.
+  if (site === "foundit") {
+    await runFounditDirect({ application, job, profile, answers, site, mock }, jobInfo, resolveLog, stopSite, rules.max_attempts);
+    return;
+  }
+  if (!apply) return;
 
   // Naukri's own requests, with no browser, where switched on (docs/naukri/TDD.md 13.19): it decides the run, or hands it
   // to the window below whenever it is not sure.
@@ -1261,6 +1270,167 @@ async function runNaukriDirect(input: SiteRunInput, jobInfo: JobInfo, resolveLog
   } catch (error) {
     if (error instanceof DirectUnsure) return fallback(error.code, error.message);
     return fallback("error", error instanceof Error ? error.message.slice(0, 160) : "error");
+  } finally {
+    await direct.close();
+  }
+}
+
+/**
+ * Foundit's apply as Foundit's own requests, with the user's sealed session through the user's own proxy and no browser
+ * (F5, docs/foundit/TDD.md 13.3, 13.7). Foundit's Apply is `canJobApply`: it SENDS the application, so check('submit')
+ * and the submit_attempt event come first, as before a press. A 400 names the next step: the screening questions (each
+ * through resolveForm: guess and send, never a sensitive key drafted, a question nothing answers asked once), the
+ * profile to use, or the apply once more. Foundit's 200 is the evidence; its DUPLICATE_APPLY after an attempt of ours is
+ * too. No window path exists for Foundit yet, so a step not handled here ends the run unsent with its reason, and a reply
+ * not understood after a send is "check it" (pending_verification), never "sent".
+ */
+async function runFounditDirect(
+  input: SiteRunInput,
+  jobInfo: JobInfo,
+  resolveLog: (message: string, data?: Record<string, unknown>) => Promise<void>,
+  stopSite: (stop: "needs_signin" | "challenge" | "refused" | "error", detail: string) => Promise<Error>,
+  maxAttempts: number,
+) {
+  const { application, job, profile, answers, mock } = input;
+  const applicationId = application.id;
+  const userId = application.userId;
+  const attempt = application.attempt + 1;
+  const fail = async (message: string) => {
+    await writeEvent(applicationId, "error", message);
+    await setApp(applicationId, { status: "failed", error: message });
+  };
+  let direct: FounditDirect;
+  try {
+    direct = await FounditDirect.open(userId, mock ? { mockUrl: job.applyUrl } : {});
+  } catch (error) {
+    if (error instanceof DirectUnsure && error.code === "no_session") {
+      const stopped = await stopSite("needs_signin", "no saved Foundit sign-in");
+      return fail(stopped.message);
+    }
+    return fail(`Foundit could not be reached: ${error instanceof Error ? error.message.slice(0, 160) : "error"}. Nothing was sent.`);
+  }
+  const filled: FilledField[] = [];
+  let sent = false;
+  try {
+    const submitCheck = await check("submit", { applicationId, isTest: profile.isTest, adapterSource: mock ? "mock" : "foundit", profileEmail: profile.email });
+    if (!submitCheck.ok) {
+      await setApp(applicationId, { status: "blocked", error: submitCheck.rule });
+      return;
+    }
+    await setApp(applicationId, { status: "filling" });
+    await writeEvent(applicationId, SUBMIT_ATTEMPT, "Foundit's Apply is being sent directly (Foundit's own request, no browser): from here the application may have been sent");
+    sent = true;
+    let reply = await direct.apply(job.externalId);
+    let read: FounditRead = readFounditReply(reply.status, reply.json);
+    let steps = 0;
+    let asked = 0;
+    const jobRef = { jobId: Number(job.externalId) || job.externalId };
+    while (read.kind === "questions" || read.kind === "profiles" || read.kind === "again") {
+      steps += 1;
+      if (steps > 3) {
+        read = { kind: "unclear", detail: "it asked for more steps than its page shows" };
+        break;
+      }
+      if (read.kind === "profiles") {
+        await writeEvent(applicationId, "resolve", "Foundit asked which of your Foundit profiles to use: your active one");
+        reply = await direct.step({ job: jobRef, profileId: read.profileId, multipleProfilePopUpVisible: false });
+      } else if (read.kind === "again") {
+        reply = await direct.step({ job: jobRef });
+      } else {
+        const questions = read.questions;
+        if (questions.length > 15) {
+          read = { kind: "unclear", detail: "its screening has more than 15 questions" };
+          break;
+        }
+        await writeEvent(applicationId, "inspect", `Foundit's screening: ${questions.length} question(s)`);
+        const fields: FormField[] = questions.map((entry) => ({
+          selector: `foundit-q-${entry.questionNumber}`,
+          label: entry.question,
+          type: entry.type === "radio" ? "select" : "textarea",
+          required: true,
+          ...(entry.type === "radio" ? { options: ["Yes", "No"] } : { maxLength: FOUNDIT_TEXT_MAX }),
+        }));
+        const { resolved } = await resolveForm({ userId, source: "foundit", fields, profile, answers, job: jobInfo, draftEssays: true, log: resolveLog });
+        const out: Array<{ question: string; type: string; questionNumber: number; answer: string }> = [];
+        const pending: Array<{ key: string; label: string; type: string; options?: string[]; required: boolean }> = [];
+        for (const [index, entry] of questions.entries()) {
+          const field = fields[index];
+          const value = resolved.values.find((item) => item.selector === field.selector) ?? null;
+          const answer = value ? founditAnswer(entry.type, value.value) : null;
+          if (!answer) {
+            pending.push(resolved.pending.find((item) => item.label === field.label) ?? { key: customQuestionKey(field.label), label: field.label, type: field.type, options: field.options, required: true });
+            continue;
+          }
+          out.push({ question: entry.question, type: entry.type, questionNumber: entry.questionNumber, answer });
+          const item = { key: value!.key, label: value!.label, value: answer, source: value!.source, selector: field.selector, basis: value!.basis };
+          filled.push(item);
+          await writeEvent(applicationId, "fill", `Filled ${item.key}`, undefined, { key: item.key, source: item.source, selector: item.selector, ...(item.basis ? { basis: item.basis } : {}) } as Prisma.InputJsonValue);
+        }
+        if (pending.length > 0) {
+          // Foundit records nothing until the answers are sent: asked once, the next run sends Apply again and answers.
+          await setApp(applicationId, { status: "needs_input", attempt: application.attempt, pendingQuestions: pending as Prisma.InputJsonValue, fields: filled as Prisma.InputJsonValue });
+          await writeEvent(applicationId, "ask_user", "Foundit's screening asked something your agent could not answer");
+          void notifyNeedsInput(applicationId, "answers");
+          return;
+        }
+        asked += questions.length;
+        reply = await direct.step({ job: jobRef, answers: out });
+      }
+      read = readFounditReply(reply.status, reply.json);
+    }
+    const measured = { path: "foundit_direct", ms: Date.now() - direct.started, bytes: direct.bytes(), questions: asked, steps };
+    await writeEvent(applicationId, "diagnostic", `Foundit direct: ${(measured.ms / 1000).toFixed(1)} s, ${Math.round(measured.bytes / 1000)} kB through the proxy, ${asked} question(s); Foundit answered ${founditReplyShape(reply)}`.slice(0, 300), undefined, measured as Prisma.InputJsonValue);
+    const submitted = async (evidence: string) => {
+      await recordAfterSubmit(applicationId, { status: "submitted", submittedAt: new Date(), fields: filled as Prisma.InputJsonValue, pendingQuestions: [], error: null });
+      await writeEvent(applicationId, "submit", `Application submitted. Confirmation: ${evidence} (sent directly)`.slice(0, 300));
+      void trackSubmitted(applicationId);
+      if (!mock) void sendPush(userId, { title: `Sent to ${jobInfo.company}`, body: `Your agent sent your ${jobInfo.title} application on Foundit.`, url: `/applications/${applicationId}`, tag: `app-${applicationId}` }).catch(() => undefined);
+    };
+    switch (read.kind) {
+      case "sent":
+        return submitted(read.evidence);
+      case "already_applied": {
+        // After an Apply of ours (an earlier run's, this run's step, or this run's Apply whose answer was lost), Foundit
+        // recorded it: sent. Else the user's own.
+        const attempts = await db.applicationEvent.count({ where: { applicationId, type: SUBMIT_ATTEMPT } });
+        if (attempts > 1 || steps > 0 || direct.lostAnswers > 0) return submitted("Foundit says this job is applied after your agent's Apply");
+        await block(applicationId, "already_applied_on_site", "You had already applied to this job on Foundit yourself");
+        return;
+      }
+      case "company_site":
+        return fail("Foundit sends this job's applications to the company's own site. Apply there.");
+      case "profile_needed":
+        return fail(`Foundit wants your Foundit profile completed before it takes applications (${read.action}). Complete it on Foundit, then retry. Nothing was sent.`);
+      case "closed":
+        await db.job.update({ where: { id: job.id }, data: { closedAt: new Date() } }).catch(() => undefined);
+        return fail("This job is no longer open on Foundit");
+      case "signed_out":
+        return fail((await stopSite("needs_signin", "Foundit answered signed out")).message);
+      case "refused":
+        return fail((await stopSite("refused", read.detail)).message);
+      default: {
+        const uncertain = `Foundit's Apply was sent, then ${read.kind === "unclear" ? read.detail : "it answered in a way not read"}. It may have been sent; check Foundit's "Applied" list.`;
+        await writeEvent(applicationId, "verify", uncertain);
+        await recordAfterSubmit(applicationId, { status: "pending_verification", error: uncertain });
+        return;
+      }
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message.slice(0, 200) : "apply failed";
+    // No answer at all: sending Apply again is safe (Foundit answers DUPLICATE_APPLY if the first one went through).
+    if (error instanceof DirectTransient && attempt < maxAttempts) {
+      await writeEvent(applicationId, "retry", message);
+      await setApp(applicationId, { status: "queued", error: message });
+      await enqueueApply(applicationId, 20 * attempt);
+      return;
+    }
+    if (sent) {
+      const uncertain = `Foundit's Apply was sent, then: ${message}. It may have been sent; check Foundit's "Applied" list.`;
+      await writeEvent(applicationId, "verify", uncertain);
+      await recordAfterSubmit(applicationId, { status: "pending_verification", error: uncertain });
+      return;
+    }
+    await fail(message);
   } finally {
     await direct.close();
   }

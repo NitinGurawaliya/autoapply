@@ -67,7 +67,7 @@ function tunnel(proxyPort: number, host: string): Promise<Socket> {
   });
 }
 
-/** One request with Node's own http/https: through the forwarder's tunnel for https, direct otherwise (mock, "off"). */
+/** One request with Node's own http/https: through the forwarder's tunnel for https, direct otherwise (mock, "off"). Also scripts/foundit-v1-check.ts. */
 export async function call(url: string, init: { method: string; headers: Record<string, string>; body?: string }, proxyPort: number | null): Promise<Raw> {
   const target = new URL(url);
   const secure = target.protocol === "https:";

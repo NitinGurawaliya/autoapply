@@ -37,7 +37,9 @@ export function worthDetail(job: SiteListing) {
 export async function runSourceIngest(userId: string, site: Site, options: { log?: (line: string) => void } = {}): Promise<SourceIngestOutcome> {
   const log = options.log ?? ((line: string) => console.log(`source-ingest ${site} …${userId.slice(-6)}: ${line}`));
   const rules = sourceRules(site);
-  if (!rules) return { status: "skipped", reason: "no_rules" };
+  // A site with no reader (Foundit, F4) has no read through a user's account either.
+  const reader = driverOf(site).reader;
+  if (!rules || !reader) return { status: "skipped", reason: "no_rules" };
   if (!(await usableConnection(userId, site))) return { status: "skipped", reason: "not_connected" };
   if ((await runsToday(userId, site)) >= rules.runs_per_day) return { status: "skipped", reason: "daily_budget" };
   const profile = await db.profile.findUnique({ where: { userId }, select: { tracks: true, currentTitle: true, city: true, yearsExperience: true, skills: true, experience: true, resumeText: true, isTest: true } });
@@ -63,14 +65,14 @@ export async function runSourceIngest(userId: string, site: Site, options: { log
       return await finish();
     }
 
-    const searches = driver.reader.searchesFor({ tracks: tracksOf(profile), currentTitle: profile.currentTitle, city: profile.city, yearsExperience: profile.yearsExperience, skills: [...candidateShows(profile)] }, rules.searches_per_run);
+    const searches = reader.searchesFor({ tracks: tracksOf(profile), currentTitle: profile.currentTitle, city: profile.city, yearsExperience: profile.yearsExperience, skills: [...candidateShows(profile)] }, rules.searches_per_run);
     const found = new Map<string, SiteListing>();
     for (const search of searches) {
       counts.searches += 1;
       for (let pageNo = 1; pageNo <= rules.pages_per_search; pageNo += 1) {
         if (!(await stillConnected())) return await finish();
         await pause(rules.seconds_between_pages);
-        const read = await driver.reader.readSearch(session.page, driver.reader.searchUrl(search, pageNo, 7, "search"));
+        const read = await reader.readSearch(session.page, reader.searchUrl(search, pageNo, 7, "search"));
         counts.pages += 1;
         if (!read.ok) {
           if (read.stop === "error") {
@@ -81,10 +83,10 @@ export async function runSourceIngest(userId: string, site: Site, options: { log
           log(`stopped: ${read.detail}`);
           return await finish(found);
         }
-        const result = driver.reader.parseSearch(read.json);
+        const result = reader.parseSearch(read.json);
         for (const listing of result.listings) found.set(listing.externalId, listing);
         counts.listed += result.listings.length;
-        const more = result.listings.length + result.skipped >= driver.reader.pageSize && (result.total == null || pageNo * driver.reader.pageSize < result.total);
+        const more = result.listings.length + result.skipped >= reader.pageSize && (result.total == null || pageNo * reader.pageSize < result.total);
         if (!more) break;
         if (pageNo === rules.pages_per_search) budgetHit = true;
       }
@@ -100,14 +102,14 @@ export async function runSourceIngest(userId: string, site: Site, options: { log
     for (const job of wanted.slice(0, rules.details_per_run)) {
       if (!(await stillConnected())) return await finish(found);
       await pause(rules.seconds_between_pages);
-      const read = await driver.reader.readJob(session.page, job.applyUrl, job.externalId);
+      const read = await reader.readJob(session.page, job.applyUrl, job.externalId);
       if (!read.ok) {
         if (read.stop === "error") continue;
         stop = read.stop;
         log(`stopped: ${read.detail}`);
         return await finish(found);
       }
-      found.set(job.externalId, driver.reader.parseDetail(job, read.json));
+      found.set(job.externalId, reader.parseDetail(job, read.json));
       counts.details += 1;
     }
     return await finish(found);

@@ -6,6 +6,7 @@ import type { BucketInput } from "@/modules/jobs/fetchers/naukriBuckets";
 import type { SearchPage, SiteListing, SiteSearch } from "@/modules/jobs/fetchers/siteListing";
 import { plannerOf } from "@/modules/jobs/fetchers/siteSearches";
 import type { Site } from "@/modules/sources";
+import { enterLoginCode as founditEnterCode, onSignedInPage as founditOnSignedInPage, sendLoginCode as founditSendCode, waitForSignIn as founditWaitForSignIn } from "./foundit";
 import { hiristApply } from "./hiristApply";
 import { enterLoginCode as hiristEnterCode, readJob as hiristReadJob, readSearch as hiristReadSearch, sendLoginCode as hiristSendCode, waitForSignIn as hiristWaitForSignIn } from "./hirist";
 import { onSignedInPage, readJob, readSearch, waitForSignIn, type SignInResult } from "./naukri";
@@ -17,14 +18,8 @@ import type { SiteApply } from "./siteApply";
 export type { OtpStep } from "./naukriOtp";
 export type { SignInResult } from "./naukri";
 
-/**
- * One driver per signed-in portal (docs/hirist/TDD.md 4.1): what differs between Naukri and Hirist, behind one shape, so
- * the shared reader, a user's own read, the connect and the apply run loop stay one piece of code.
- */
-export type SiteDriver = {
-  site: Site;
-  label: string;
-  reader: {
+/** The site's signed-out reading (the shared reader, a user's own read). */
+export type SiteReader = {
     /** The site's public front page, as a visitor opens it (signed out). */
     frontUrl: string;
     /** Listings a full search page holds: a page with fewer is the last. */
@@ -41,7 +36,17 @@ export type SiteDriver = {
     emptySearch(read: { stop: PageStop; detail: string }): boolean;
     /** A user's searches, field first, at most `limit`. */
     searchesFor(input: BucketInput, limit: number): SiteSearch[];
-  };
+};
+
+/**
+ * One driver per signed-in portal (docs/hirist/TDD.md 4.1): what differs between Naukri and Hirist, behind one shape, so
+ * the shared reader, a user's own read, the connect and the apply run loop stay one piece of code.
+ */
+export type SiteDriver = {
+  site: Site;
+  label: string;
+  /** null while the site has no reader (Foundit, F4: a connection for applying only). */
+  reader: SiteReader | null;
   login: {
     /** What the user signs in with on the site's OTP page. */
     loginId: "mobile" | "mobile_or_email";
@@ -101,7 +106,17 @@ const hirist: SiteDriver = {
   apply: hiristApply,
 };
 
-const DRIVERS: Partial<Record<Site, SiteDriver>> = { naukri, hirist };
+// Foundit (F4, docs/foundit/TASKS.md#f4): the connect only. Its reader and its apply are later tasks (docs/foundit/TDD.md
+// 7, 13.6); until then a Foundit apply is blocked as not built (runner.ts runOnSite).
+const foundit: SiteDriver = {
+  site: "foundit",
+  label: "Foundit",
+  reader: null,
+  login: { loginId: "mobile", waitForSignIn: founditWaitForSignIn, onSignedInPage: founditOnSignedInPage, sendCode: founditSendCode, enterCode: founditEnterCode },
+  apply: null,
+};
+
+const DRIVERS: Partial<Record<Site, SiteDriver>> = { naukri, hirist, foundit };
 
 export function driverOf(site: Site): SiteDriver {
   const driver = DRIVERS[site];

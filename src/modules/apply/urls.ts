@@ -13,15 +13,15 @@ function appHosts() {
   return hosts;
 }
 
-// This app's own mock forms: Greenhouse's, Naukri's job page with its chat drawer (K4b, app/mock/naukri), and Hirist's job
-// and screening pages with its two APIs (H3, app/mock/hirist).
-const MOCK_PATHS = ["/mock/greenhouse", "/mock/naukri", "/mock/hirist"];
+// This app's own mock forms: Greenhouse's, Naukri's job page with its chat drawer (K4b, app/mock/naukri), and Foundit's
+// apply services (F5, app/mock/foundit), and Hirist's two APIs for its direct apply (H3, app/mock/hirist).
+const MOCK_PATHS = ["/mock/greenhouse", "/mock/naukri", "/mock/foundit", "/mock/hirist"];
 
-/** The signed-in site a mock job stands in for (its address is the mock Naukri or Hirist page), or null. */
-export function mockSiteOf(rawUrl: string): "naukri" | "hirist" | null {
+/** The signed-in site a mock job stands in for (its address is the mock Naukri page, or the mock Foundit or Hirist services), or null. */
+export function mockSiteOf(rawUrl: string): "naukri" | "foundit" | "hirist" | null {
   try {
     const path = new URL(rawUrl).pathname.replace(/\/$/, "");
-    return path === "/mock/naukri" ? "naukri" : path === "/mock/hirist" ? "hirist" : null;
+    return path === "/mock/naukri" ? "naukri" : path === "/mock/foundit" ? "foundit" : path === "/mock/hirist" ? "hirist" : null;
   } catch {
     return null;
   }

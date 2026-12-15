@@ -56,6 +56,8 @@ const BY_SITE: Record<Site, string[]> = {
   // From the K17 probe's own request list (27 Nov): Akamai's page-speed beacon (174 KB a page), Hirist's logs and audit
   // pings, its course ads and campaign banners, and iimjobs' billboard. Listings come from gladiator.hirist.tech, kept.
   hirist: ["*go-mpulse.net*", "*logs.hirist.tech*", "*audit-uba.hirist.tech*", "*lng-api.hirist.tech*", "*logs.hirist.com*", "*audit-uba.hirist.com*", "*lng-api.hirist.com*", "*billboard.iimjobs.com*", "*hirist-assets.s3*"],
+  // Foundit: its connect only (F4); its pages are not measured yet.
+  foundit: [],
 };
 // Never dropped, whatever the patterns say: reCAPTCHA, which the site may show.
 const NEVER = /^https:\/\/(www\.)?(google\.com|gstatic\.com|recaptcha\.net)\/recaptcha\//;
