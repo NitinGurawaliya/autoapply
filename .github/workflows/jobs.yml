@@ -76,6 +76,12 @@ env:
   # whose jobs are mostly there (9-11 Dec).
   ENABLE_NAUKRI: "1"
   ENABLE_NAUKRI_APPLY: "1"
+  # 16 Dec (owner): Hirist and Foundit the same way; only users connected to a site get its jobs (match.ts feedBoardsFor).
+  # The web app must carry the same values.
+  ENABLE_HIRIST: "1"
+  ENABLE_HIRIST_APPLY: "1"
+  ENABLE_FOUNDIT: "1"
+  ENABLE_FOUNDIT_APPLY: "1"
 
 jobs:
   discovery:
