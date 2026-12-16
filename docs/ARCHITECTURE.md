@@ -14,7 +14,7 @@ Read PRD.md first. This doc is the source of truth for structure, data model and
 
 | Layer | Choice | Why |
 |---|---|---|
-| Web | Next.js 16 (App Router; `proxy.ts` instead of middleware), TypeScript strict | UI + API in one deployable |
+| Web | Next.js 16 (App Router, no proxy or middleware; on Cloudflare Workers or Vercel, 6.30), TypeScript strict | UI + API in one deployable |
 | UI | Tailwind, shadcn/ui, Framer Motion, lucide-react | Fast, consistent |
 | DB | Postgres on Neon via Prisma (any Postgres later) | Serverless Postgres, pooled + direct URLs |
 | Queue | pg-boss (Postgres-backed job queue) | No Redis to run; same durability; swap to BullMQ later if needed |
@@ -38,7 +38,6 @@ wingman/
   prisma/schema.prisma
   prisma/seed.ts                 # seeds Company rows from prisma/companies.ts (source, slug, name, stage)
   src/
-    proxy.ts                     # Next.js 16 renamed middleware to proxy. Same redirects.
     app/
       (auth)/sign-in/page.tsx
       onboarding/resume|confirm|questions/page.tsx
@@ -558,7 +557,7 @@ Design: `docs/share/TDD.md`. A job's public page is `/j/<company>-<title>-<id>` 
 
 **Saved copies and crawlers (16 Dec, owner: "fix it").** Bots opening job pages (93,000 views in 4 days, none signed in) used up Vercel's 4 free compute hours and the host paused the site. Since then:
 - **Saved copies.** `/j/[slug]`, `/companies/[slug]`, `/companies/browse/[letter]` and `/search/[hub]` each have a `saved/page.tsx`: the same page, `force-static`, kept for a day. `next.config.ts` `beforeFiles` rewrites send a visitor with no session cookie there. A signed-in person, a filter or page number, and an in-app browser on a job page get the page built fresh. A copy holds nothing about a person. A job that closed since its copy was made is caught by Apply, which rebuilds the copy. A copy can be up to a day old.
-- **No proxy on public pages.** `proxy.ts`'s matcher leaves out `/j`, `/companies`, `/search`, `/blog`, `/privacy` and `/terms`; the switches are in `app/companies/layout.tsx`, `app/search/layout.tsx` and the job page's loader.
+- **No proxy** (none at all since 17 Dec, 6.30). The switches are in `app/companies/layout.tsx`, `app/search/layout.tsx` and the job page's loader.
 - **One address per job.** Our own links carry their source after the # (`#co`, `#sr`), not as `?s=`, and job and company links in lists are not prefetched. `?s=` stays for links people share.
 - **Crawlers.** `robots.ts` opens these pages to Google, Bing, DuckDuckGo, Apple and the link-preview bots only, and filters to none of the search engines; every other crawler gets the landing page, the blog and the legal pages. A bot that ignores robots.txt needs the host's firewall (docs/DEPLOY.md).
 - **Limit of this:** a copy saves the second visit on, not the first, and these bots opened each job about 1.7 times. A crawler walking every job still builds each once a day at most.
@@ -638,6 +637,19 @@ Design `docs/companies/TDD.md`, tasks `docs/companies/TASKS.md` (C1-C6), UI `des
 - `Employer.privateJobs`: the employer's open Naukri jobs, kept by `refreshEmployerCounts` with the public counts. The directory (`/companies`, `/companies/browse/[letter]`, 300 to a page) lists every employer with `openJobs + privateJobs > 0` by name, logo and count; the company box asks `/api/companies/suggest` (trigram, CDN-cached 5 minutes).
 - Speed (C2): a signed-out company page's data and its route answer are kept 10 minutes per server instance, the directory's reads an hour; signed in, the match comes only from verdicts already made (`employerFits` `cachedOnly`, 2 s budget), and the model judges the rest after the response (`after()`), so no request waits on it.
 - The prisma client is not regenerated on a machine whose worker shares `node_modules` while it runs: the new table and column are read and written with raw SQL.
+
+### 6.30 The web app on Cloudflare Workers (CF1, owner, 17 Dec: Vercel Pro is too expensive)
+
+The web app is built for Cloudflare Workers by `@opennextjs/cloudflare` (`open-next.config.ts`, `wrangler.jsonc`); the workers, the queue and Neon stay as they are. The same code still runs on Vercel and in `next dev`. Steps: docs/DEPLOY.md 3b.
+
+- **A connection belongs to one request.** Workers may not use a connection another request opened. `lib/cloudflare.ts perRequest` gives each request its own pool of at most four, over Hyperdrive, which keeps the real connections to Neon open; `db` (`lib/db.ts`) stays one import and hands each call to the running request's client. In Node (worker, `next dev`, Vercel) `db` is the plain client it always was. Hyperdrive's own query cache must be off, or a page can show answers up to a minute old.
+- **The queue only sends.** On Workers `getBoss` (`lib/queue.ts`) is made per request over the same pool, without creating queues or running maintenance: the worker process does both.
+- **No files at run time.** `config/rules.json` is imported, not read. The blog and legal pages are built with the site.
+- **Resumes** are read with `unpdf` (the same pdf.js, without the native canvas Workers cannot load); everywhere else `pdf-parse` as before.
+- **No proxy.** `proxy.ts` is gone (Workers' support for it is experimental and it read the session a second time on every page). Every page already checked its user; "/" and /sign-in send a signed-in user on (`homePath`), pages that need a profile send a user without one to the resume step, `app/mock/layout.tsx` is the mock pages' 404. The shell's poll (`api/applications/summary`) renews the session cookie (`lib/phone-session.ts renewSessionCookie`), which the proxy used to do.
+- **Saved pages** (6.23) live in R2 with a copy near the visitor; a Durable Object rebuilds one page at a time and D1 remembers what `revalidatePath` dropped. They are answered before the Next.js server starts.
+- **The visitor's address** comes from `cf-connecting-ip` only (`lib/cloudflare.ts clientAddress`): the first `x-forwarded-for` hop there is whatever the visitor sent.
+- **Cost.** Workers Paid, $5 a month, includes 10 million requests and 30 million ms of computing. Measured on a laptop in Cloudflare's local runtime: about 40 ms for a saved page, 70 ms for the landing page, 90-180 ms for a page built fresh. The free plan allows 10 ms a request, so it does not fit.
 
 ## 7. Governance (`config/rules.json` + `modules/governance/rules.ts`)
 

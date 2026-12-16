@@ -17,6 +17,7 @@ export default async function ProPage({ searchParams }: { searchParams: Promise<
   if (!proPlanOn()) notFound();
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in");
+  if (!user.hasProfile) redirect("/onboarding/resume");
   const { state } = await searchParams;
   const view = await billingView(user.id);
   const hinted: ReturnState = STATES.includes(state as ReturnState) ? (state as ReturnState) : state === undefined ? "pay" : "closed";

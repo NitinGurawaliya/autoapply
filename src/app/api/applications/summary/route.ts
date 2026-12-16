@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { renewSessionCookie } from "@/lib/phone-session";
 import { dailySent, dailyUsage } from "@/modules/governance";
 
 export const dynamic = "force-dynamic";
@@ -78,7 +79,7 @@ export async function GET(request: Request) {
   const promptByApp = new Map<string, string>();
   for (const prompt of prompts) if (!promptByApp.has(prompt.applicationId)) promptByApp.set(prompt.applicationId, prompt.id);
 
-  return NextResponse.json(
+  const response = NextResponse.json(
     {
       waiting: waiting.map((application) => {
         const job = jobById.get(application.jobId);
@@ -99,4 +100,5 @@ export async function GET(request: Request) {
     },
     { headers: { "Cache-Control": "no-store" } },
   );
+  return renewSessionCookie(request, response);
 }

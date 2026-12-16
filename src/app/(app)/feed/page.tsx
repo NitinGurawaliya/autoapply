@@ -128,6 +128,7 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
     if (guestOnboardingEnabled() && (await currentGuest())) return <GuestFeed />;
     redirect("/sign-in");
   }
+  if (!user.hasProfile) redirect("/onboarding/resume");
   const params = await searchParams;
   if (allJobsOn() && one(params.mode) === "all") return <AllJobs userId={user.id} params={params} />;
   const filters = parseFeedFilters({

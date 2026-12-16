@@ -14,7 +14,7 @@ export default async function MatchesPage() {
   if (!proPlanOn()) notFound();
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in");
-  if (!user.hasProfile) redirect("/onboarding");
+  if (!user.hasProfile) redirect("/onboarding/resume");
   const [{ plan }, matches] = await Promise.all([planOf(user.id), proMatches(user.id, 100)]);
   if (plan === "pro") redirect("/feed");
   return <AllMatches matches={matches} freePerDay={loadRules().free_applies_per_day} />;

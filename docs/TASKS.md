@@ -465,3 +465,8 @@ Design: [docs/companies/TDD.md](companies/TDD.md). Tasks: [docs/companies/TASKS.
 - [x] [C4 — The A–Z directory](companies/TASKS.md#c4)
 - [x] [C5 — The company page, rebuilt](companies/TASKS.md#c5)
 - [x] [C6 — One flow across feed, search and companies](companies/TASKS.md#c6)
+
+## Phase CF: the web app on Cloudflare
+
+- [x] [CF1 — The web app runs on Cloudflare's runtime](tasks/13-cloudflare.md#cf1)
+- [ ] [CF2 — Live on Cloudflare](tasks/13-cloudflare.md#cf2)

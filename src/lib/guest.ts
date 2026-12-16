@@ -1,5 +1,6 @@
 import { cookies, headers } from "next/headers";
 import type { NextResponse } from "next/server";
+import { clientAddress, onWorkers } from "@/lib/cloudflare";
 import { db } from "@/lib/db";
 import { claimIntentValid, GOOGLE_INTENT_SECONDS, googleIntentOk, guestTokenHash, newClaimIntent } from "@/modules/guest/token";
 
@@ -16,7 +17,7 @@ export function guestCookieName(secure: boolean) {
   return `${secure ? "__Secure-" : ""}wm_guest`;
 }
 
-/** Whether the journey's signed-out upload is on (lib/guest-gate.ts: env only, for the proxy too). */
+/** Whether the journey's signed-out upload is on (lib/guest-gate.ts: env only). */
 export { guestOnboardingEnabled } from "./guest-gate";
 
 export function setGuestCookie(response: NextResponse, token: string, secure: boolean) {
@@ -109,7 +110,8 @@ export function sameOrigin(req: Request) {
 }
 
 /**
- * The client's address, or null; hashed with addressKey (by its IPv6 /64) before it is used anywhere. Only on Vercel, whose
+ * The client's address, or null; hashed with addressKey (by its IPv6 /64) before it is used anywhere. On Cloudflare its
+ * own header (lib/cloudflare.ts); else only on Vercel, whose
  * edge sets x-real-ip and the first x-forwarded-for hop itself (security review, 12 Dec); anywhere else the headers are the
  * client's own words, so the address is null and every upload counts against the one shared key (TRUST_PROXY_HEADERS=1
  * for a host behind a proxy that overwrites them). A route handler has no socket address to fall back on.
@@ -120,6 +122,7 @@ export function requestAddress(req: Request) {
 
 /** The same, from a server action's or a page's headers(). */
 export function addressFromHeaders(headers: Headers) {
+  if (onWorkers) return clientAddress(headers);
   if (process.env.VERCEL !== "1" && process.env.TRUST_PROXY_HEADERS !== "1") return null;
   return headers.get("x-real-ip")?.trim() || headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
 }

@@ -16,8 +16,8 @@ import { currentGuest, guestOnboardingEnabled } from "@/lib/guest";
 export default async function ApplicationsLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
   if (!user) {
-    // D5 guest feed: a guest has sent nothing yet; the way to start is the same sign-in sheet (the proxy keeps a guest
-    // off every application's own page).
+    // D5 guest feed: a guest has sent nothing yet; the way to start is the same sign-in sheet (an application's own page
+    // asks for an account).
     if (!guestOnboardingEnabled() || !(await currentGuest())) redirect("/sign-in");
     return (
       <>

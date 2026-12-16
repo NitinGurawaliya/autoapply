@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 /**
  * The share-link funnel (Phase U7, docs/share/TDD.md 4.2 and 4.7). One row per visitor, job and step, written at most
  * once (a unique key). A write never throws and never holds a page: callers run it in `after()`, the worker awaits it
- * with nothing depending on it. No personal data: the visitor id is random (the `sa_vid` cookie, set by the proxy on
+ * with nothing depending on it. No personal data: the visitor id is random (the `sa_vid` cookie, set by the browser on
  * share pages); the user id joins once they sign in.
  */
 

@@ -83,8 +83,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Toaster />
           </ReducedMotion>
         </ThemeProvider>
-        {/* Vercel Web Analytics (owner, 12 Dec): cookieless page views only; no custom events, nothing personal. */}
-        <Analytics />
+        {/* Vercel Web Analytics (owner, 12 Dec): cookieless page views only; no custom events, nothing personal.
+            Its script is served by Vercel, so not on another host. */}
+        {process.env.VERCEL === "1" ? <Analytics /> : null}
       </body>
     </html>
   );

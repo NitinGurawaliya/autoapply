@@ -63,6 +63,7 @@ async function MoreAtEmployer({ userId, jobId, employer }: { userId: string; job
 export default async function JobPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Query> }) {
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in");
+  if (!user.hasProfile) redirect("/onboarding/resume");
   const [{ id }, query] = await Promise.all([params, searchParams]);
 
   const filters = parseFeedFilters(Object.fromEntries(FEED_PARAMS.map((key) => [key, one(query[key])])));

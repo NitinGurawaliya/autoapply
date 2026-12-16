@@ -78,7 +78,7 @@ export function WhatsAppStart({ lead = false, className, children = "Start on Wh
 
 /**
  * With the guest upload on (D5), the resume comes first, signed out; else the sign-in, which goes on to it. `from=site`
- * lets the proxy send a signed-in user with a profile to the feed instead of the replace-resume page.
+ * lets that page send a signed-in user with a profile to the feed instead of the replace-resume page.
  */
 const startHref = () => (guestOnboardingEnabled() ? "/onboarding/resume?from=site" : "/sign-in");
 

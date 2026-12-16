@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { upsert } from "@/modules/answers";
+import { onWorkers } from "@/lib/cloudflare";
 import { callJson } from "@/lib/llm";
 import { db } from "@/lib/db";
 import { forgetFeed } from "@/lib/feed-cache";
@@ -44,6 +45,12 @@ export function yearsFromRoles(roles: Array<{ start: string | null; end: string 
 let workerReady = false;
 
 async function extractText(bytes: Uint8Array) {
+  // Cloudflare cannot load pdf-parse's native canvas: the same pdf.js, built to run without one (lib/cloudflare.ts).
+  if (onWorkers) {
+    const { extractText: read, getDocumentProxy } = await import("unpdf");
+    const { text } = await read(await getDocumentProxy(bytes.slice()), { mergePages: false });
+    return text.join("\n\n").slice(0, 20000);
+  }
   // pdf-parse 2 on serverless hosts (Vercel): the worker module is loaded first and handed to the parser inline, and
   // its canvas factory is passed, or the parse fails there ("fake worker", "DOMMatrix") while it works locally.
   const worker = (await import("pdf-parse/worker")) as unknown as PdfWorkerModule;

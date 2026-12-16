@@ -1,20 +1,20 @@
 import type { Metadata } from "next";
 import { unstable_cache } from "next/cache";
-import { existsSync } from "node:fs";
-import path from "node:path";
+import { redirect } from "next/navigation";
 import { JsonLd } from "@/components/patterns/json-ld";
 import { JobsStart, SiteFooter, SiteHeader, Wrap } from "@/components/site/chrome";
 import { HeroScene } from "@/components/site/hero-deck";
 import { StatusMark } from "@/components/ui/marks";
 import { MoodFace, StartsMood } from "@/components/site/motion";
 import { Boards, Close, Demo, Features, Hiring, HowItWorks, InCharge, Numbers, PhotoCredit, Questions, WhatsAppSection } from "@/components/site/landing";
+import { getCurrentUser, homePath } from "@/lib/auth";
 import { absoluteUrl } from "@/lib/job-slug";
 import { WHATSAPP_QR_FOR, whatsappDisplay, whatsappStartUrl } from "@/lib/site";
 import { letterCounts, topEmployers } from "@/modules/jobs/employer-pages";
 import { landingStats } from "@/modules/landing";
 
-// "/" for a signed-out visitor (design/journey.html Landing, docs/tasks/12-journey.md D3; first built in L1). The proxy sends a signed-in user to
-// the feed or to onboarding before this renders. Everything counted here is read from our own tables and kept for
+// "/" for a signed-out visitor (design/journey.html Landing, docs/tasks/12-journey.md D3; first built in L1). A signed-in user is sent on to
+// the feed or to onboarding. Everything counted here is read from our own tables and kept for
 // ten minutes, so a busy page costs the database four small queries every ten minutes, not every visit.
 
 export const dynamic = "force-dynamic";
@@ -40,11 +40,13 @@ const landingData = unstable_cache(
 );
 
 export default async function LandingPage() {
+  const user = await getCurrentUser();
+  if (user) redirect(homePath(user));
   const { stats, employers, companies } = await landingData();
   const minutes = Math.max(1, Math.round((stats.medianSeconds ?? 180) / 60));
   const count = (n: number) => n.toLocaleString("en-IN");
-  // The scan code is a file drawn for one link (lib/site.ts): shown only while it is there and still the right one.
-  const qr = whatsappStartUrl() === WHATSAPP_QR_FOR && existsSync(path.join(process.cwd(), "public", "whatsapp-qr.svg"));
+  // The scan code (public/whatsapp-qr.svg) is a file drawn for one link (lib/site.ts): shown only while it is the right one.
+  const qr = whatsappStartUrl() === WHATSAPP_QR_FOR;
 
   return (
     <>

@@ -1,5 +1,6 @@
 import { PgBoss } from "pg-boss";
-import { db, loadEnvFile } from "@/lib/db";
+import { onWorkers, perRequest } from "@/lib/cloudflare";
+import { db, loadEnvFile, requestPool } from "@/lib/db";
 import { SITES } from "@/modules/sources/sites";
 
 loadEnvFile();
@@ -89,10 +90,17 @@ async function ensureQueue(boss: PgBoss, name: string, options?: Parameters<PgBo
 const global = globalThis as unknown as { wingmanBoss?: Promise<PgBoss> };
 
 /**
+ * The queue on Cloudflare (lib/cloudflare.ts): one per request, over the request's own connections. It only sends;
+ * the worker makes the queues and runs the maintenance, so nothing is checked or created here.
+ */
+const requestBoss = perRequest(() => new PgBoss({ db: { executeSql: (text, values) => requestPool().query(text, values) }, migrate: false, supervise: false, schedule: false }).start());
+
+/**
  * The queue. `role: "worker"` (src/worker) also runs pg-boss's maintenance and schedules; the web app only sends jobs,
  * so it starts without either. Queues are checked in parallel, once per process.
  */
 export function getBoss(role: "web" | "worker" = "web") {
+  if (onWorkers) return requestBoss();
   if (!global.wingmanBoss) {
     const connectionString = process.env.DIRECT_URL;
     if (!connectionString) throw new Error("DIRECT_URL is not set");

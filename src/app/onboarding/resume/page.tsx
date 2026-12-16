@@ -9,8 +9,11 @@ import { intentJob } from "@/modules/share";
 import { businessChatUrl, whatsappOnboardingEnabled } from "@/modules/whatsapp";
 import { ResumeUploadForm } from "./upload-form";
 
-export default async function ResumePage() {
+export default async function ResumePage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
   const user = await getCurrentUser();
+  // The public site's "See jobs that fit me" (components/site, from=site): for a user who already has a profile it means
+  // the feed, not the replace-resume page. Without a profile it stays the resume step, as for everyone else.
+  if (user?.hasProfile && (await searchParams).from === "site") redirect("/feed");
   // D5 (docs/journey/TDD.md 4.4, 4.5): signed out, the resume comes first. A guest back within the day goes on to "This
   // is you?" with its fixes kept; a cookie that finds nobody (deleted after a day) starts from zero, and says so.
   const guestFlow = !user && guestOnboardingEnabled();

@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { signIn } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { getCurrentUser, homePath, signIn } from "@/lib/auth";
 import { googleMoveOpen } from "@/lib/google-move";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -18,6 +19,8 @@ const LINK_ERRORS: Record<string, string> = {
 };
 
 export default async function SignInPage({ searchParams }: { searchParams: Promise<{ link?: string; linkError?: string }> }) {
+  const user = await getCurrentUser();
+  if (user) redirect(homePath(user));
   const seen = (await cookies()).get(SPLASH_COOKIE)?.value === "1";
   const { link, linkError } = await searchParams;
   // Y11: the one-time link `app` sends in the chat. A button posts it, so a link scanner opening the page never spends it.

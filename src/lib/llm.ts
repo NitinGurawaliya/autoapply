@@ -1,6 +1,7 @@
 import { createHash, createSign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { z } from "zod";
+import { onWorkers } from "@/lib/cloudflare";
 import { db } from "@/lib/db";
 
 /**
@@ -159,7 +160,8 @@ let backgroundRunning = 0;
 const backgroundWaiting: Array<() => void> = [];
 
 async function inLane<T>(lane: LlmLane, run: () => Promise<T>): Promise<T> {
-  if (lane !== "background") return run();
+  // Not on Cloudflare: a request stopped there never hands its slot back, and each one is alone with its own calls.
+  if (lane !== "background" || onWorkers) return run();
   const cap = envInt("LLM_BACKGROUND_CONCURRENT", 6);
   // A finishing call hands its slot straight to the next waiter, so a new caller can never slip in between.
   if (backgroundRunning >= cap) await new Promise<void>((resolve) => backgroundWaiting.push(resolve));

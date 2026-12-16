@@ -17,6 +17,7 @@ const optionsSchema = z.array(z.string()).nullable().catch(null);
 export default async function GapsPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in");
+  if (!user.hasProfile) redirect("/onboarding/resume");
   const [scan, gaps] = await Promise.all([
     db.feedScan.findUnique({ where: { userId: user.id } }),
     db.feedGap.findMany({ where: { userId: user.id }, orderBy: [{ jobs: "desc" }, { label: "asc" }] }),

@@ -22,8 +22,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await getCurrentUser();
   if (!user) {
     // D5 guest feed (docs/journey/TDD.md 4.5 step 6, 5): a guest gets the same nav and column, Sign in in the profile's
-    // place, and the one sign-in sheet. No poller, no notifier: a guest has no applications. The proxy lets a guest reach
-    // /feed and /applications only; every other page here still asks for an account.
+    // place, and the one sign-in sheet. No poller, no notifier: a guest has no applications. Only /feed and
+    // /applications have something for a guest; every other page here still asks for an account.
     if (!guestOnboardingEnabled() || !(await currentGuest())) redirect("/sign-in");
     return (
       <ShellProvider value={{ name: null, email: "", signOut: null, companies: companyPagesEnabled(), search: searchPagesEnabled() }}>

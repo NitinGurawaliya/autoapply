@@ -7,6 +7,7 @@ import { AnswersManager } from "./answers-manager";
 export default async function AnswersPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in");
+  if (!user.hasProfile) redirect("/onboarding/resume");
   const rows = await getAll(user.id);
   return (
     <>

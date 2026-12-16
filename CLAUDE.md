@@ -54,7 +54,7 @@ Agents: one session per task, fresh context each time (the entry carries everyth
 
 ## Stack (do not swap)
 
-Next.js 16 App Router (`src/proxy.ts`, not middleware) · TypeScript strict · Tailwind + shadcn/ui · Framer Motion · Prisma + Postgres (Neon) · pg-boss · Playwright (Chromium) · Auth.js v5 + Google · `lib/storage.ts` (Postgres FileBlob driver; S3 later) · OpenAI Chat Completions (`gpt-4o-mini`, `OPENAI_MODEL` to override), or Gemini with `LLM_PROVIDER=gemini` (ARCHITECTURE §8; embeddings stay on OpenAI) · Zod · pdf-parse · tsx.
+Next.js 16 App Router (no proxy or middleware; ARCHITECTURE §6.30) · Cloudflare Workers through `@opennextjs/cloudflare` · TypeScript strict · Tailwind + shadcn/ui · Framer Motion · Prisma + Postgres (Neon) · pg-boss · Playwright (Chromium) · Auth.js v5 + Google · `lib/storage.ts` (Postgres FileBlob driver; S3 later) · OpenAI Chat Completions (`gpt-4o-mini`, `OPENAI_MODEL` to override), or Gemini with `LLM_PROVIDER=gemini` (ARCHITECTURE §8; embeddings stay on OpenAI) · Zod · pdf-parse · tsx.
 
 ## Commands
 

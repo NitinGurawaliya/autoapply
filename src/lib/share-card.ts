@@ -21,7 +21,7 @@ type Font = { name: string; data: ArrayBuffer; weight: 500 | 600; style: "normal
 
 // Google Fonts answers a client that does not ask for woff2 with TTF files, the format ImageResponse reads.
 const CSS_URL = "https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;600";
-let fonts: Promise<Font[]> | null = null;
+let fonts: Font[] | null = null;
 
 async function fetchFonts(): Promise<Font[]> {
   const css = await (await fetch(CSS_URL, { signal: AbortSignal.timeout(4000) })).text();
@@ -39,12 +39,10 @@ async function fetchFonts(): Promise<Font[]> {
 }
 
 /** Schibsted Grotesk 500 and 600, fetched once per process; an empty list (ImageResponse's own font) when offline. */
-export function cardFonts(): Promise<Font[]> {
-  fonts ??= fetchFonts().catch(() => {
-    fonts = null;
-    return [];
-  });
-  return fonts;
+export async function cardFonts(): Promise<Font[]> {
+  // The files are kept, not the promise: on Cloudflare a fetch one request started can end with that request.
+  fonts ??= await fetchFonts().catch(() => null);
+  return fonts ?? [];
 }
 
 /** The company logo as a data URL ImageResponse can draw (PNG, JPEG, SVG), or null: the tile then shows initials. */

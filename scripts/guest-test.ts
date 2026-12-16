@@ -331,13 +331,12 @@ async function main() {
       check("guest feed: a guest's right swipe is refused, nothing saved, no application", !right.ok && right.error === "sign_in_required" && rows[0] === 0 && rows[1] === 0, JSON.stringify({ right, rows }));
       const guestRoute = readFileSync("src/app/api/guest/swipes/route.ts", "utf8");
       const guestModule = readFileSync("src/modules/guest/swipes.ts", "utf8");
-      const proxy = readFileSync("src/proxy.ts", "utf8");
+      const applicationPage = readFileSync("src/app/(app)/applications/[id]/page.tsx", "utf8");
       check(
-        "guest feed: no guest route reaches the apply path; the proxy opens /feed and /applications only, nothing under them",
+        "guest feed: no guest route reaches the apply path; a guest gets /feed and /applications only, nothing under them",
         !/swipeRight|modules\/apply/.test(guestRoute + guestModule) &&
           /direction === "right"\) return NextResponse\.json\(\{ error: "sign_in_required" \}, \{ status: 403 \}\)/.test(guestRoute) &&
-          /pathname === "\/feed" \|\| pathname === "\/applications"\)\) return NextResponse\.next\(\)/.test(proxy) &&
-          !/startsWith\("\/(feed|applications)/.test(proxy),
+          /if \(!user\) redirect\("\/sign-in"\)/.test(applicationPage),
       );
 
       // Claimed into a new number: the guest is the account, so its skips are the account's.

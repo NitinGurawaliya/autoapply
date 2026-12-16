@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import rulesFile from "../../../config/rules.json";
 import { realEmail } from "@/lib/placeholder-email";
 import { z } from "zod";
 import { writeEvent } from "./audit";
@@ -118,8 +118,7 @@ let cached: Rules | null = null;
 
 export function loadRules(): Rules {
   if (cached) return cached;
-  const raw = readFileSync("config/rules.json", "utf8");
-  cached = rulesSchema.parse(JSON.parse(raw));
+  cached = rulesSchema.parse(rulesFile);
   return cached;
 }
 

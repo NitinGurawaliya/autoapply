@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
+import { clientAddress } from "@/lib/cloudflare";
 import { phoneSignInEnabled, sendLinkCode } from "@/modules/whatsapp";
 
 // Y12 (docs/whatsapp-onboarding/TDD.md 4.5 S4, 6): a signed-in user adds their number: a code (purpose `link`) to it on
@@ -16,7 +17,7 @@ export async function POST(req: Request) {
   if (!phoneSignInEnabled()) return NextResponse.json({ error: "code_unavailable" }, { status: 503 });
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "invalid_number" }, { status: 400 });
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
+  const ip = clientAddress(req.headers);
   const result = await sendLinkCode(user.id, parsed.data.phone, ip);
   if (result.ok) return NextResponse.json({ sent: true, resendIn: result.resendIn });
   if (result.error === "number_in_use") return NextResponse.json({ error: "number_in_use" }, { status: 409 });

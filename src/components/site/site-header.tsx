@@ -41,7 +41,7 @@ export function SiteHeader() {
         <Link href="/sign-in" className="hidden type-body hover:text-foreground md:inline">
           Sign in
         </Link>
-        {/* The resume first, signed out (owner, D5); "Sign in" beside it stays for returning users. from=site: the proxy
+        {/* The resume first, signed out (owner, D5); "Sign in" beside it stays for returning users. from=site: that page
             sends a signed-in user with a profile to the feed. */}
         <Link
           href={guestOnboardingEnabled() ? "/onboarding/resume?from=site" : "/sign-in"}

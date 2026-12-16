@@ -5,6 +5,7 @@ import Link from "next/link";
 import { PublicNav } from "@/components/site/public-nav";
 import { applyFromShare } from "@/app/j/[slug]/actions";
 import { getCurrentUser } from "@/lib/auth";
+import { clientAddress } from "@/lib/cloudflare";
 import { departmentLabel } from "@/lib/department";
 import { JsonLd } from "@/components/patterns/json-ld";
 import { absoluteUrl, jobPath } from "@/lib/job-slug";
@@ -88,7 +89,7 @@ function clockIn(seconds: number) {
 /** The address to count a signed-out visitor's searches against: hashed, never stored as it is. */
 async function visitorKey() {
   const list = await headers();
-  const address = (list.get("x-forwarded-for") ?? "").split(",")[0].trim() || list.get("x-real-ip") || "local";
+  const address = clientAddress(list) || list.get("x-real-ip") || "local";
   return createHash("sha256").update(address).digest("hex").slice(0, 16);
 }
 

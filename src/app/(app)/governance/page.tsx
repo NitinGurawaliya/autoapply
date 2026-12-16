@@ -33,6 +33,7 @@ const row = "flex flex-col gap-1 border-t border-line py-3 first:border-t-0";
 export default async function GovernancePage() {
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in");
+  if (!user.hasProfile) redirect("/onboarding/resume");
   const [overview, plan] = await Promise.all([
     governanceOverview(user.id),
     // As the feed's DailyUsage: with Pro switched on, a Free user's cap is the free allowance.

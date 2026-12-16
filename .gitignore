@@ -55,3 +55,8 @@ downloaded_files/
 
 # /brag render scratch (frames, stems, stills); brag.mp4, brag.jpg and the plan stay
 brag-output*/work/
+
+# Cloudflare build (docs/DEPLOY.md 3b)
+.open-next/
+.wrangler/
+.dev.vars*

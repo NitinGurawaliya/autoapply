@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
+import { clientAddress } from "@/lib/cloudflare";
 import { maskPhone, phoneSignInEnabled, sendChangeCode, verifyChangeCode } from "@/modules/whatsapp";
 
 // Y16 (docs/whatsapp-onboarding/TDD.md 4.5 S6, 6): Change number. `{ phone }` sends a code to the new number (purpose
@@ -28,7 +29,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: result.error, ...(result.triesLeft !== undefined ? { triesLeft: result.triesLeft } : {}) }, { status: 400 });
   }
 
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
+  const ip = clientAddress(req.headers);
   const result = await sendChangeCode(user.id, phone, ip);
   if (result.ok) return NextResponse.json({ sent: true, resendIn: result.resendIn });
   if (result.error === "number_in_use") return NextResponse.json({ error: "number_in_use" }, { status: 409 });

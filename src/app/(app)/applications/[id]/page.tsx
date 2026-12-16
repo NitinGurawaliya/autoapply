@@ -123,6 +123,7 @@ function trustText(sources: string[]) {
 export default async function ApplicationPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ debug?: string; from?: string }> }) {
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in");
+  if (!user.hasProfile) redirect("/onboarding/resume");
   const { id } = await params;
   // The raw audit log is for the operator only (ADMIN_EMAILS) and only on ?debug=1 (24 Oct, owner).
   const query = await searchParams;

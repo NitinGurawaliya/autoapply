@@ -16,6 +16,6 @@ export async function POST(req: Request) {
   const spent = await spendChatSignInLink(token);
   if (!spent.ok) return back(spent.error);
   const session = await createSession(spent.userId, { secure: isSecureRequest(req) });
-  // "/" sends the user on: the feed, or onboarding without a profile (the proxy).
+  // "/" sends the user on: the feed, or onboarding without a profile.
   return setSessionCookie(NextResponse.redirect(new URL("/", base), 303), session);
 }

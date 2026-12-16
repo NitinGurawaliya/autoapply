@@ -1,4 +1,4 @@
-# DEPLOY — Wingman (web on Vercel, worker on a container host)
+# DEPLOY — Wingman (web on Vercel or Cloudflare, worker on a container host)
 
 Two services, one database:
 
@@ -66,6 +66,23 @@ In Google Cloud Console, edit your OAuth client:
 3. Deploy. Check: `/sign-in` loads, Google sign-in returns to `/onboarding/resume`, resume upload parses.
 4. The worker's settings (`APPLY_CONCURRENCY`, `STEALTHY_*`) are not needed on Vercel.
 5. Resumes are stored in Postgres (`FileBlob`). Vercel limits request bodies to about 4.5 MB, which is fine for resumes.
+
+## 3b. Web on Cloudflare Workers (instead of Vercel, 17 Dec)
+
+Design: ARCHITECTURE 6.30. Needs the Workers Paid plan ($5 a month): the free plan's 10 ms a request is too little.
+
+1. `npx wrangler login` (the owner's Cloudflare account).
+2. Make the pieces once and put the two ids in `wrangler.jsonc`:
+   - `npx wrangler r2 bucket create wingman-pages`
+   - `npx wrangler d1 create wingman-tags` (its `database_id`)
+   - `npx wrangler hyperdrive create wingman-db --connection-string "<DIRECT_URL>" --caching-disabled` (its `id`). Caching off matters: with it on a page can show answers up to a minute old.
+3. Secrets: the same names and values as on Vercel, without `DATABASE_URL` and `DIRECT_URL` (Hyperdrive has the database). `npx wrangler secret bulk <file>`, then delete the file.
+4. Build from a checkout with **no `.env` file**: the build copies every `.env*` it finds into what is uploaded. The switches and `NEXT_PUBLIC_*` values the built pages show (`COMPANY_PAGES`, `SEARCH_PAGES`, `SHARE_LINKS`, `GUEST_ONBOARDING`, `PHONE_SIGNIN`, `APP_URL`) must be set in the shell that builds.
+5. `npm run cf:deploy`. It answers on `https://wingman.<account>.workers.dev`. Try it there first: add that address to the Google sign-in client (step 2) and to `SOURCE_STREAM_ORIGINS` on the worker that streams sign-ins.
+6. Move the domain: add the site in Cloudflare, change the nameservers at Namecheap, then give the Worker `fuckjobboards.mom` and `www` as custom domains. Until then the domain still points at Vercel.
+7. Turn on Security > Bots > block AI bots. Leave Bot Fight Mode off until WhatsApp's calls to `/api/whatsapp/webhook` are seen to pass.
+
+On a laptop: `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=<DIRECT_URL> npm run cf:preview` runs the built app in Cloudflare's own runtime.
 
 ## 4. Worker (Docker on Railway / Fly / a VM)
 

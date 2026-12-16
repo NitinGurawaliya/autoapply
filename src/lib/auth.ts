@@ -11,7 +11,7 @@ declare module "next-auth" {
   interface Session {
     user: {
       id: string;
-      /** Whether onboarding saved a profile; the proxy routes on it without a query of its own. */
+      /** Whether onboarding saved a profile; pages route on it without a query of their own. */
       hasProfile: boolean;
     } & DefaultSession["user"];
   }
@@ -35,8 +35,8 @@ const adapter = PrismaAdapter(db as unknown as PrismaClient);
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: {
     ...adapter,
-    // Every request reads its session once; the same query also says whether the user has a profile, so neither
-    // the proxy nor the page needs another round trip for the user or the profile (~250 ms each from India).
+    // Every request reads its session once; the same query also says whether the user has a profile, so no
+    // page needs another round trip for the user or the profile (~250 ms each from India).
     // One SQL join: Prisma's include would be three round trips (session, then user, then profile).
     async getSessionAndUser(sessionToken) {
       const rows = await db.$queryRaw<SessionRow[]>`
@@ -75,3 +75,6 @@ export const getCurrentUser = cache(async () => {
   if (!session?.user?.id) return null;
   return { id: session.user.id, email: realEmail(session.user.email), name: session.user.name ?? null, hasProfile: Boolean(session.user.hasProfile) };
 });
+
+/** Where a signed-in user starts: "/" and /sign-in are for visitors and send them on here. */
+export const homePath = (user: { hasProfile: boolean }) => (user.hasProfile ? "/feed" : "/onboarding/resume");
