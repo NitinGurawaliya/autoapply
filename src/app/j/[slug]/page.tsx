@@ -20,6 +20,7 @@ import { headers } from "next/headers";
 import { applyFromShare } from "./actions";
 import { ApplySubmit } from "./apply-button";
 import { ShareClaim } from "./share-claim";
+import { ShareView } from "./share-view";
 import { PublicNav } from "@/components/site/public-nav";
 import { companyPagesEnabled } from "@/lib/company-pages-gate";
 import { searchPagesEnabled } from "@/lib/search-pages-gate";
@@ -105,8 +106,7 @@ export default async function SharePage({ params, searchParams }: Props) {
   const posting = jobPostingJsonLd(job, absoluteUrl(canonical));
   const open = !job.closedAt && job.applyable;
   const board = boardLabel(job.source);
-  // The funnel (U7): this view, with the link's source; signed in with this job's intent is the return from Google.
-  await trackShareStep("view", { jobId: job.id, userId: user?.id ?? null, source: funnelSource(query.s), detail: inApp ? "in_app_browser" : null });
+  // The funnel (U7): the view is counted from the browser (ShareView); signed in with this job's intent is the return from Google.
   if (user && intent === job.id) await trackShareStep("signed_in", { jobId: job.id, userId: user.id });
   // Back from Google after tapping Apply, with no profile yet: on to the resume step, the job carried by the intent.
   if (user && !hasProfile && open && intent === job.id) redirect("/onboarding/resume");
@@ -117,6 +117,7 @@ export default async function SharePage({ params, searchParams }: Props) {
   return (
     <Screen className="px-5">
       {posting ? <JsonLd data={posting} /> : null}
+      <ShareView jobId={job.id} />
       <PublicNav
         section="jobs"
         signedIn={Boolean(user)}

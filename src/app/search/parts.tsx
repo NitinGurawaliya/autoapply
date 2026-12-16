@@ -147,7 +147,7 @@ export function SearchCard({ job, href, apply, score, status }: { job: SearchRes
           <div className="flex items-center justify-between gap-2">
             {job.employerSlug && companyPagesEnabled() ? (
               // C6: the company's page, who it is and its other roles.
-              <Link href={`/companies/${job.employerSlug}`} className="relative z-10 truncate type-body font-medium text-foreground no-underline hover:underline hover:underline-offset-4" title={job.company}>
+              <Link href={`/companies/${job.employerSlug}`} prefetch={false} className="relative z-10 truncate type-body font-medium text-foreground no-underline hover:underline hover:underline-offset-4" title={job.company}>
                 {job.company}
               </Link>
             ) : (
@@ -185,7 +185,7 @@ export function SearchCard({ job, href, apply, score, status }: { job: SearchRes
       </div>
       <div className="mt-auto grid grid-cols-2 gap-2.5">
         {href ? (
-          <Link href={href} className="flex h-11 items-center justify-center rounded-full type-body font-semibold ring-1 ring-line-strong transition-transform duration-120 ease-calm active:scale-[0.98]">
+          <Link href={href} prefetch={false} className="flex h-11 items-center justify-center rounded-full type-body font-semibold ring-1 ring-line-strong transition-transform duration-120 ease-calm active:scale-[0.98]">
             View details
           </Link>
         ) : (

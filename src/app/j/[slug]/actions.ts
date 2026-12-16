@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser, signIn } from "@/lib/auth";
 import { jobPath } from "@/lib/job-slug";
@@ -17,7 +18,11 @@ export async function applyFromShare(jobId: string) {
   const job = shareLinksEnabled() ? await publicJob(jobId) : null;
   if (!job) redirect("/");
   const path = jobPath(job);
-  if (job.closedAt || !job.applyable) redirect(path);
+  if (job.closedAt || !job.applyable) {
+    // The saved copy they tapped on was from before it closed: build it again, so it says so.
+    revalidatePath(`${path}/saved`);
+    redirect(path);
+  }
 
   await setShareIntent(job.id);
   const user = await getCurrentUser();

@@ -76,7 +76,7 @@ export function HiringRow({ rows }: { rows: HiringRowData[] }) {
     <ul className="-mx-5 m-0 mt-3 flex list-none snap-x snap-mandatory scroll-px-5 gap-2.5 overflow-x-auto px-5 pt-0.5 pb-3 [scrollbar-width:none] lg:mx-0 lg:grid lg:grid-cols-6 lg:overflow-visible lg:px-0">
       {rows.map((row) => (
         <li key={row.slug} className="w-38 flex-none snap-start lg:w-auto">
-          <Link href={`/companies/${row.slug}`} className="flex h-full flex-col gap-2.5 rounded-card bg-surface p-3.5 shadow-lift transition-transform active:scale-[0.98]">
+          <Link href={`/companies/${row.slug}`} prefetch={false} className="flex h-full flex-col gap-2.5 rounded-card bg-surface p-3.5 shadow-lift transition-transform active:scale-[0.98]">
             <CompanyMark name={row.name} logoUrl={row.logoUrl} size={44} />
             <span className="flex min-w-0 flex-col">
               <span className="truncate type-body font-semibold" title={row.name}>
@@ -102,7 +102,7 @@ export function DirectoryRows({ rows, className, columns }: { rows: DirectoryRow
     <ul className={cn("m-0 list-none rounded-card bg-surface px-3.5 py-0 shadow-lift", columns && "lg:columns-3 lg:gap-8 lg:px-5", className)}>
       {rows.map((row) => (
         <li key={row.slug} className="border-t border-line first:border-t-0 lg:break-inside-avoid">
-          <Link href={`/companies/${row.slug}`} className="flex min-h-14 items-center gap-3 py-2 active:opacity-70">
+          <Link href={`/companies/${row.slug}`} prefetch={false} className="flex min-h-14 items-center gap-3 py-2 active:opacity-70">
             <CompanyMark name={row.name} logoUrl={row.logoUrl} size={36} />
             <span className="min-w-0 flex-1 truncate type-body" title={row.name}>
               {row.name}

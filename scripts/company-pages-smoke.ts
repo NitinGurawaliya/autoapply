@@ -78,12 +78,12 @@ async function main() {
     ok("the job outside India is listed apart", page.body.includes(`W6 Abroad Role ${stamp}`) && page.body.includes("Outside India"));
     ok("a Naukri job of the same employer is not on it", !page.body.includes("NAUKRI ONLY JOB"));
     ok("it carries Organization data", page.body.includes('"@type":"Organization"') && page.body.includes(`https://w6multi${stamp}.example.com`));
-    ok("its jobs link to their own pages with ?s=co (share pages on)", /href="\/j\/[^"]*\?s=co"/.test(page.body));
+    ok("its jobs link to their own pages with #co (share pages on)", /href="\/j\/[^"]*#co"/.test(page.body));
 
     // The department chips, the search and the filter (a view of the same page: not indexed).
     ok("it shows department chips with counts", page.body.includes("Sales &amp; Business") && page.body.includes("Other roles") && /All[\s\S]{0,80}4/.test(page.body.replace(/<!-- -->/g, "")));
     ok("it has a search box for the company's jobs", /type="search"[^>]*name="q"|name="q"[^>]*type="search"/.test(page.body));
-    ok("each role card opens its job's page, where Apply is", (page.body.match(/href="\/j\/[^"]*\?s=co"/g) ?? []).length >= 4);
+    ok("each role card opens its job's page, where Apply is", (page.body.match(/href="\/j\/[^"]*#co"/g) ?? []).length >= 4);
     const searched = await get(`/companies/w6-multi-${stamp}?q=lever`);
     ok("?q= narrows the jobs by title", searched.body.includes(`W6 Lever Role ${stamp}`) && !searched.body.includes(`W6 Greenhouse Role ${stamp}`));
     ok("a search is a view, not a page to index", /<meta name="robots" content="noindex/.test(searched.body));

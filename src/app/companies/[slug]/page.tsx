@@ -136,7 +136,7 @@ export default async function CompanyPage({ params, searchParams }: Props) {
             key={job.id}
             title={job.title}
             // Signed in, the app's own job page (it has Naukri's jobs, and Apply returns here); signed out, the public one.
-            href={user ? `/jobs/${job.id}?back=${encodeURIComponent(here)}` : linked ? `${jobPath({ id: job.id, title: job.title, company: { name: job.companyName } })}?s=co` : null}
+            href={user ? `/jobs/${job.id}?back=${encodeURIComponent(here)}` : linked ? `${jobPath({ id: job.id, title: job.title, company: { name: job.companyName } })}#co` : null}
             facts={factsOf(job).join(" · ")}
             isNew={job.isNew}
             why={why}

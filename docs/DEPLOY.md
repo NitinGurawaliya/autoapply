@@ -210,3 +210,10 @@ The workers run on a computer that stays on, from the image GitHub Actions build
 - These workers have no screen, so they read jobs only. Applications wait on `apply` for a worker on a computer with a screen (`npm run worker:prod` on your own machine).
 - GitHub repository secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` (write). The home server logs in with a separate read-only token. Keep the Docker Hub repository private: the image holds the code (never the secrets).
 - Uptime: point a monitor at `/api/health` (503 when no worker has beaten for 5 minutes).
+
+## Bots and the Vercel limits (16 Dec)
+
+The Hobby plan includes 4 hours of compute a month; over it, Vercel pauses the whole site (402 `DEPLOYMENT_DISABLED`). What the code does about crawlers is in ARCHITECTURE 6.23 "Saved copies and crawlers". In the Vercel dashboard, project `autoapply-u74v`:
+
+- Firewall > Rules > Bot Management > AI Bots: set AI Crawlers to Deny, then Review Changes > Publish. Blocked requests never reach our code.
+- Leave Bot Protection on Log, not Challenge, until it is shown not to stop Meta's calls to `/api/whatsapp/webhook`: a server cannot pass a browser challenge.

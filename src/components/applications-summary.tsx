@@ -34,7 +34,11 @@ type SummaryState = {
 type Counts = { sentToday: number | null; inProgress: number | null; usedToday: number | null; changedAt: number | null };
 const NO_COUNTS: Counts = { sentToday: null, inProgress: null, usedToday: null, changedAt: null };
 
+// How often the shell asks: every 5 s while an application is on its way (or one changed in the last two minutes), once
+// a minute otherwise (16 Dec: an idle open tab asked 720 times an hour). A swipe, and coming back to the tab, ask at once.
 const POLL_MS = 5000;
+const IDLE_POLL_MS = 60_000;
+const SETTLE_MS = 2 * 60 * 1000;
 // Until when this device has shown the "Sent!" moment (ms). A first visit starts from now, so it never replays history.
 const CELEBRATED_KEY = "wingman:celebrated-until";
 const SummaryContext = createContext<SummaryState>({ waiting: null, sent: null, celebrated: () => undefined, refresh: () => undefined, ...NO_COUNTS });
@@ -66,10 +70,14 @@ export function ApplicationsSummaryProvider({ children }: { children: React.Reac
   const [counts, setCounts] = useState<Counts>(NO_COUNTS);
   const inFlight = useRef(false);
   const since = useRef<number | null>(null);
+  // Whether anything is moving, and when the last request went out: what decides the next one.
+  const busy = useRef(false);
+  const askedAt = useRef(0);
 
   const poll = useCallback(async () => {
     if (inFlight.current || document.visibilityState === "hidden") return;
     inFlight.current = true;
+    askedAt.current = Date.now();
     try {
       // Another tab (or this one) may have shown the moment since the last tick: never show it twice.
       since.current = Math.max(since.current ?? 0, readCelebrated());
@@ -77,6 +85,7 @@ export function ApplicationsSummaryProvider({ children }: { children: React.Reac
       const response = await fetch(`/api/applications/summary?since=${since.current}`, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
       if (!response.ok) return;
       const body = (await response.json()) as { waiting: WaitingApplication[]; sentToday?: number; inProgress?: number; usedToday?: number; changedAt?: number } & Partial<SentNews>;
+      busy.current = (body.inProgress ?? 0) > 0 || Date.now() - (body.changedAt ?? 0) < SETTLE_MS;
       // The same list again keeps the same array, so nothing that reads it renders again.
       setWaiting((current) => (current && JSON.stringify(current) === JSON.stringify(body.waiting) ? current : body.waiting));
       if (typeof body.sentToday === "number" && typeof body.inProgress === "number") {
@@ -104,7 +113,9 @@ export function ApplicationsSummaryProvider({ children }: { children: React.Reac
   useEffect(() => {
     // poll() sets state only after its fetch resolves (subscribing to an external source), not synchronously.
     void poll();
-    const timer = window.setInterval(() => void poll(), POLL_MS);
+    const timer = window.setInterval(() => {
+      if (busy.current || Date.now() - askedAt.current >= IDLE_POLL_MS) void poll();
+    }, POLL_MS);
     const onVisible = () => {
       if (document.visibilityState === "visible") void poll();
     };

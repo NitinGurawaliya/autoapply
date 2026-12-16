@@ -132,7 +132,7 @@ export function RoleCard({
       <div className="min-w-0 flex-1">
         <h3 className="m-0 truncate type-body font-semibold" title={title}>
           {href ? (
-            <Link href={href} className="stretch text-foreground no-underline after:absolute after:inset-0 after:rounded-card focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring">
+            <Link href={href} prefetch={false} className="stretch text-foreground no-underline after:absolute after:inset-0 after:rounded-card focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring">
               {title}
             </Link>
           ) : (

@@ -13,7 +13,26 @@ const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=63072000" },
 ];
 
+// A visitor with no session gets the saved copy of a public page (each page's saved/page.tsx), built once a day at most,
+// instead of a fresh build for every visit. Not inside an app's own browser on a job page, which shows "Open in your
+// browser" (lib/in-app-browser.ts names the same apps). A filter or a page number is always built fresh.
+const signedOut = ["authjs.session-token", "__Secure-authjs.session-token"].map((key) => ({ type: "cookie" as const, key }));
+const inAppBrowser = { type: "header" as const, key: "user-agent", value: ".*(?:[Ll]inked[Ii]n[Aa]pp|Instagram|FBAN|FBAV|FB_IAB|TwitterAndroid).*" };
+const noQuery = (...keys: string[]) => keys.map((key) => ({ type: "query" as const, key }));
+
 const nextConfig: NextConfig = {
+  async rewrites() {
+    return {
+      beforeFiles: [
+        { source: "/j/:slug", destination: "/j/:slug/saved", missing: [...signedOut, inAppBrowser] },
+        { source: "/companies/:slug", destination: "/companies/:slug/saved", missing: [...signedOut, ...noQuery("q", "f", "page", "view", "tab")] },
+        { source: "/companies/browse/:letter", destination: "/companies/browse/:letter/saved", missing: [...signedOut, ...noQuery("page")] },
+        { source: "/search/:hub", destination: "/search/:hub/saved", missing: [...signedOut, ...noQuery("q", "city", "exp", "field", "role", "company", "days", "pay", "remote", "sort", "page")] },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   // pdf-parse and its canvas stay outside the bundle, as its guide says for Vercel (the parse fails bundled).
   serverExternalPackages: ["pdf-parse", "@napi-rs/canvas"],
   // The governance rules are read from disk at runtime (modules/governance/rules.ts): ship them with every server route.
