@@ -60,3 +60,6 @@ brag-output*/work/
 .open-next/
 .wrangler/
 .dev.vars*
+
+# the stealthy Chrome's own log, written beside whatever runs it
+stealthy-browser.log
