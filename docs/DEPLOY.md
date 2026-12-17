@@ -92,7 +92,8 @@ Design: ARCHITECTURE 6.31. Settings as on Vercel in `.env`, with `APP_URL=https:
 2. The tunnel `wingman-website` (Cloudflare account, free) sends `www.fuckjobboards.mom` and `fuckjobboards.mom` to that port. Its key is in `swipeapply-tasks/website-tunnel.token`, never in the repo.
 3. The domain in Cloudflare (Free): `www` and the bare name as proxied CNAMEs to `<tunnel id>.cfargotunnel.com`, Cloudflare's nameservers set at Namecheap. Namecheap's own email forwarding stops with that.
 4. WhatsApp's and Dodo's webhooks point at `https://www.fuckjobboards.mom/api/...`. `SOURCE_STREAM_ORIGINS` on the Naukri worker names both addresses.
-5. A new version: `npx next build`, then end the node process on port 8799; the script starts the new build.
+5. A new version: `npm run deploy` (scripts/deploy.ps1), never a build beside the running site (18 Dec: a build under a live `next start` wiped `.next`). It checks both env files by name (scripts/env-check.ts), waits for running applications, puts this folder and `autoapply-worker` on origin/main (detached; no work ever happens in either), stops both, installs or migrates only what changed, builds, starts both from their Startup shortcuts and rebuilds the Naukri container. `-SkipContainer` leaves the container.
+6. Payment settings (`PRO_PLAN`, the four `DODO_*`, `NEXT_PUBLIC_PRO_PRICE_INR`) live in this folder's `.env` and the worker's, not on Vercel. The price is fixed at build time: a price change needs `npm run deploy`, not a restart.
 
 ## 4. Worker (Docker on Railway / Fly / a VM)
 
@@ -195,8 +196,8 @@ billing tables are already in Neon (migration `20261209000000_billing`, applied 
    - To go to ₹399 later: change the product's price in Dodo and `NEXT_PUBLIC_PRO_PRICE_INR` together, then redeploy.
      Between the two, checkout refuses for at most 10 minutes. A Dodo subscription keeps its own amount, so the ₹1
      testers renew at ₹1 until they cancel (confirm in Dodo before the change).
-5. **The worker that applies** (the owner's laptop, `npm run worker:prod`): add `DODO_PAYMENTS_API_KEY` and
-   `DODO_PAYMENTS_ENVIRONMENT=live_mode` to its `.env`. It then runs the hourly `billing-sync`. Restart it only when no
+5. **The worker that applies** (the owner's laptop, `npm run worker:prod`): add `DODO_PAYMENTS_API_KEY`,
+   `DODO_PRO_PRODUCT_ID` and `DODO_PAYMENTS_ENVIRONMENT=live_mode` to its `.env`. It then runs the hourly `billing-sync`. Restart it only when no
    application is inspecting or filling. The Docker workers need nothing.
 6. **One real payment.** Set `PRO_PLAN=1` on a Preview deploy only, or briefly in Production. Pay ₹399 with the owner's
    own account, then check:

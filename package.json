@@ -10,6 +10,8 @@
     "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
+    "branches": "tsx scripts/branches.ts",
+    "deploy": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy.ps1",
     "worker": "tsx watch src/worker/index.ts",
     "worker:prod": "tsx src/worker/index.ts",
     "postinstall": "prisma generate",

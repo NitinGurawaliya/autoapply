@@ -660,6 +660,7 @@ The web app is built for Cloudflare Workers by `@opennextjs/cloudflare` (`open-n
 - **The feed** (`lib/feed-cache.ts`): a copy over a minute old is still shown, up to 15 minutes, while a new one is built behind it. A swipe or a profile edit changes or drops it at once, and a build that started before one is not kept.
 - **Together, not in turn:** account, job, company, shared job, search and feed pages read everything they can at once; a company and its employer are read beside the job, not nested under it. A search runs beside its rate limit, and someone at their limit is turned away from memory.
 - **A first feed** judges its 150 closest jobs at once (it was two waves). It still waits for the model: 16-35 s a batch, most of it thinking.
+- **Deploys** (owner, 18 Dec): only origin/main is ever live. `npm run deploy` (scripts/deploy.ps1) checks both env files by name (scripts/env-check.ts), waits for running applications, puts this folder and the worker's on main, stops both, builds, starts both and rebuilds the Naukri container; nothing is built beside the running site. `npm run branches` shows what each of the three runs and what is not yet on main (CLAUDE.md "Branches and worktrees").
 
 ## 7. Governance (`config/rules.json` + `modules/governance/rules.ts`)
 

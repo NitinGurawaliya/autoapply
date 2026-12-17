@@ -13,6 +13,17 @@ ARCHITECTURE.md is the source of truth. If you must deviate, update it in the sa
 5. Small diffs. No refactors outside the task. No libraries beyond the stack unless the task says so.
 6. Blocked twice on the same error: write the error, what you tried, and your best guess to `docs/BLOCKERS.md`, then ask.
 
+## Branches and worktrees (several sessions at once)
+
+`main` on GitHub is the only truth. Several sessions work at the same time, so every one follows this:
+
+1. **Start:** `npm run branches`. It shows what is live, every worktree's work not yet on main, and files two worktrees both change. Then work in your own worktree on a fresh branch from origin/main (`git worktree add -b claude/<task> <path> origin/main`). Never edit in `autoapply-main` (shared), `wingman-cloudflare` (the live website) or `autoapply-worker` (the live worker): those only ever hold main.
+2. **A file another worktree also changes** (the report lists it): say so to the owner before editing it; whoever lands second rebases and re-runs the checks.
+3. **Land the same day:** `git rebase origin/main`, the task's checks plus `npm run typecheck && npm run lint`, then `git push origin HEAD:main` (fast-forward only; never force). Remove your worktree and branch once landed. Work not finished by the end of the day is pushed as a branch (`git push origin claude/<task>`) so nothing lives only on this laptop.
+4. **Deploy only from main:** `npm run deploy` (scripts/deploy.ps1, docs/DEPLOY.md 3c) puts the website, the apply worker and the Naukri container on origin/main in a safe order. Never build or restart them by hand.
+5. **Settings are not code:** a new env setting goes into `scripts/env-check.ts` in the same change, so a deploy without it stops instead of silently turning a feature off.
+6. **Weekly:** `npm run branches -- --clean` removes every worktree and branch whose work is on main and that holds nothing uncommitted.
+
 ## Docs and the token budget
 
 The docs are read by section, never whole. Measured 3 Nov: ARCHITECTURE.md is ~24k tokens, a TDD ~12k, the old single task list was ~22k; a task needs ~10k of all that. Budget: **under 15k tokens of docs before the first edit**, and no doc read twice in a session.
