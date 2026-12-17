@@ -8,7 +8,8 @@ import { join, resolve } from "node:path";
  *   npm run branches            report only, changes nothing
  *   npm run branches -- --clean also removes each worktree whose work is all on main and that holds nothing uncommitted
  *                               (a stray *.log aside), deletes its branch, and prunes entries whose folder is gone
- * The live folder, the worker's folder, the repo's own folder and the shared autoapply-main are never removed.
+ * The live folder, the worker's folder, the repo's own folder, the shared autoapply-main and the worktree it runs from
+ * are never removed.
  */
 
 const PROJECTS = "C:/Users/USER/Desktop/projects";
@@ -107,6 +108,7 @@ function main() {
   console.log(`origin/main  ${short(mainSha)}  ${git(["log", "-1", "--format=%s", "origin/main"]).slice(0, 90)}\n`);
 
   const trees = worktrees();
+  const here = norm(git(["rev-parse", "--show-toplevel"]));
   const live = trees.find((t) => norm(t.path) === norm(LIVE));
   const worker = trees.find((t) => norm(t.path) === norm(WORKER));
   const tag = (t?: Tree) => (!t ? "missing" : t.head === mainSha ? `${short(t.head)} = main` : `${short(t.head)} NOT main (${unlanded(t.head).length} unlanded)`);
@@ -123,7 +125,7 @@ function main() {
       rows.push(`  gone        ${t.path}`);
       continue;
     }
-    const kept = KEEP.includes(norm(t.path));
+    const kept = KEEP.includes(norm(t.path)) || norm(t.path) === here;
     const commits = unlanded(t.head);
     const dirty = uncommitted(t.path);
     if (!commits.length && !dirty.length) {
