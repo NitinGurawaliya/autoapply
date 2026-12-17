@@ -28,6 +28,13 @@ check("a file is never guessed", !guessable(field("Cover letter upload", "file")
 for (const label of ["Enter the Roll number/ Seat Number / Registration Number of your highest qualification", "Student ID", "By providing your telephone number in this application, you consent to receive text messages"]) {
   check(`never guessed: "${label.slice(0, 50)}"`, !guessable(field(label)));
 }
+// 18 Dec: marks are asked, never made up (the labels are from sent applications).
+for (const label of ["What was your percentage in Graduation?", "What was your percentage in 10th grade?", "CGPA/GPA", "What is your CGPA/CPI?", "Overall Result (GPA)", "B.Tech CGPA (Enter CGPA (0-10 scale))", "Score in Bachelor Degree", "Score in 12th Standard (HSC) / Diploma", "What is your overall score (%) in B.Tech?", "Please mention your 10th & 12th Maths Marks.", "What grade have you achieved in your degree/what is your predicted grade?", "Please give your complete academic record from Class X (e. g. Class X 78%, Intermediate 83%, B. Tech. - 79%).", "Do you have 60% throughout your academics?", "Any active backlogs?"]) {
+  check(`marks are never guessed: "${label.slice(0, 50)}"`, !guessable(field(label)));
+}
+for (const label of ["Travel Percentage?", "Have you built production-grade backend systems using Python?", "What is your highest degree?", "What percentage of your time do you spend coding?", "Name of your college"]) {
+  check(`not about marks: "${label}"`, guessable(field(label)));
+}
 check("a choice to subscribe to marketing is never guessed", !guessable({ label: "Fractal Analytics is committed to protecting your privacy", type: "select", options: ["I wish to subscribe for the marketing communications", "I do not wish to subscribe"] }));
 // 18 Nov, iion on Keka: pay is never guessed, in any currency or wording; it is asked.
 for (const label of ["Current Gross base Salary - Annual (USD)", "Expected Gross base Salary - Annual (USD)", "Salary expectation in EUR per year", "What is your current CTC (in LPA)?"]) {

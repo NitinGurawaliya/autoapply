@@ -17,7 +17,7 @@ import type { MemoryAnswer } from "./recall";
  * the answer bank, so a guess is never reused as if the user had said it.
  *
  * Never guessed (a guess there is a false statement, not an approximation): identity documents and numbers, date of
- * birth, criminal record, signatures, EEO (those keep "Decline to answer"). The model proposes; code checks the answer
+ * birth, criminal record, signatures, school and degree marks, EEO (those keep "Decline to answer"). The model proposes; code checks the answer
  * fits the field: one of its options, a number for a number box, plain text of sane length.
  */
 
@@ -25,6 +25,18 @@ import type { MemoryAnswer } from "./recall";
 // word could hide inside another: "e-sign" matched "design" and "Resigned", which dropped two
 // questions without a word (4 Nov fresh-user run).
 const NEVER = /date of birth|\bd\.?o\.?b\b|birth ?date|aadha?a?r|\bpan\b|passport|social security|\bssn\b|national (id|insurance)|tax (id|number)|\bgst\b|criminal|convict|felony|arrest|offen[cs]e|signature|sign (here|below)|\be-?sign\b|\bgender\b|\brace\b|ethnic|veteran|disabilit|(specially|differently)[- ]abled|\bpwd\b|physically (challenged|handicapped)|handicap|medical (condition|history|background)|health condition|pronoun|sexual orientation|religio|\bcaste\b/i;
+
+// Marks (owner, 18 Dec): a percentage, CGPA or grade was made up on 9 sent applications (Nexgile, Naukri: "75%", because the job
+// wanted 70%). Asked once, the user's own answer is reused from then on (recall.ts). A word for a mark beside a word for a
+// school or degree; "Travel Percentage?" and "production-grade systems" are neither.
+const MARK_ALONE = /\b(c\.?g\.?p\.?a|s\.?g\.?p\.?a|g\.?p\.?a|cpi|mark ?sheets?|backlogs?|academic (records?|scores?|percentages?|results?|performance))\b/i;
+const MARK = /%|\b(percent|percentages?|marks?|scores?|scored|aggregate)\b|(?<!-)\bgrades?\b/i;
+const SCHOOLING = /\b(10th|12th|xth|xii(th)?|class (x|10|12)|ssc|hsc|standard|intermediate|secondary|matric(ulation)?|diploma|graduation|graduates?|degree|b\.? ?tech|b\.?e\.?|bachelor'?s?|master'?s?|m\.? ?tech|post[- ]?graduation|ug|pg|semester|college|university|school|academics?|maths?|mathematics|education|qualification)\b/i;
+
+/** A question about the candidate's marks: CGPA, a percentage or a grade at school or for a degree. */
+export function asksMarks(label: string) {
+  return MARK_ALONE.test(label) || (MARK.test(label) && SCHOOLING.test(label));
+}
 
 const SYSTEM = `You fill in the last open questions of a job application for a candidate, so it can be sent without asking them. Give your best answer to EVERY question: the one most likely true for this candidate, from everything given (their resume, profile, own saved answers to other questions, the job). A close, sensible answer is better than none.
 - Options listed (numbered from 1): answer with exactly one option's full text, copied as written (several, comma-separated, only for a multi-select). Pick the closest: for a list of offices or cities the one nearest the candidate's city, else one in their country; for a subject or degree list the nearest to theirs; for "how did you hear" a job-board or careers-site option ("LinkedIn", "Job board", "Company website", "Other").
@@ -119,7 +131,7 @@ const URL_IN = /\bhttps?:\/\/[^\s"'<>]+|\b(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\
 
 /** Whether a question may be guessed at all (the never-guess list above, a list of salutations or of self-ID answers). */
 export function guessable(field: Pick<FormField, "label" | "type" | "options">) {
-  if (field.type === "file" || NEVER.test(field.label) || /\b(salutation|honorific)\b/i.test(field.label) || certifiesFact(field)) return false;
+  if (field.type === "file" || NEVER.test(field.label) || /\b(salutation|honorific)\b/i.test(field.label) || certifiesFact(field) || asksMarks(field.label)) return false;
   if (!field.options?.length && RECORDING.test(field.label) && LINK_QUESTION.test(field.label)) return false;
   // Pay is never guessed: it comes from the user's own answers (CLAUDE.md, sensitive keys). A pay question nothing answers is
   // one in another currency or wording; asked, never made up (18 Nov, iion on Keka: "Current Gross base Salary - Annual

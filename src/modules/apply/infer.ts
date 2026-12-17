@@ -107,7 +107,8 @@ const yesNo = (text: string) => (/^\s*(yes|y|true)\b/i.test(text) ? "yes" : /^\s
 const numbers = (text: string): string[] => text.match(/\d+(?:\.\d+)?/g) ?? [];
 const norm = (text: string) => text.replace(/\s+/g, " ").trim().toLowerCase();
 // "null", "N/A", "unknown" written as the answer mean the model has none (30 Oct replay: "null" was about to be typed in).
-const NO_ANSWER = /^(null|none|n\/?a|na|unknown|not (stated|available|provided|specified))\.?$/i;
+// One "null" among several parts is none either ("Jaypee University / 2026 / null", typed into a CGPA box, found 18 Dec).
+const NO_ANSWER = /^(null|none|n\/?a|na|unknown|not (stated|available|provided|specified))\.?$|(?:^|[/,;|:]\s*)null\s*(?:$|[/,;|])/i;
 // A place or company, not a way of working: "onsite" on both sides matched two different internships (30 Oct).
 const NOT_A_PLACE = /^(on-?site|office|the office|our office|in[- ]person|remote|remotely|hybrid|home|anywhere|this (job|role|position|location)|the job|job location|work ?place)$/i;
 
