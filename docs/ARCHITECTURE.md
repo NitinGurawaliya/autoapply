@@ -653,7 +653,7 @@ The web app is built for Cloudflare Workers by `@opennextjs/cloudflare` (`open-n
 
 ### 6.31 The web app as our own Node server (CF3, owner, 17 Dec: free, on the laptop that applies)
 
-`next build` then `next start` on a computer that stays on, reached through a tunnel. `lib/own-server.ts ownServer` is true only there (not on Workers or Vercel, not in the worker), because only there do a process's memory and connections last. Every trip to the database (Neon, Ohio) is about 250 ms from India, so the rule is: ask once, and ask together.
+`next build` then `next start` on a computer that stays on, listening on that computer only and reached through a Cloudflare Tunnel (`scripts/start-website.ps1`; `BEHIND_CLOUDFLARE=1` takes the visitor's address from `cf-connecting-ip`, `lib/cloudflare.ts`). `www` is the one address; the bare domain forwards to it (`next.config.ts`). `lib/own-server.ts ownServer` is true only there (not on Workers or Vercel, not in the worker), because only there do a process's memory and connections last. Every trip to the database (Neon, Ohio) is about 250 ms from India, so the rule is: ask once, and ask together.
 
 - **One trip a query.** `db` goes through `node-postgres` there: Prisma's own engine makes two or three trips a query through Neon's pooler. Four connections are opened ahead and kept (`lib/db.ts`). `readWithin` runs a read under a time limit in two trips.
 - **Sessions** with a profile are kept 20 s (`lib/auth.ts`); signing out and deleting the account drop them at once.

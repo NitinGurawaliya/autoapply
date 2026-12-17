@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { appOrigin } from "@/lib/job-slug";
 import { createSession, isSecureRequest, setSessionCookie } from "@/lib/phone-session";
 import { phoneSignInEnabled, spendChatSignInLink } from "@/modules/whatsapp";
 
@@ -7,7 +8,8 @@ import { phoneSignInEnabled, spendChatSignInLink } from "@/modules/whatsapp";
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
-  const base = new URL(req.url);
+  // Not req.url: behind a proxy on our own server its host is localhost.
+  const base = appOrigin();
   const back = (reason: string) => NextResponse.redirect(new URL(`/sign-in?linkError=${reason}`, base), 303);
   if (!phoneSignInEnabled()) return back("unavailable");
   const form = await req.formData().catch(() => null);

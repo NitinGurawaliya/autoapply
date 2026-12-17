@@ -20,7 +20,14 @@ const signedOut = ["authjs.session-token", "__Secure-authjs.session-token"].map(
 const inAppBrowser = { type: "header" as const, key: "user-agent", value: ".*(?:[Ll]inked[Ii]n[Aa]pp|Instagram|FBAN|FBAV|FB_IAB|TwitterAndroid).*" };
 const noQuery = (...keys: string[]) => keys.map((key) => ({ type: "query" as const, key }));
 
+// One address for the site: Google sign-in and the payment webhook know the www one (APP_URL).
+const bare = process.env.APP_URL?.trim().match(/^https:\/\/www\.([a-z0-9.-]+)\/?$/)?.[1];
+
 const nextConfig: NextConfig = {
+  async redirects() {
+    if (!bare) return [];
+    return [{ source: "/:path*", has: [{ type: "host", value: bare.replaceAll(".", "\\.") }], destination: `https://www.${bare}/:path*`, permanent: true }];
+  },
   async rewrites() {
     return {
       beforeFiles: [

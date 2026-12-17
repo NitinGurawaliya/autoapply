@@ -1,6 +1,6 @@
 import { cookies, headers } from "next/headers";
 import type { NextResponse } from "next/server";
-import { clientAddress, onWorkers } from "@/lib/cloudflare";
+import { behindCloudflare, clientAddress } from "@/lib/cloudflare";
 import { db } from "@/lib/db";
 import { claimIntentValid, GOOGLE_INTENT_SECONDS, googleIntentOk, guestTokenHash, newClaimIntent } from "@/modules/guest/token";
 
@@ -122,7 +122,7 @@ export function requestAddress(req: Request) {
 
 /** The same, from a server action's or a page's headers(). */
 export function addressFromHeaders(headers: Headers) {
-  if (onWorkers) return clientAddress(headers);
+  if (behindCloudflare) return clientAddress(headers);
   if (process.env.VERCEL !== "1" && process.env.TRUST_PROXY_HEADERS !== "1") return null;
   return headers.get("x-real-ip")?.trim() || headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
 }

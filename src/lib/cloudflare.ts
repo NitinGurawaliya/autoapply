@@ -28,10 +28,16 @@ export function perRequest<T>(make: (context: Context) => T): () => T {
 }
 
 /**
+ * True when every visitor comes through Cloudflare: on Workers, or on our own server behind a Cloudflare Tunnel
+ * (BEHIND_CLOUDFLARE=1, docs/ARCHITECTURE.md 6.31), which listens on this computer only, so nobody can go around it.
+ */
+export const behindCloudflare = onWorkers || process.env.BEHIND_CLOUDFLARE === "1";
+
+/**
  * The visitor's address, or null. Cloudflare passes on whatever x-forwarded-for the visitor sent and adds to it, so its
  * first hop can be made up there; cf-connecting-ip is Cloudflare's own.
  */
 export function clientAddress(headers: Headers): string | null {
-  if (onWorkers) return headers.get("cf-connecting-ip")?.trim() || null;
+  if (behindCloudflare) return headers.get("cf-connecting-ip")?.trim() || null;
   return headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
 }

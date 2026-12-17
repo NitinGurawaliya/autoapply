@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { clearGuestCookie, currentGuest, guestOnboardingEnabled, takeClaimIntentCookie } from "@/lib/guest";
+import { appOrigin } from "@/lib/job-slug";
 import { isSecureRequest } from "@/lib/phone-session";
 import { enqueueGuestWarm, enqueuePrescan } from "@/lib/queue";
 import { claimGuest } from "@/modules/guest";
@@ -12,7 +13,7 @@ import { claimGuest } from "@/modules/guest";
 export const runtime = "nodejs";
 
 export async function GET(req: Request) {
-  const next = new URL("/add-number", req.url);
+  const next = new URL("/add-number", appOrigin());
   const secure = isSecureRequest(req);
   if (!guestOnboardingEnabled()) return NextResponse.redirect(next);
   const user = await getCurrentUser();
