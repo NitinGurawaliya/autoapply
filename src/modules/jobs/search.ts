@@ -79,6 +79,7 @@ export type SearchPage = {
 };
 
 const FACET_TIMEOUT_MS = 1500;
+const RESULTS_TIMEOUT_MS = 20_000;
 const CACHE_MS = 5 * 60 * 1000;
 const cache = new Map<string, { at: number; page: SearchPage }>();
 
@@ -242,7 +243,7 @@ export function plainSnippet(text: string, max = 240): string {
 }
 
 async function resultRows(filters: Filters, viewer: SearchViewer, page: number): Promise<SearchResult[]> {
-  const rows = await db.$queryRaw<SearchResult[]>(resultSql(filters, viewer, page));
+  const rows = await readWithin<SearchResult>(RESULTS_TIMEOUT_MS, resultSql(filters, viewer, page));
   return rows.map((row) => ({ ...row, snippet: plainSnippet(row.snippet ?? ""), applyable: APPLY_BOARDS.includes(row.source) }));
 }
 
@@ -442,7 +443,7 @@ export async function explainSearch(input: SearchParams, viewer: SearchViewer): 
   const employer = await employerBySlug(params.employer);
   const filters = filtersOf(params, employer?.companyIds ?? null);
   const time = async (sql: Prisma.Sql) => {
-    const rows = await db.$queryRaw<Array<{ "QUERY PLAN": Array<{ "Planning Time": number; "Execution Time": number }> }>>(Prisma.sql`EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`);
+    const rows = await readWithin<{ "QUERY PLAN": Array<{ "Planning Time": number; "Execution Time": number }> }>(60_000, Prisma.sql`EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`);
     const plan = rows[0]["QUERY PLAN"][0];
     return plan["Planning Time"] + plan["Execution Time"];
   };

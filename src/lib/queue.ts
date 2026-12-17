@@ -104,7 +104,9 @@ export function getBoss(role: "web" | "worker" = "web") {
   if (!global.wingmanBoss) {
     const connectionString = process.env.DIRECT_URL;
     if (!connectionString) throw new Error("DIRECT_URL is not set");
-    const boss = new PgBoss(role === "worker" ? { connectionString } : { connectionString, supervise: false, schedule: false });
+    // 30 s to connect, not pg-boss's 10: from India a busy minute took longer, and each was logged as a lost connection.
+    const connection = { connectionString, connectionTimeoutMillis: 30_000 };
+    const boss = new PgBoss(role === "worker" ? connection : { ...connection, supervise: false, schedule: false });
     // A lost connection (Wi-Fi drop, DNS failure, Neon waking up) is reported as an "error" event; with no listener Node
     // treats it as fatal and the whole worker exits (11/12 Oct: "getaddrinfo ENOTFOUND"). pg-boss keeps polling and
     // recovers by itself once the network is back, so the error is only logged.
