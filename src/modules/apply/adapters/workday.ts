@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "playwright";
 import { runAccountStep, type AccountOutcome, type AccountPage } from "../accountStep";
-import { MaybeSentError, NeedsAnswerError, RefusedError, type AtsAdapter, type FilledField, type FormField, type ResolvedValue } from "../adapter";
+import { MaybeSentError, NeedsAnswerError, RefusedError, SiteDownError, type AtsAdapter, type FilledField, type FormField, type ResolvedValue } from "../adapter";
 import { degreeEntry, degreeLevel, workdayHistory, type WorkdayHistory, type WorkdayJob, type WorkdaySchool } from "./workdayHistory";
 
 /**
@@ -99,8 +99,12 @@ async function pressGuarded(page: Page, button: string) {
   else await page.locator(id(button)).first().click();
 }
 
+// A slow tenant's first page took over 30 s after a sign-in that had worked (13 Dec Maersk, whose form was on screen in
+// the failure's own screenshot; 15 Dec Ciena, still loading): both runs had given up at 30 s.
+const ACCOUNT_WAIT_MS = 90_000;
+
 /** `back`: after Create Account, the page went back to a sign-in screen (checked from the third second on). */
-async function accountOutcome(page: Page, timeoutMs = 30000, backAtSignIn?: () => Promise<boolean>): Promise<AccountOutcome | "back"> {
+async function accountOutcome(page: Page, timeoutMs = ACCOUNT_WAIT_MS, backAtSignIn?: () => Promise<boolean>): Promise<AccountOutcome | "back"> {
   const started = Date.now();
   const until = started + timeoutMs;
   while (Date.now() < until) {
@@ -114,7 +118,33 @@ async function accountOutcome(page: Page, timeoutMs = 30000, backAtSignIn?: () =
     const verdict = readAccountMessage(box);
     if (verdict === "verify") return verdict;
   }
-  return { error: "did not answer within 30 seconds" };
+  return { error: `did not answer within ${Math.round(timeoutMs / 1000)} seconds` };
+}
+
+/**
+ * Ticks one box of a group and says whether it holds. Clicked inside the page first, as the radios are; a box that shows
+ * no tick after that (14 Dec, FIS's "Do you have a PAN number?", on both runs) gets a person's mouse click, then its
+ * label, then Space. Each is read for a moment first: a late tick must not be clicked off again.
+ */
+async function tickBox(page: Page, box: Locator): Promise<boolean> {
+  const held = async (ms: number) => {
+    for (const until = Date.now() + ms; ; await page.waitForTimeout(150)) {
+      if (await box.isChecked().catch(() => false)) return true;
+      if (Date.now() >= until) return false;
+    }
+  };
+  if (await held(0)) return true;
+  const ways = [
+    () => box.evaluate((input) => (input as HTMLInputElement).click()),
+    () => box.click({ force: true, timeout: 3000 }),
+    () => box.evaluate((input) => (input.id ? document.querySelector<HTMLElement>(`label[for="${CSS.escape(input.id)}"]`) : input.closest("label"))?.click()),
+    () => box.press("Space", { timeout: 3000 }),
+  ];
+  for (const way of ways) {
+    await way().catch(() => undefined);
+    if (await held(1200)) return true;
+  }
+  return false;
 }
 
 function workdayAccountPage(page: Page): AccountPage {
@@ -159,7 +189,7 @@ function workdayAccountPage(page: Page): AccountPage {
       // Some tenants make the account and go back to their sign-in screen instead of opening the form (24 Nov: Zebra,
       // Signify, BlackRock; read as "did not answer"): then the agent signs in with what it just made, and that answer
       // (in, verify your email, refused) is the outcome.
-      const outcome = await accountOutcome(page, 30000, backAtSignIn);
+      const outcome = await accountOutcome(page, ACCOUNT_WAIT_MS, backAtSignIn);
       return outcome === "back" ? signIn(email, password) : outcome;
     },
   };
@@ -677,12 +707,7 @@ async function fillOne(page: Page, value: ResolvedValue) {
         const at = labels.indexOf(bestOption(labels, choice) ?? "");
         if (at < 0) continue;
         matched += 1;
-        const box = boxes.nth(at);
-        if (!(await box.isChecked().catch(() => false))) {
-          await box.evaluate((input) => (input as HTMLInputElement).click());
-          await page.waitForTimeout(300);
-        }
-        if (await box.isChecked().catch(() => false)) ticked += 1;
+        if (await tickBox(page, boxes.nth(at))) ticked += 1;
       }
       if (matched === 0) throw new NeedsAnswerError({ key: value.key, label: value.label, type: "checkbox-group", options: labels.filter(Boolean), required: value.required ?? true });
       if (ticked === 0) throw new Error(`Workday did not take the ticks for "${value.label.slice(0, 60)}"`);
@@ -881,6 +906,8 @@ async function footerText(page: Page) {
   return (await page.locator(id("pageFooterNextButton")).first().innerText().catch(() => "")).trim();
 }
 
+const WORKDAY_DOWN = /workday is currently unavailable|experiencing a service interruption/i;
+
 export const workdayAdapter: AtsAdapter = {
   source: "workday",
   window: true,
@@ -899,6 +926,8 @@ export const workdayAdapter: AtsAdapter = {
       await page.locator(page1).first().waitFor({ state: "visible", timeout: 45000 });
     } catch {
       const text = await page.locator("body").innerText().catch(() => "");
+      // Workday's own outage page (12 Dec, Apex: both tries inside three minutes met it): tried again later (runner.ts).
+      if (WORKDAY_DOWN.test(text)) throw new SiteDownError("Workday is down for this company right now. Nothing was sent.");
       if (/doesn.t exist|no longer (available|accepting)|job (is )?(closed|filled)|not available/i.test(text)) throw new Error("This job is no longer open on Workday");
       throw new Error("Workday's application page did not load");
     }

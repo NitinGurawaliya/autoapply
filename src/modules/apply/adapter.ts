@@ -190,5 +190,8 @@ export class AccountVerificationError extends Error {
   }
 }
 
+/** The site itself is down for now (its own outage page). Nothing was sent; the next try waits longer (runner.ts). */
+export class SiteDownError extends Error {}
+
 /** Phase V: the employer account cannot be used (a refused password, a sign-up refused). Nothing was sent; not retried. */
 export class AccountError extends NoRetryError {}

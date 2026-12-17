@@ -50,6 +50,15 @@ const GROUP = `<!doctype html><body><div data-automation-id="applyFlowPage">
   </fieldset></div>
 </div></body>`;
 
+// E (14 Dec, FIS "Do you have a PAN number?"): a click made by a script shows no tick; a person's mouse click does. F: the
+// tick shows late. G: nothing ticks it.
+const STUBBORN = (how: string) => `<!doctype html><body><div data-automation-id="applyFlowPage">
+  <div data-automation-id="formField-pan" data-swipe-field="0"><fieldset><legend>Do you have a PAN number?*</legend>
+    <div><input type="checkbox" id="p0"><label for="p0">Yes</label></div><div><input type="checkbox" id="p1"><label for="p1">No</label></div>
+  </fieldset></div>
+  <script>for (const box of document.querySelectorAll("input")) box.addEventListener("click", (e) => { ${how} });</script>
+</div></body>`;
+
 async function main() {
   check("chosen item that is the answer holds", promptHolds(["Jaypee University of Information Technology"], "Jaypee University of Information Technology", "school"));
   check("how did you hear: any chosen entry holds", promptHolds(["Linkedin"], "Job Board", "how_heard"));
@@ -105,6 +114,19 @@ async function main() {
         .then(() => "", (thrown: Error) => thrown.message.split("\n")[0]);
       const ticked = await page.locator('input[type="checkbox"]').evaluateAll((inputs) => inputs.filter((input) => (input as HTMLInputElement).checked).map((input) => input.nextElementSibling?.textContent ?? "").join("|"));
       check(`D: "${answer}" ticks ${want}`, group === "" && ticked === want, `${group} ticked=${ticked}`);
+    }
+    for (const [name, how, works] of [
+      ["E: a box only a real click ticks", "if (!e.isTrusted) e.preventDefault();", true],
+      ["F: a tick that shows late is not clicked off", "if (!box.checked) return; e.preventDefault(); setTimeout(() => { box.checked = true; }, 500);", true],
+      ["G: a box nothing ticks still stops the run", "e.preventDefault();", false],
+    ] as const) {
+      await page.setContent(STUBBORN(how));
+      const said = await workdayAdapter
+        .fill(page, [{ key: "pan", label: "Do you have a PAN number?", value: "Yes", source: "guessed", selector: at(0), type: "checkbox-group", required: true }])
+        .then(() => "", (thrown: Error) => thrown.message.split("\n")[0]);
+      await page.waitForTimeout(700);
+      const state = await page.locator("input").evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).checked).join());
+      check(name, works ? said === "" && state === "true,false" : /did not take the ticks/.test(said), `${said} ${state}`);
     }
   } finally {
     await browser.close();

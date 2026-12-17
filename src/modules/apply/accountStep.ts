@@ -29,6 +29,8 @@ export type AccountPage = {
 
 const CONSENT_KEY = "accept_acknowledgements";
 
+const noAnswer = (outcome: AccountOutcome): boolean => typeof outcome === "object" && /did not answer/i.test(outcome.error);
+
 async function consentGiven(userId: string) {
   const row = await db.answer.findFirst({ where: { userId, key: CONSENT_KEY }, orderBy: { updatedAt: "desc" }, select: { answer: true } });
   if (!row) return null;
@@ -67,6 +69,11 @@ export async function runAccountStep(ctx: PrepareContext, system: AccountSystem,
     }
     // A row still "creating" or "needs_verification" whose sign-in is refused may never have been made (a run stopped
     // mid-create, or the employer's answer was misread): try creating it; "exists" from that is then the real answer.
+    // No answer at all is a slow page, not a refused password: the account stays as it was and the run tries again.
+    if (noAnswer(outcome)) {
+      await ctx.log("account_failed", `${label}: ${(outcome as { error: string }).error}`);
+      throw new Error(`${label} ${(outcome as { error: string }).error}. Nothing was sent.`);
+    }
     if (existing.state !== "creating" && existing.state !== "needs_verification") {
       const why = outcome === "refused" ? "refused the saved password" : outcome === "exists" ? "says the account exists but refused it" : outcome.error;
       await setAccountState(ctx.userId, system, employer, "failed", why);
@@ -109,8 +116,10 @@ export async function runAccountStep(ctx: PrepareContext, system: AccountSystem,
   // No answer at all says nothing about whether the account was made (24 Nov, Zebra: the form "did not answer", the row
   // went to failed, and every later run stopped at a refused sign-in without ever creating it): the row stays
   // "creating", so the next run signs in and, refused, creates it; the employer's own "exists" then settles it.
-  const unknown = typeof outcome === "object" && /did not answer/i.test(outcome.error);
+  const unknown = noAnswer(outcome);
   await setAccountState(ctx.userId, system, employer, unknown ? "creating" : "failed", why);
   await ctx.log("account_failed", `${label}: ${why}`);
-  throw new AccountError(`${ctx.company}'s account form ${why}. Nothing was sent.`);
+  const message = `${ctx.company}'s account form ${why}. Nothing was sent.`;
+  // Tried again when there was no answer: that run signs in with what this one may have made.
+  throw unknown ? new Error(message) : new AccountError(message);
 }

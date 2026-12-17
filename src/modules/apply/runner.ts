@@ -6,7 +6,7 @@ import { storage } from "@/lib/storage";
 import { notifyNeedsInput } from "@/lib/notify";
 import { customQuestionKey, EMPLOYER_VERIFIED_KEY, ONE_TIME_CODE_KEY, upsert } from "@/modules/answers";
 import { check, loadRules, sourceRules, writeEvent } from "@/modules/governance";
-import { AccountVerificationError, BotCheckError, CaptchaRejectedError, MaybeSentError, NeedsAnswerError, NoRetryError, NotRecordedError, NotSentError, RefusedError, type FilledField, type PendingQuestion, type ResolvedValue } from "./adapter";
+import { AccountVerificationError, BotCheckError, CaptchaRejectedError, MaybeSentError, NeedsAnswerError, NoRetryError, NotRecordedError, NotSentError, RefusedError, SiteDownError, type FilledField, type PendingQuestion, type ResolvedValue } from "./adapter";
 import { isLetterFile, LETTER_FILE, letterPdf } from "./letter";
 import { guessable, guessAnswers } from "./guess";
 import { ACKNOWLEDGEMENT_KEY } from "./acknowledgement";
@@ -683,8 +683,9 @@ async function execute(applicationId: string, options: { person?: boolean }) {
     if (next === "retry") {
       await writeEvent(applicationId, "retry", message);
       await setApp(applicationId, { status: "queued", error: message });
-      // A short pause first: a page that just failed to load or a form that was busy is rarely better a second later.
-      await enqueueApply(applicationId, 20 * attempt);
+      // A short pause first: a page that just failed to load or a form that was busy is rarely better a second later;
+      // a site that says it is down gets 20 minutes.
+      await enqueueApply(applicationId, error instanceof SiteDownError ? 20 * 60 : 20 * attempt);
     } else {
       await writeEvent(applicationId, "error", message);
       await setApp(applicationId, { status: "failed", error: message });
