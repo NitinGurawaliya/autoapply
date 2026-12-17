@@ -218,6 +218,7 @@ Design: [docs/naukri/TDD.md](naukri/TDD.md) (final, 3 Nov). Tasks with their Do,
 - [x] [F5 — Foundit apply by its own requests, the mock and the smoke](foundit/TASKS.md#f5)
 - [ ] [F6 — One real Foundit apply on the owner's account](foundit/TASKS.md#f6)
 - [~] [F7 — Foundit jobs from jobsinblr, in the feed, applied from a swipe](foundit/TASKS.md#f7)
+- [x] [I1 — Instahyre direct apply: research and verdict](instahyre/TASKS.md#i1)
 
 ## Phase L — Resume tailored to each job (owner, 5 Nov)
 
