@@ -122,7 +122,7 @@ export function requestAddress(req: Request) {
 
 /** The same, from a server action's or a page's headers(). */
 export function addressFromHeaders(headers: Headers) {
-  if (behindCloudflare) return clientAddress(headers);
+  if (behindCloudflare()) return clientAddress(headers);
   if (process.env.VERCEL !== "1" && process.env.TRUST_PROXY_HEADERS !== "1") return null;
   return headers.get("x-real-ip")?.trim() || headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
 }

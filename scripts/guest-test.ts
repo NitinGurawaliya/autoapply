@@ -177,8 +177,9 @@ async function main() {
     for (let i = 1; i <= 6; i += 1) walk.push(await allowGuestUpload({ ip: `2001:db8:77:5::${i.toString(16)}`, guestUserId: null }, { allow: rateLimit, rules: { ...rules, perDay: 1_000_000 }, ns }));
     check("review 2: six addresses of one /64 share its five an hour", walk.slice(0, 5).every((r) => r.ok) && !walk[5].ok);
     const spoofed = new Request("http://test.invalid/api/guest/resume", { headers: { "x-forwarded-for": "198.51.100.1, 10.0.0.1", "x-real-ip": "198.51.100.2" } });
-    const envBefore = { vercel: process.env.VERCEL, trust: process.env.TRUST_PROXY_HEADERS };
+    const envBefore = { vercel: process.env.VERCEL, trust: process.env.TRUST_PROXY_HEADERS, cloudflare: process.env.BEHIND_CLOUDFLARE };
     delete process.env.VERCEL;
+    delete process.env.BEHIND_CLOUDFLARE;
     delete process.env.TRUST_PROXY_HEADERS;
     const offVercel = requestAddress(spoofed);
     process.env.VERCEL = "1";
@@ -187,6 +188,12 @@ async function main() {
     if (envBefore.vercel === undefined) delete process.env.VERCEL;
     else process.env.VERCEL = envBefore.vercel;
     if (envBefore.trust !== undefined) process.env.TRUST_PROXY_HEADERS = envBefore.trust;
+    process.env.BEHIND_CLOUDFLARE = "1";
+    const behind = requestAddress(new Request("http://test.invalid/", { headers: { "cf-connecting-ip": "198.51.100.3", "x-forwarded-for": "198.51.100.1", "x-real-ip": "198.51.100.2" } }));
+    const unnamed = requestAddress(spoofed);
+    if (envBefore.cloudflare === undefined) delete process.env.BEHIND_CLOUDFLARE;
+    else process.env.BEHIND_CLOUDFLARE = envBefore.cloudflare;
+    check("behind Cloudflare only its own header is the address", behind === "198.51.100.3" && unnamed === null, `${behind} ${unnamed}`);
     check("review 2: off Vercel the client's own headers are not an address", offVercel === null, String(offVercel));
     check("review 2: on Vercel x-real-ip, else the first x-forwarded-for hop", onVercel === "198.51.100.2" && firstHop === "198.51.100.1", `${onVercel} ${firstHop}`);
 
