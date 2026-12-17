@@ -87,6 +87,11 @@ function StoppedNotice({ outcome }: { outcome: ShareOutcome }) {
  */
 export default async function SharePage({ params, searchParams }: Props) {
   const [{ slug }, query] = await Promise.all([params, searchParams]);
+  // Who is here and what already happened to this job for them, read beside the job (each is a trip to the database).
+  const who = getCurrentUser();
+  const jobId = jobIdFromSlug(slug);
+  const outcomeRead = who.then((user) => (user?.hasProfile && jobId ? shareOutcome(user.id, jobId) : null));
+  outcomeRead.catch(() => undefined); // awaited below, unless the page ends before it
   const job = await load(slug);
   if (!job) notFound();
 
@@ -98,7 +103,7 @@ export default async function SharePage({ params, searchParams }: Props) {
     permanentRedirect(rest.size > 0 ? `${canonical}?${rest}` : canonical);
   }
 
-  const [user, intent, requestHeaders] = await Promise.all([getCurrentUser(), readShareIntent(), headers()]);
+  const [user, intent, requestHeaders] = await Promise.all([who, readShareIntent(), headers()]);
   // Inside the LinkedIn, X, Instagram or Facebook app, Google refuses sign-in (U8): a signed-out visitor opens the page in
   // their browser first. Signed in, Apply needs no Google, so it stays.
   const inApp = user ? null : inAppBrowser(requestHeaders.get("user-agent"));
@@ -111,7 +116,7 @@ export default async function SharePage({ params, searchParams }: Props) {
   // Back from Google after tapping Apply, with no profile yet: on to the resume step, the job carried by the intent.
   if (user && !hasProfile && open && intent === job.id) redirect("/onboarding/resume");
   // What already happened to this job for this user (U5): handed to the agent, or stopped by a rule.
-  const outcome = user && hasProfile ? await shareOutcome(user.id, job.id) : null;
+  const outcome = await outcomeRead;
   const stopped = outcome?.status === "blocked" ? outcome : null;
 
   return (

@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { similarityScale } from "@/lib/llm";
 import { sitesOn } from "@/lib/site-flags";
 import { daysAgoLabel } from "@/lib/days";
-import { cachedFeed, cachedFeedDegraded, cachedFeedExtra, rememberFeed } from "@/lib/feed-cache";
+import { cachedFeed, cachedFeedDegraded, cachedFeedDue, cachedFeedExtra, feedVersion, rememberFeed } from "@/lib/feed-cache";
 import { employerKey, feedHistory, loadRules, roleKey } from "@/modules/governance";
 import { mixBoards } from "./mix";
 // The brief file itself, not the profile index (which pulls in resume parsing).
@@ -899,6 +899,9 @@ async function holdsSwiped(userId: string, jobs: FeedJob[], view: FeedView) {
   return swiped !== null;
 }
 
+/** Feeds being built again behind the copy on screen, so one is built once at a time. */
+const refreshing = new Set<string>();
+
 export async function rankedFeed(userId: string, filters: FeedFilters = parseFeedFilters({}), view: FeedView = "new", build: FeedBuild = {}): Promise<{ jobs: FeedJob[]; degraded: boolean; found?: FeedPool }> {
   // A visit within a minute of the last one, with nothing changed since, reuses its result (lib/feed-cache.ts).
   const filtersKey = view === "new" ? JSON.stringify(filters) : `${JSON.stringify(filters)}|skipped`;
@@ -906,11 +909,23 @@ export async function rankedFeed(userId: string, filters: FeedFilters = parseFee
   // The cache lives in one server process, and a swipe drops its job only from the copy in the process that took it
   // (dropFromFeed): on Vercel a refresh may land on another one whose copy still holds it (25 Nov: swiped cards came back
   // on a refresh, with their applications already running). A copy holding a job swiped since is rebuilt instead.
-  if (cached && !(await holdsSwiped(userId, cached, view))) return { jobs: cached, degraded: cachedFeedDegraded(userId, filtersKey), found: cachedFeedExtra<FeedPool>(userId, filtersKey) };
-  const run: ScoreRun = { degraded: false };
-  const jobs = await scoreFeed(userId, filters, view, undefined, run, build);
-  rememberFeed(userId, filtersKey, jobs, run.degraded, run.found);
-  return { jobs, degraded: run.degraded, found: run.found };
+  const rebuild = async () => {
+    const version = feedVersion(userId);
+    const run: ScoreRun = { degraded: false };
+    const jobs = await scoreFeed(userId, filters, view, undefined, run, build);
+    if (feedVersion(userId) === version) rememberFeed(userId, filtersKey, jobs, run.degraded, run.found);
+    return { jobs, degraded: run.degraded, found: run.found };
+  };
+  if (cached && !(await holdsSwiped(userId, cached, view))) {
+    const key = `${userId}\u0000${filtersKey}`;
+    // Over a minute old (only our own server keeps one that long, lib/feed-cache.ts): shown now, built again behind it.
+    if (cachedFeedDue(userId, filtersKey) && !refreshing.has(key)) {
+      refreshing.add(key);
+      void rebuild().catch((error) => console.error(`feed refresh: ${error instanceof Error ? error.message.slice(0, 80) : "failed"}`)).finally(() => refreshing.delete(key));
+    }
+    return { jobs: cached, degraded: cachedFeedDegraded(userId, filtersKey), found: cachedFeedExtra<FeedPool>(userId, filtersKey) };
+  }
+  return rebuild();
 }
 
 /**

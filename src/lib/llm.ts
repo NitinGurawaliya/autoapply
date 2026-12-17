@@ -394,6 +394,21 @@ export async function embed(texts: string[], options?: { dimensions?: number; la
   return out;
 }
 
+/**
+ * The model's JSON. Gemini now and then drops a stray word on a line of its own into an otherwise good answer (17 Dec:
+ * one batch of verdicts asked again for it, 21 s more on a first feed); such a line cannot be part of JSON, not even
+ * inside a string, so it is left out and the answer read again. The schema still checks what comes back.
+ */
+export function parseJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch (error) {
+    const kept = raw.split("\n").filter((line) => !/^\s*(?!(?:true|false|null)\s*$)[\p{L}][\p{L}\p{N}_-]*\s*$/u.test(line)).join("\n");
+    if (kept === raw) throw error;
+    return JSON.parse(kept);
+  }
+}
+
 export async function callJson<T>(
   schema: z.ZodType<T>,
   system: string,
@@ -413,7 +428,7 @@ export async function callJson<T>(
     const prompt = attempt === 0 ? user : `${user}\n\nThe previous response failed validation: ${lastError}`;
     const raw = stripFences(await complete(jsonSystem, prompt, options?.model, { lane: options?.lane, timeoutMs: options?.timeoutMs, reasoning: options?.reasoning }));
     try {
-      parsed = schema.parse(JSON.parse(raw));
+      parsed = schema.parse(parseJson(raw));
       break;
     } catch (error) {
       lastError = error instanceof Error ? error.message : "invalid json";

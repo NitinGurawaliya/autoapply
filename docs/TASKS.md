@@ -470,3 +470,4 @@ Design: [docs/companies/TDD.md](companies/TDD.md). Tasks: [docs/companies/TASKS.
 
 - [x] [CF1 — The web app runs on Cloudflare's runtime](tasks/13-cloudflare.md#cf1)
 - [ ] [CF2 — Live on Cloudflare](tasks/13-cloudflare.md#cf2)
+- [~] [CF3 — The website from the owner's laptop](tasks/13-cloudflare.md#cf3)

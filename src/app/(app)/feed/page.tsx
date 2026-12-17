@@ -152,14 +152,15 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
   // The user's own tracks, for the Track chips (the feed also shows the adjacent ones unless one is picked).
   // Whether today's set is built yet, read alongside (each round trip is ~250 ms; the page waits on both before it shows).
   // And the two answers "Two things, once" pre-fills when a guest's pending job is waiting in this tab (PendingSend).
-  const [profile, setToday, two] = await Promise.all([
+  const [profile, setToday, two, feedBoards] = await Promise.all([
     db.profile.findUnique({ where: { userId: user.id }, select: { tracks: true, currentTitle: true, skills: true, experience: true } }),
     hasSetToday(user.id),
     db.answer.findMany({ where: { userId: user.id, key: { in: ["notice_period", "expected_ctc"] } }, select: { key: true, answer: true } }),
+    feedBoardsFor(user.id),
   ]);
   const twoSaved = { notice_period: two.find((row) => row.key === "notice_period")?.answer ?? "", expected_ctc: two.find((row) => row.key === "expected_ctc")?.answer ?? "" };
   const myTracks = profile ? tracksOf(profile) : [];
-  const BOARDS = (await feedBoardsFor(user.id)).map((id) => ({ id, label: boardLabel(id) ?? id }));
+  const BOARDS = feedBoards.map((id) => ({ id, label: boardLabel(id) ?? id }));
 
   // "Jobs you skipped": the left-swiped jobs, offered once the feed runs out (?view=skipped).
   const view: FeedView = one(params.view) === "skipped" ? "skipped" : "new";
@@ -404,16 +405,16 @@ async function FeedDeck({
 }) {
   // Today's set (P7) serves the default view only: no filter, not the skipped jobs, not "Keep going". No set (the switch
   // off, too few jobs to pick 12) means the ranked list as before.
-  const daily = view === "new" && !rest && isDefaultFeed(filters) ? await dailyView(userId) : null;
-  const [jobs, sentToday, inProgress, free] = await Promise.all([
-    daily ? daily.jobs : listFeed(userId, filters, view),
+  // The counts are read beside it: each trip to the database is ~250 ms from India.
+  const [[daily, jobs], sentToday, inProgress, free] = await Promise.all([
+    (view === "new" && !rest && isDefaultFeed(filters) ? dailyView(userId) : Promise.resolve(null)).then(async (set) => [set, set ? set.jobs : await listFeed(userId, filters, view)] as const),
     dailySent(userId),
     db.application.count({ where: { userId, status: { in: ["queued", "inspecting", "filling"] } } }),
     freeAllowance(userId),
   ]);
   // Inside the set the deck renders even with no card left: it offers the next batch or the end of the set.
   if (jobs.length > 0 || daily) {
-    return <SwipeDeck jobs={jobs} query={query} view={view} mainHref={mainHref} skippedHref={skippedHref} stats={{ sentToday, inProgress }} widenFilters={widenFilters} daily={daily} free={free} aside={<LastSent userId={userId} />} />;
+    return <SwipeDeck jobs={jobs} query={query} view={view} mainHref={mainHref} skippedHref={skippedHref} stats={{ sentToday, inProgress }} widenFilters={widenFilters} daily={daily} free={free} aside={<Suspense fallback={null}><LastSent userId={userId} /></Suspense>} />;
   }
 
   if (view === "skipped") {

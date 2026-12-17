@@ -78,7 +78,8 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const backHref = backTo ?? withView(feedHref(filters, { boards: FEED_BOARDS, places: DEFAULT_PLACES, days: DEFAULT_FEED_DAYS }));
   const backLabel = backTo ? (backTo.startsWith("/search") ? "Back to search" : "Back to the company") : "Back to the feed";
 
-  const [job, swipe, application, feed, profile] = await Promise.all([
+  // All read together, the company and its employer too: nested under the job they are two more trips to the database.
+  const [found, company, employer, swipe, application, feed, profile, held] = await Promise.all([
     db.job.findUnique({
       where: { id },
       select: {
@@ -98,16 +99,19 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         salaryMax: true,
         salaryCurrency: true,
         salaryPeriod: true,
-        company: { select: { name: true, logoUrl: true, stage: true, employer: { select: { id: true, slug: true, name: true, openJobs: true } } } },
       },
     }),
+    db.company.findFirst({ where: { jobs: { some: { id } } }, select: { name: true, logoUrl: true, stage: true } }),
+    db.employer.findFirst({ where: { companies: { some: { jobs: { some: { id } } } } }, select: { id: true, slug: true, name: true, openJobs: true } }),
     db.swipe.findUnique({ where: { userId_jobId: { userId: user.id, jobId: id } }, select: { direction: true } }),
     db.application.findFirst({ where: { userId: user.id, jobId: id }, orderBy: { createdAt: "desc" }, select: { id: true } }),
     // The feed for these filters is cached for a minute (lib/feed-cache.ts), so this is the card's own score and reason.
     listFeed(user.id, filters, view).catch(() => []),
     // The user's years, for a job no longer in the feed (e2e finding 5: it read "you have 0" for a 2-year user).
     db.profile.findUnique({ where: { userId: user.id }, select: { yearsExperience: true } }),
+    heldHistory(user.id),
   ]);
+  const job = found && company ? { ...found, company: { ...company, employer } } : null;
 
   if (!job) {
     return (
@@ -129,7 +133,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
 
   // The role already applied to under another listing, or the employer at its weekly limit: Apply would be refused, so the
   // bar says so up front instead of after a tap (28 Nov).
-  const heldNote = heldReason(await heldHistory(user.id), { employerId: job.company.employer?.id ?? null, companyId: job.companyId, title: job.title }, job.company.name);
+  const heldNote = heldReason(held, { employerId: job.company.employer?.id ?? null, companyId: job.companyId, title: job.title }, job.company.name);
   const match = feed.find((item) => item.id === job.id);
   const board = boardLabel(job.source);
   const daysAgo = daysSince(job.postedAt);

@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { db } from "@/lib/db";
+import { db, readWithin } from "@/lib/db";
 import { DEPARTMENTS, type DepartmentId } from "@/lib/department";
 import { EXP_BANDS, ROLES, SEARCH_MAX_PAGE, SEARCH_PAGE_SIZE, cleanQuery, type ExpBand, type SearchParams } from "@/lib/search-url";
 import { CITIES, cityLabel, REMOTE } from "./cities";
@@ -166,8 +166,7 @@ function facetSqls(filters: Filters): Record<"plain" | "cities" | "groups" | "em
 /** One statement under a timeout; null when it fails or runs out (logged, without the words searched). */
 async function bounded<T>(name: string, sql: Prisma.Sql): Promise<T[] | null> {
   try {
-    const [, rows] = await db.$transaction([db.$executeRaw`SELECT set_config('statement_timeout', ${String(FACET_TIMEOUT_MS)}, true)`, db.$queryRaw<T[]>(sql)]);
-    return rows;
+    return await readWithin<T>(FACET_TIMEOUT_MS, sql);
   } catch (error) {
     console.warn(`search ${name} counts failed: ${error instanceof Error ? error.message.split("\n").slice(-1)[0] : String(error)}`);
     return null;

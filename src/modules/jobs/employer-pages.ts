@@ -367,12 +367,11 @@ export async function employerPage(
     if (!alias) return null;
     return alias.employer.openJobs > 0 || (await signedInCounts(alias.employer.id)).open > 0 ? { kind: "redirect", slug: alias.employer.slug } : null;
   }
-  const extra = await signedInCounts(employer.id);
-  if (employer.openJobs <= 0 && extra.open <= 0) return null;
   // The jobs this viewer is listed: the public boards read in the last 3 days, and signed in Naukri's open ones.
   const listedHere = signedIn
     ? Prisma.sql`((j.source <> ALL(${PRIVATE}::text[]) AND c."lastFetchedAt" > now() - interval '3 days') OR j.source = ANY(${LISTED}::text[]))`
     : Prisma.sql`(j.source <> ALL(${PRIVATE}::text[]) AND c."lastFetchedAt" > now() - interval '3 days')`;
+  const extraRead = signedInCounts(employer.id);
   const fitsRead = typeof fitsOf === "function" ? fitsOf(employer.id).catch(() => null) : Promise.resolve(fitsOf);
   const rowsRead = db.$queryRaw<
     Array<{ id: string; title: string; location: string; remoteType: string; postedAt: Date; source: string; companyName: string; function: string | null; experienceMin: number | null; salaryMin: number | null; salaryMax: number | null; salaryCurrency: string | null; salaryPeriod: string | null; india: boolean }>
@@ -383,7 +382,9 @@ export async function employerPage(
     WHERE c."employerId" = ${employer.id} AND j."closedAt" IS NULL AND ${listedHere}
     ORDER BY (j.eligibility IN ('india', 'remote_india')) DESC, j."postedAt" DESC, j.id ASC
     LIMIT 5000`;
-  const [rows, fits] = await Promise.all([rowsRead, fitsRead]);
+  const [extra, rows] = await Promise.all([extraRead, rowsRead]);
+  if (employer.openJobs <= 0 && extra.open <= 0) return null;
+  const fits = await fitsRead;
   const fresh = Date.now() - 3 * 24 * 60 * 60 * 1000;
   const needle = filters.q.toLowerCase();
   const matching = rows
@@ -427,10 +428,10 @@ export async function employerPage(
     applyable: BOARDS.includes(row.source),
     fit: fitOf(row),
   });
-  const boards = await db.$queryRaw<Array<{ source: string }>>`
-    SELECT j.source FROM "Company" c JOIN "Job" j ON j."companyId" = c.id
-    WHERE c."employerId" = ${employer.id} AND j."closedAt" IS NULL AND ${listedHere}
-    GROUP BY j.source ORDER BY count(*) DESC, j.source`;
+  // The boards its jobs are on, the most used first, from the rows just read.
+  const perBoard = new Map<string, number>();
+  for (const row of rows) perBoard.set(row.source, (perBoard.get(row.source) ?? 0) + 1);
+  const boards = [...perBoard].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([source]) => source);
   return {
     kind: "page",
     employer: {
@@ -438,7 +439,7 @@ export async function employerPage(
       openJobs: employer.openJobs + extra.open,
       openIndia: employer.openIndia + extra.india,
       publicJobs: employer.openJobs,
-      boards: boards.map((row) => row.source),
+      boards,
     },
     matched: matched.map(card),
     india: slice.filter((row) => row.india).map(card),

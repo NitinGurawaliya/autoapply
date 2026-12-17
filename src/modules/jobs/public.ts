@@ -46,7 +46,8 @@ export type PublicJob = {
 };
 
 export async function publicJob(id: string): Promise<PublicJob | null> {
-  const job = await db.job.findUnique({
+  // The job, its company and its employer at once: nested in one read they are three trips to the database, one after another.
+  const [job, company, employer] = await Promise.all([db.job.findUnique({
     where: { id },
     select: {
       id: true,
@@ -69,19 +70,21 @@ export async function publicJob(id: string): Promise<PublicJob | null> {
       applyUrl: true,
       reading: true,
       readingCurrent: true,
-      company: { select: { name: true, logoUrl: true, lastFetchedAt: true, employer: { select: { slug: true, name: true, domain: true, logoUrl: true, openJobs: true } } } },
     },
-  });
-  if (!job) return null;
+  }),
+    db.company.findFirst({ where: { jobs: { some: { id } } }, select: { name: true, logoUrl: true, lastFetchedAt: true } }),
+    db.employer.findFirst({ where: { companies: { some: { jobs: { some: { id } } } } }, select: { slug: true, name: true, domain: true, logoUrl: true, openJobs: true } }),
+  ]);
+  if (!job || !company) return null;
   // Signed-in sources (Naukri) are read through a user's own account and never republished (docs/employers/TDD.md 4.7).
   if ((SITES as readonly string[]).includes(job.source)) return null;
-  const { reading, readingCurrent, applyUrl, company, ...rest } = job;
+  const { reading, readingCurrent, applyUrl, ...rest } = job;
   const parsed = readingCurrent && reading != null ? readingSchema.safeParse(reading) : null;
   const read = parsed?.success ? parsed.data : null;
   return {
     ...rest,
     company: { name: company.name, logoUrl: company.logoUrl },
-    employer: company.employer,
+    employer,
     companyLastFetchedAt: company.lastFetchedAt,
     summary: read?.summary.trim() || null,
     requirements: (read?.requirements ?? []).map((line) => line.trim()).filter(Boolean).slice(0, 6),

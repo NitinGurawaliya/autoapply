@@ -145,9 +145,9 @@ export async function buildBrief(userId: string) {
 
 /** The brief as /account and GET /api/brief show it: rebuilt first (a write only when it changed), learned lines kept. */
 export async function currentBrief(userId: string) {
-  const built = await buildBrief(userId);
+  // Read together: the learned lines are not touched by the rebuild.
+  const [built, row] = await Promise.all([buildBrief(userId), db.candidateBrief.findUnique({ where: { userId }, select: { learned: true, updatedAt: true } })]);
   if (!built) return null;
-  const row = await db.candidateBrief.findUnique({ where: { userId }, select: { learned: true, updatedAt: true } });
   const learned = learnedSchema.safeParse(row?.learned ?? []);
   return {
     brief: built.brief,

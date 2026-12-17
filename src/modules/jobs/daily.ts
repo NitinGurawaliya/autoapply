@@ -107,8 +107,9 @@ async function fitBuildRunning(userId: string) {
  * (the ranked list as before), kept as an empty row so the day counts as decided (hasSetToday). Not stored: a degraded
  * feed (verdicts missing; the next build tries again). Null when the switch is off, there is no profile, or no set.
  */
-export async function ensureDailySet(userId: string, ranked?: { jobs: FeedJob[]; degraded: boolean; found?: FeedPool }): Promise<DailySetRow | null> {
-  const row = await buildDailySet(userId, ranked);
+/** `early`: the basis and the stored set, already being read (dailyView reads them beside the feed). */
+export async function ensureDailySet(userId: string, ranked?: { jobs: FeedJob[]; degraded: boolean; found?: FeedPool }, early?: Early): Promise<DailySetRow | null> {
+  const row = await buildDailySet(userId, ranked, early);
   return row && row.jobIds.length > 0 ? row : null;
 }
 
@@ -117,9 +118,11 @@ async function openJobsInIndia() {
   return db.job.count({ where: { closedAt: null, eligibility: { in: ["india", "remote_india"] } } });
 }
 
-async function buildDailySet(userId: string, ranked?: { jobs: FeedJob[]; degraded: boolean; found?: FeedPool }): Promise<DailySetRow | null> {
+type Early = Promise<[string | null, DailySetRow | null]>;
+
+async function buildDailySet(userId: string, ranked?: { jobs: FeedJob[]; degraded: boolean; found?: FeedPool }, early?: Early): Promise<DailySetRow | null> {
   if (!dailySetOn()) return null;
-  const [basis, existing] = await Promise.all([setBasis(userId), readSet(userId)]);
+  const [basis, existing] = await (early ?? Promise.all([setBasis(userId), readSet(userId)]));
   if (!basis) return null;
   if (existing && existing.basis === basis) return existing;
   const feed = ranked ?? (await rankedFeed(userId));
@@ -237,16 +240,18 @@ export async function markRevealed(userId: string) {
  */
 export async function dailyView(userId: string): Promise<DailyView | null> {
   if (!dailySetOn()) return null;
-  const ranked = await rankedFeed(userId);
-  const set = await ensureDailySet(userId, ranked);
+  const early: Early = Promise.all([setBasis(userId), readSet(userId)]);
+  const [ranked] = await Promise.all([rankedFeed(userId), early]);
+  const set = await ensureDailySet(userId, ranked, early);
   if (!set) return null;
   const byId = new Map(ranked.jobs.map((job) => [job.id, job]));
-  const swiped = await swipedAmong(userId, set.jobIds);
+  const unseen = Boolean(set.stats && !set.revealedAt);
+  const [swiped, full] = await Promise.all([swipedAmong(userId, set.jobIds), unseen ? revealIsFull(userId) : false]);
   const open = (id: string) => byId.has(id) && !swiped.has(id);
   const released = Math.min(set.released, set.jobIds.length);
   // The reveal plays while unseen, from stats kept with the set (none on a set from before Phase R), and only when it has
   // at least 2 open jobs to show: a nearly finished day goes straight to the cards.
-  const reveal = set.stats && !set.revealedAt && set.jobIds.filter(open).length >= 2 ? { stats: set.stats, full: await revealIsFull(userId) } : null;
+  const reveal = set.stats && !set.revealedAt && set.jobIds.filter(open).length >= 2 ? { stats: set.stats, full } : null;
   return {
     reveal,
     read: set.stats?.read ?? null,

@@ -9,7 +9,7 @@ import { clientAddress } from "@/lib/cloudflare";
 import { departmentLabel } from "@/lib/department";
 import { JsonLd } from "@/components/patterns/json-ld";
 import { absoluteUrl, jobPath } from "@/lib/job-slug";
-import { rateLimit } from "@/lib/rate-limit";
+import { knownOverLimit, rateLimit } from "@/lib/rate-limit";
 import { roleLabel, withChange, type SearchParams } from "@/lib/search-url";
 import { searchPath } from "@/lib/search-hubs";
 import { shareLinksEnabled } from "@/lib/share-gate";
@@ -150,7 +150,13 @@ export async function List({ params, user, hub }: { params: SearchParams; user: 
   const top = (here: string) => <PublicNav section="jobs" signedIn={Boolean(user)} here={here} parent={parent} extra={<SearchToggle q={params.q} keep={keep} />} />;
 
   // Signed out, typed searches count against the visitor's hour; signed in, every result page against the day.
-  const limited = user ? await rateLimit(`search:user:${user.id}`, IN_PER_DAY, 24 * 3600) : params.q ? await rateLimit(`search:out:${await visitorKey()}`, OUT_PER_HOUR, 3600) : null;
+  // Counted beside the search, not before it (the count is four trips to the database); someone at their limit is
+  // remembered here until it ends, so their next searches never reach the jobs.
+  const limitKey = user ? `search:user:${user.id}` : params.q ? `search:out:${await visitorKey()}` : null;
+  const known = limitKey ? knownOverLimit(limitKey) : null;
+  const search = known ? null : searchJobs(params, user ? { userId: user.id } : null);
+  search?.catch(() => undefined); // awaited below, unless the visitor is at their limit
+  const limited = known ?? (limitKey ? await rateLimit(limitKey, user ? IN_PER_DAY : OUT_PER_HOUR, user ? 24 * 3600 : 3600) : null);
   if (limited && !limited.ok) {
     const at = clockIn(limited.retryAfterSeconds);
     return (
@@ -170,7 +176,7 @@ export async function List({ params, user, hub }: { params: SearchParams; user: 
     );
   }
 
-  const found = await searchJobs(params, user ? { userId: user.id } : null);
+  const found = await (search ?? searchJobs(params, user ? { userId: user.id } : null));
   const total = found.facets?.total ?? null;
   const title = titleOf(params, found.employer?.name ?? null);
   return (

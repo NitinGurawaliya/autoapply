@@ -651,6 +651,16 @@ The web app is built for Cloudflare Workers by `@opennextjs/cloudflare` (`open-n
 - **The visitor's address** comes from `cf-connecting-ip` only (`lib/cloudflare.ts clientAddress`): the first `x-forwarded-for` hop there is whatever the visitor sent.
 - **Cost.** Workers Paid, $5 a month, includes 10 million requests and 30 million ms of computing. Measured on a laptop in Cloudflare's local runtime: about 40 ms for a saved page, 70 ms for the landing page, 90-180 ms for a page built fresh. The free plan allows 10 ms a request, so it does not fit.
 
+### 6.31 The web app as our own Node server (CF3, owner, 17 Dec: free, on the laptop that applies)
+
+`next build` then `next start` on a computer that stays on, reached through a tunnel. `lib/own-server.ts ownServer` is true only there (not on Workers or Vercel, not in the worker), because only there do a process's memory and connections last. Every trip to the database (Neon, Ohio) is about 250 ms from India, so the rule is: ask once, and ask together.
+
+- **One trip a query.** `db` goes through `node-postgres` there: Prisma's own engine makes two or three trips a query through Neon's pooler. Four connections are opened ahead and kept (`lib/db.ts`). `readWithin` runs a read under a time limit in two trips.
+- **Sessions** with a profile are kept 20 s (`lib/auth.ts`); signing out and deleting the account drop them at once.
+- **The feed** (`lib/feed-cache.ts`): a copy over a minute old is still shown, up to 15 minutes, while a new one is built behind it. A swipe or a profile edit changes or drops it at once, and a build that started before one is not kept.
+- **Together, not in turn:** account, job, company, shared job, search and feed pages read everything they can at once; a company and its employer are read beside the job, not nested under it. A search runs beside its rate limit, and someone at their limit is turned away from memory.
+- **A first feed** judges its 150 closest jobs at once (it was two waves). It still waits for the model: 16-35 s a batch, most of it thinking.
+
 ## 7. Governance (`config/rules.json` + `modules/governance/rules.ts`)
 
 ```json

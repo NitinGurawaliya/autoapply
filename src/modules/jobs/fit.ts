@@ -46,6 +46,9 @@ export function fitHashFor(brief: Brief) {
 
 export const FIT_BATCH = 10;
 const FIT_PARALLEL = 8;
+/** With a person waiting (a first feed): the closest 150 jobs at once instead of in two waves. Smaller batches are no
+ * faster (17 Dec: fives took as long as tens, with half as much thinking again). */
+const FIT_PARALLEL_WAITING = 15;
 const LEASE_MINUTES = 3;
 const WHY_WORDS = 12;
 
@@ -298,9 +301,10 @@ export async function fitJobs(who: FitWho, jobIds: string[], options: FitOptions
   try {
     const batches: (typeof missing)[] = [];
     for (let i = 0; i < missing.length; i += FIT_BATCH) batches.push(missing.slice(i, i + FIT_BATCH));
-    for (let i = 0; i < batches.length; i += FIT_PARALLEL) {
+    const parallel = options.lane === "interactive" ? FIT_PARALLEL_WAITING : FIT_PARALLEL;
+    for (let i = 0; i < batches.length; i += parallel) {
       await Promise.all(
-        batches.slice(i, i + FIT_PARALLEL).map(async (batch) => {
+        batches.slice(i, i + parallel).map(async (batch) => {
           try {
             const verdicts = await fitBatch(who.brief, batch, options.lane);
             const fresh: Array<Omit<FitRow, "fitHash">> = [];

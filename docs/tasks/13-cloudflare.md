@@ -19,3 +19,12 @@ Design: ARCHITECTURE 6.30.
 Done when: `https://fuckjobboards.mom` is answered by Cloudflare, Google and WhatsApp sign-in work there, a right swipe reaches the worker, and a page dropped by `revalidatePath` is rebuilt.
 
 Trial 17 Dec, free plan, `wingman.hopesalive-1947.workers.dev`: single visits mostly pass (saved job pages 4-18 ms of computing), but 2 of 20 signed-in requests and, at 2 visits a second, 24 of 120 public ones failed (error 503 or 500, 10 ms limit), and a feed page took 670 ms of computing. A second run the same day was worse: one visit every 3 s, 26 of 42 failed. Not usable on the free plan; the domain must not move to it.
+
+<a id="cf3"></a>
+### CF3 — The website from the owner's laptop
+
+Do: `lib/own-server.ts`, `lib/db.ts`, `lib/auth.ts`, `lib/feed-cache.ts` and the slow pages; then `docs/DEPLOY.md` 3c: the website and a tunnel that start with the laptop, and the domain on it.
+Design: ARCHITECTURE 6.31.
+Done when: every page loads through the public address, the domain points at the laptop, and the website comes back by itself after a restart.
+
+Trial 17 Dec, `https://desktop-uqp862u.taila9f150.ts.net:8443`: 69 of 69 page loads passed. On the laptop, before and after: account 2.7 to 0.5 s, applications 0.9 to 0.3 s, feed 4 to 1.3 s, company (signed in) 3.8 to 1.6 s, search 2.6 to 1.0 s, job 3.5 to 1.4 s. Left: the domain and the start with the laptop.

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUser } from "@/lib/auth";
+import { forgetSessions, getCurrentUser } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { deleteAccount } from "@/modules/account";
 
@@ -18,5 +18,6 @@ export async function POST(req: Request) {
   const limit = await rateLimit(`delete:${user.id}`, 3, 3600);
   if (!limit.ok) return NextResponse.json({ error: "rate_limited" }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } });
   const result = await deleteAccount(user.id);
+  forgetSessions({ userId: user.id });
   return NextResponse.json({ ok: true, ...result });
 }

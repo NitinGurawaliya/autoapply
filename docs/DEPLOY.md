@@ -84,6 +84,15 @@ Design: ARCHITECTURE 6.30. Needs the Workers Paid plan ($5 a month): the free pl
 
 On a laptop: `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=<DIRECT_URL> npm run cf:preview` runs the built app in Cloudflare's own runtime.
 
+## 3c. Web from a computer that stays on (trial, 17 Dec)
+
+Design: ARCHITECTURE 6.31. Settings as on Vercel in `.env`, with `APP_URL` the public address and a long random `AUTH_SECRET`.
+
+1. `npx next build`, then `npx next start -p 8799 -H 127.0.0.1` (only this computer can reach it directly).
+2. A test address: `tailscale funnel --bg --https=8443 http://127.0.0.1:8799` (off again: `tailscale funnel --https=8443 off`). Port 443 there is the sign-in relay's.
+3. Google sign-in: add `<address>/api/auth/callback/google` to the sign-in client. Add the address to `SOURCE_STREAM_ORIGINS`.
+4. Not done yet: a Cloudflare Tunnel for the domain (then read the visitor's address from `cf-connecting-ip`, `lib/cloudflare.ts clientAddress`), and both started with the computer.
+
 ## 4. Worker (Docker on Railway / Fly / a VM)
 
 Use the official Playwright image so Chromium and its system libraries are present. **The image tag must match the installed Playwright version (1.63.0).**

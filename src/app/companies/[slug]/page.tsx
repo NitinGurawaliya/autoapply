@@ -94,6 +94,8 @@ export default async function CompanyPage({ params, searchParams }: Props) {
         return withinBudget(employerFits(userId, employerId, { cachedOnly: true }));
       }
     : null;
+  const heldRead = user ? heldHistory(user.id) : null; // beside the jobs, not after them
+  heldRead?.catch(() => undefined); // awaited below, unless the page ends before it
   const found = fitsOf ? await employerPage(slug, pageOf(query), filters, fitsOf, true) : await load(slug, pageOf(query), filters.q, filters.department ?? "", Boolean(user));
   if (!found) notFound();
   if (found.kind === "redirect") permanentRedirect(`/companies/${found.slug}`);
@@ -107,7 +109,7 @@ export default async function CompanyPage({ params, searchParams }: Props) {
   const mine = user ? await myApplicationsAt(user.id, employer.id, [...matched, ...india, ...abroad].map((job) => job.id)) : null;
   // What the swipe check would refuse before Apply is tapped: the role already applied to under another listing, or this
   // employer at its weekly limit. Said on the card up front, not after a tap (28 Nov).
-  const held = user ? await heldHistory(user.id) : null;
+  const held = await heldRead;
   const heldOf = (job: EmployerJobRow) => (held ? heldReason(held, { employerId: employer.id, companyId: "", title: job.title }, employer.name) : null);
   // The matching jobs they haven't applied to and can: what "Apply to the N that fit" sends (X5).
   const open = matched.filter((job) => !mine?.byJob.has(job.id) && !heldOf(job));
