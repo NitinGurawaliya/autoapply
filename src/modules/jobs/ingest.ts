@@ -225,7 +225,10 @@ async function writeCityKeys(source: string, jobs: FetchedJob[]) {
 
 // A signed-in site's job (Naukri) that no user's search has listed for this long is closed: a search is not the
 // company's board, so its absence from one run says nothing (docs/naukri/TDD.md 4.6). A later run that lists it reopens it.
+// Naukri's after 7 days (18 Dec): its lists are read twice a day, and 4 of 9 applies to a job unseen for a week found it
+// closed, against 14 of 258 on fresher ones.
 const SITE_UNSEEN_CLOSE_DAYS = 14;
+const UNSEEN_CLOSE_DAYS: Record<string, number> = { naukri: 7 };
 
 export type SiteStoreResult = { kept: number; created: number; updated: number; createdEligible: number; closed: number; companies: number };
 
@@ -255,7 +258,7 @@ export async function storeSiteListings(site: string, listings: SiteListing[], c
   }
   // Seen now, so the unseen sweep below keys on it (unchanged jobs are not rewritten by storeJobs).
   if (kept.length > 0) await db.job.updateMany({ where: { source: site, externalId: { in: kept.map((job) => job.externalId) } }, data: { fetchedAt: now } });
-  const unseenSince = new Date(now.getTime() - SITE_UNSEEN_CLOSE_DAYS * 24 * 60 * 60 * 1000);
+  const unseenSince = new Date(now.getTime() - (UNSEEN_CLOSE_DAYS[site] ?? SITE_UNSEEN_CLOSE_DAYS) * 24 * 60 * 60 * 1000);
   const closed = await db.job.updateMany({ where: { source: site, closedAt: null, fetchedAt: { lt: unseenSince } }, data: { closedAt: now } });
   totals.closed = closed.count;
   return totals;

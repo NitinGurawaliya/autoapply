@@ -9,7 +9,7 @@
  * - Seen: a job we hold that the list still shows is stamped `fetchedAt` now, so storeSiteListings' 14-day unseen
  *   sweep keeps it open. One the list no longer shows is not closed here: the hubs drop a job when it is two weeks old,
  *   not when it closes (11 Dec: all 13,236 missing ones were 2+ weeks old and every one checked was still live). It
- *   closes 14 days after it was last seen, or when an apply finds it gone, like any Naukri job.
+ *   closes 7 days after it was last seen, or when an apply finds it gone, like any Naukri job.
  * - Per company, as the board ingest writes it: `lastFetchedAt`, `lastFetchCount` (the jobs jobsinblr lists for it
  *   today), `indiaOpen` (its open India jobs with us), `lastIndiaAt`, and its logo when it had none.
  */

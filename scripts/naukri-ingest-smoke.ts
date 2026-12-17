@@ -2,7 +2,7 @@
 //
 // npx tsx scripts/naukri-ingest-smoke.ts
 //   No sign-in needed. Stores the fixture listings (tests/fixtures/naukri) under smoke ids: a Workday redirect is not
-//   stored, a Greenhouse redirect carries applyVia, companies are inactive, a job no search has seen for 14 days closes
+//   stored, a Greenhouse redirect carries applyVia, companies are inactive, a job no search has seen for 7 days closes
 //   and a later sighting reopens it; with ENABLE_NAUKRI=1 a connected user's feed shows Naukri jobs ("via Naukri") and an
 //   unconnected user's shows none. Its own users, jobs and companies; all removed at the end.
 //
@@ -64,11 +64,11 @@ async function offline() {
     const again = await storeSiteListings("naukri", listings, stamp - 60 * 24 * 60 * 60 * 1000);
     check("a second run with nothing new writes nothing", again.created === 0 && again.updated === 0, JSON.stringify(again));
 
-    // 14 days unseen by every search: closed; seen again: open.
-    await db.job.update({ where: { source_externalId: { source: "naukri", externalId: own!.externalId } }, data: { fetchedAt: new Date(stamp - 15 * 24 * 60 * 60 * 1000) } });
+    // 7 days unseen by every search: closed; seen again: open.
+    await db.job.update({ where: { source_externalId: { source: "naukri", externalId: own!.externalId } }, data: { fetchedAt: new Date(stamp - 8 * 24 * 60 * 60 * 1000) } });
     const swept = await storeSiteListings("naukri", [], 0);
     const closedRow = await db.job.findUnique({ where: { source_externalId: { source: "naukri", externalId: own!.externalId } }, select: { closedAt: true } });
-    check("unseen for 14 days: closed", swept.closed >= 1 && closedRow?.closedAt != null);
+    check("unseen for 7 days: closed", swept.closed >= 1 && closedRow?.closedAt != null);
     await storeSiteListings("naukri", listings.filter((job) => job.externalId === own!.externalId), 0);
     const reopened = await db.job.findUnique({ where: { source_externalId: { source: "naukri", externalId: own!.externalId } }, select: { closedAt: true } });
     check("seen again: reopened", reopened?.closedAt === null);
