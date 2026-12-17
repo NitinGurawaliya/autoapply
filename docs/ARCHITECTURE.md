@@ -647,7 +647,7 @@ The web app is built for Cloudflare Workers by `@opennextjs/cloudflare` (`open-n
 - **No files at run time.** `config/rules.json` is imported, not read. The blog and legal pages are built with the site.
 - **Resumes** are read with `unpdf` (the same pdf.js, without the native canvas Workers cannot load); everywhere else `pdf-parse` as before.
 - **No proxy.** `proxy.ts` is gone (Workers' support for it is experimental and it read the session a second time on every page). Every page already checked its user; "/" and /sign-in send a signed-in user on (`homePath`), pages that need a profile send a user without one to the resume step, `app/mock/layout.tsx` is the mock pages' 404. The shell's poll (`api/applications/summary`) renews the session cookie (`lib/phone-session.ts renewSessionCookie`), which the proxy used to do.
-- **Saved pages** (6.23) live in R2 with a copy near the visitor; a Durable Object rebuilds one page at a time and D1 remembers what `revalidatePath` dropped. They are answered before the Next.js server starts.
+- **Saved pages** (6.23) live in Cloudflare's key-value store (KV; R2 needs a checkout on the account); a Durable Object rebuilds one page at a time and D1 remembers what `revalidatePath` dropped. They are answered before the Next.js server starts.
 - **The visitor's address** comes from `cf-connecting-ip` only (`lib/cloudflare.ts clientAddress`): the first `x-forwarded-for` hop there is whatever the visitor sent.
 - **Cost.** Workers Paid, $5 a month, includes 10 million requests and 30 million ms of computing. Measured on a laptop in Cloudflare's local runtime: about 40 ms for a saved page, 70 ms for the landing page, 90-180 ms for a page built fresh. The free plan allows 10 ms a request, so it does not fit.
 

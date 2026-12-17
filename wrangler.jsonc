@@ -9,12 +9,12 @@
   "keep_names": false,
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "wingman" }],
-  "r2_buckets": [{ "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "wingman-pages" }],
-  "d1_databases": [{ "binding": "NEXT_TAG_CACHE_D1", "database_name": "wingman-tags", "database_id": "00000000-0000-0000-0000-000000000000" }],
+  "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV", "id": "7e804e2b1c4d462f98126404bb08243f" }],
+  "d1_databases": [{ "binding": "NEXT_TAG_CACHE_D1", "database_name": "wingman-tags", "database_id": "1d36c0da-3ec7-4d7e-851e-64bbee1fa7a2" }],
   "durable_objects": { "bindings": [{ "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DOQueueHandler"] }],
-  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "00000000000000000000000000000000" }],
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "46659d4ea213432bba86c6ee8a076466" }],
   // Run next to the database (Neon, Ohio), not next to the visitor: a page asks it several things, one after another.
   "placement": { "region": "aws:us-east-2" },
-  "observability": { "enabled": true, "head_sampling_rate": 0.1 }
+  "observability": { "enabled": true, "head_sampling_rate": 1 }
 }
