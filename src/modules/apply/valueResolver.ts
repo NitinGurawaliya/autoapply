@@ -6,6 +6,7 @@ import { abroadAnswer } from "./abroad";
 import type { FormField, PendingQuestion, ResolvedValue } from "./adapter";
 import { BEST_PROJECT_KEY, essayKind } from "./essay";
 import { selfIdList } from "./guess";
+import { shapeAnswer } from "./shape";
 import { historyValue } from "./history";
 import type { MemoryAnswer } from "./recall";
 import { outsideHome, SPONSORSHIP_ABROAD_KEY, SPONSORSHIP_ABROAD_OPTIONS, sponsorshipAbroadQuestion, standingSponsorship } from "./sponsorship";
@@ -267,7 +268,11 @@ export function resolveValues(
     // under: a USD pay question the mapper filed as salary_expectation threw the user's own "80000" away, asked again
     // and failed the run (31 Oct, Logos / IFT).
     const ownPay = bank.get(questionKey)?.answer;
-    const push = (valueKey: string, raw: string, source: string, eeo = false) => {
+    const push = (valueKey: string, rawIn: string, source: string, eeo = false) => {
+      // Months for a months question, a number for a pay amount, a period for a notice question (shape.ts).
+      const shaped = field.type === "file" || field.type === "checkbox" ? rawIn : shapeAnswer({ label: field.label, key: valueKey, raw: rawIn, hasOptions: !!field.options?.length, ownAnswer: rawIn === bank.get(questionKey)?.answer });
+      if (shaped == null) return false;
+      const raw = shaped;
       if (foreignCurrency && valueKey !== questionKey && raw !== ownPay && currencyOf(raw) !== foreignCurrency) return false;
       // A single box takes a yes or a no, nothing else: "Citizen (India)" reused onto a declaration box left it
       // unticked while it counted as filled (17 Nov, NielsenIQ).

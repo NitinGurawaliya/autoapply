@@ -68,5 +68,30 @@ check("a foreign-currency pay question takes the user's own answer to it", ownUs
 const lakhOnly = resolveValues([{ field: usd, key: "salary_expectation" }], indiaProfile, [{ key: "salary_expectation", answer: "12", source: "user" }]);
 check("a lakh figure is never used for a USD question", lakhOnly.values.length === 0 && lakhOnly.pending.length === 1);
 
+
+// Answer shapes (shape.ts; 17 Dec, Nitin's applications): months for a months question, a number for a pay amount, a
+// period for a notice question; a yes/no question keeps its yes or no; the user's own answer is never converted.
+const one = (label: string, key: string, answers: Array<{ key: string; answer: string; source: string }>, over: Partial<FormField> = {}) =>
+  resolveValues([{ field: field(label, { type: "text", ...over }), key }], profile, answers);
+check("experience in months from 1 year is 12", one("Total Work Experience (In Months)", "years_experience", []).values[0]?.value === "12");
+check("experience in months/years spells the unit", one("Fresher or Experienced, If Experienced how many months/years?", "years_experience", []).values[0]?.value === "1 year");
+check("experience in years stays 1", one("Total experience in years", "years_experience", []).values[0]?.value === "1");
+const ownMonths = "Total Relevant Experience (In Months)";
+check("the user's own months answer is kept", one(ownMonths, "years_experience", [{ key: customQuestionKey(ownMonths), answer: "18", source: "user" }]).values[0]?.value === "18");
+const usdAsk = "What are your base compensation expectations in USD?";
+const hi = one(usdAsk, "salary_expectation", [{ key: customQuestionKey(usdAsk), answer: "Hi", source: "user" }]);
+check("a pay amount answered 'Hi' is not sent; it is asked", hi.values.length === 0 && hi.pending.length === 1, JSON.stringify(hi.values));
+check("a pay answer 'Negotiable' is kept", one(usdAsk, "salary_expectation", [{ key: customQuestionKey(usdAsk), answer: "Negotiable", source: "user" }]).values[0]?.value === "Negotiable");
+const range = "The compensation for this role is: INR 16 lakhs to 20 lakhs. Does that work for you?";
+check("a yes/no pay question keeps its Yes", one(range, "salary_expectation", [{ key: customQuestionKey(range), answer: "Yes", source: "user" }]).values[0]?.value === "Yes");
+const np = "What is your Notice Period? (preferably - immediate joiners)";
+const yes = one(np, "notice_period", [{ key: "notice_period", answer: "YES", source: "user" }]);
+check("'What is your notice period?' never takes YES", yes.values.length === 0, JSON.stringify(yes.values));
+check("a real notice period is kept", one(np, "notice_period", [{ key: "notice_period", answer: "Immediately", source: "user" }]).values[0]?.value === "Immediately");
+const serving = "Are you currently serving your notice period?";
+check("'Are you serving notice?' keeps its No", one(serving, "notice_period", [{ key: customQuestionKey(serving), answer: "No", source: "user" }]).values[0]?.value === "No");
+const lwd = "If you are serving notice, please mention official last working day.";
+check("'If serving notice, last working day' answered no is Not applicable", one(lwd, "notice_period", [{ key: customQuestionKey(lwd), answer: "no", source: "user" }]).values[0]?.value === "Not applicable");
+
 console.log(failed === 0 ? "PASS resolver" : `FAIL resolver (${failed})`);
 process.exit(failed === 0 ? 0 : 1);

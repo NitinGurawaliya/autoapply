@@ -12,6 +12,7 @@ export function describeRules(rules: Rules): RuleLine[] {
     { id: "eeo_default", title: "Equal-opportunity questions", value: rules.eeo_default, meaning: "Gender, race, veteran and disability questions are never guessed. They default to declining to answer." },
     { id: "min_match_score", title: "Minimum match", value: `${rules.min_match_score}%`, meaning: "Jobs that match you less than this are never applied to." },
     { id: "max_applications_per_day", title: "Daily limit", value: `${rules.max_applications_per_day} a day`, meaning: "At most this many applications start each day (UTC)." },
+    { id: "max_job_age_days", title: "Recent jobs only", value: `${rules.max_job_age_days} days`, meaning: "A job posted longer ago than this is not shown or sent: old postings are usually filled." },
     { id: "max_per_company_per_week", title: "Per company", value: `${rules.max_per_company_per_week} a week`, meaning: "At most this many applications to one company in 7 days." },
     { id: "no_duplicate_role", title: "No second application to a role", value: yes(rules.no_duplicate_role), meaning: "A role you already applied to is blocked, even if it is listed twice." },
     { id: "max_in_flight_per_user", title: "Running at once", value: `${rules.max_in_flight_per_user} at most`, meaning: "Keeps one person from filling the shared queue." },

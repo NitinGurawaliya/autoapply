@@ -15,6 +15,8 @@ const BLOCKS: Record<string, Omit<Outcome, "tone">> = {
   no_duplicate_role: { headline: "Already applied to this role", next: "Your agent doesn't apply to the same role twice." },
   max_per_company_per_week: { headline: "Enough applications to this company", next: "Your agent has applied here several times this week. Try again next week." },
   job_closed: { headline: "This job is closed", next: "The company has taken the posting down. Skip it." },
+  experience_gap: { headline: "Asks for more experience", next: "This role wants more years than you have, so your agent doesn't send it. Pick a closer one." },
+  job_too_old: { headline: "This job is too old", next: "It was posted weeks ago and has likely been filled. Your agent sends only recent postings." },
   max_in_flight: { headline: "Your agent is busy", next: "Several applications are still on the way. Try again when some have finished." },
   unsafe_form_url: { headline: "Apply on the company site", next: "This form isn't on a job board your agent applies through. Open the posting and apply yourself." },
   free_plan_daily_limit: { headline: "That's today's free applications", next: "The Free plan has sent today's applications. Get Pro in the app to send this one now, or it can go tomorrow." },

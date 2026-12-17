@@ -1,0 +1,11 @@
+2026-12-17T22:43:22.955Z #1 launching SeleniumBase CDP mode
+2026-12-17T22:43:47.893Z #1 attached to Chrome at http://127.0.0.1:53268 for cmxs59hrf0000v92so5cu1usv, page http://127.0.0.1:53238/mock/hirist?job=648419329&flow=kind
+2026-12-17T22:47:36.019Z #1 launching SeleniumBase CDP mode
+2026-12-17T22:47:47.547Z #1 attached to Chrome at http://127.0.0.1:53378 for cmxs5f4ge0000v93o30axv0sp, page http://127.0.0.1:53352/mock/hirist?job=268682169&flow=kind
+2026-12-17T22:48:10.817Z #1 closing Chrome at http://127.0.0.1:53378
+2026-12-17T22:48:27.893Z #2 launching SeleniumBase CDP mode
+2026-12-17T22:48:32.117Z #2 attached to Chrome at http://127.0.0.1:53415 for cmxs5f4ge0000v93o30axv0sp, page http://127.0.0.1:53352/mock/hirist?job=705582169&flow=profile
+2026-12-17T22:48:39.603Z #2 closing Chrome at http://127.0.0.1:53415
+2026-12-17T22:49:08.550Z #3 launching SeleniumBase CDP mode
+2026-12-17T22:49:12.532Z #3 attached to Chrome at http://127.0.0.1:53450 for cmxs5f4ge0000v93o30axv0sp, page http://127.0.0.1:53352/mock/hirist?job=811982169&flow=signedout
+2026-12-17T22:49:31.626Z #3 closing Chrome at http://127.0.0.1:53450

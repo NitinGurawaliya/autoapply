@@ -57,6 +57,8 @@ const rulesSchema = z.object({
   min_match_score: z.number(),
   max_applications_per_day: z.number(),
   max_per_company_per_week: z.number().default(3),
+  /** 18 Dec: a posting older than this is not shown or sent (Nitin: 297 of 858 sent to jobs 14+ days old, no replies). */
+  max_job_age_days: z.number().default(21),
   max_in_flight_per_user: z.number().default(25),
   // Phase B (docs/payments/TDD.md 4.5): applications a day on the Free plan, when PRO_PLAN=1; Pro has no plan cap.
   free_applies_per_day: z.number().int().min(1).default(12),

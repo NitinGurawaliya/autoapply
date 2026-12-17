@@ -162,7 +162,8 @@ export function parseFeedFilters(input: {
     // In India and remote-from-India unless the user picks places abroad too.
     countries: countries.length > 0 ? COUNTRIES.filter((country) => countries.includes(country)) : [...DEFAULT_PLACES],
     expMax,
-    days: Math.min(Math.max(daysNum, 1), 365),
+    // Never past max_job_age_days (rules.json): an old posting is not sent, so it is not shown either.
+    days: Math.min(Math.max(daysNum, 1), 365, loadRules().max_job_age_days),
     level: (["fresher", "early"] as const).find((level) => level === listParam(input.level)[0]?.trim().toLowerCase()) ?? "any",
     stages: [...new Set(stages)],
     tracks: [...new Set(tracks)],

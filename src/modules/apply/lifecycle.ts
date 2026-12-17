@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { cachedFeedScore, dropFromFeed } from "@/lib/feed-cache";
 import { APPLY_QUEUES, enqueueApply } from "@/lib/queue";
 import { check, historyFor, loadRules, writeEvent } from "@/modules/governance";
-import { APPLY_BOARDS, candidateShows, fitJobs, fitOn, jobSimilarity, judgeJobs, profileVector, readingGateOn, scoreJob, tracksOf } from "@/modules/jobs";
+import { APPLY_BOARDS, bandMiss, candidateShows, requiredYears, fitJobs, fitOn, jobSimilarity, judgeJobs, profileVector, readingGateOn, scoreJob, tracksOf } from "@/modules/jobs";
 import { briefOf } from "@/modules/profile/brief";
 import { planOf, proPlanOn } from "@/modules/billing";
 import { lastRunMaySendTwice } from "./outcome";
@@ -25,6 +25,19 @@ async function swipeScore(userId: string, profile: ScoredProfile, job: ScoredJob
 }
 
 /** The match score worked out for one job: the same for a first swipe and for a retry, from the feed's stored features. */
+/** A posting older than max_job_age_days (rules.json) is not sent: usually filled by then (18 Dec, leak 4). */
+export function tooOld(postedAt: Date, now = Date.now()) {
+  return now - postedAt.getTime() > loadRules().max_job_age_days * 24 * 60 * 60 * 1000;
+}
+
+/**
+ * The feed's years and level gate (match.ts bandMiss), checked again at the swipe: a job reached from search, a company
+ * page or a shared link skipped it (18 Dec, leak 5: Nitin, 1 year, was sent to jobs asking 3+). Unknown years pass.
+ */
+export function experienceGap(job: { title: string; description: string | null; experienceMin: number | null; seniority: string | null }, years: number | null) {
+  return years != null && bandMiss({ requiredYears: job.experienceMin ?? requiredYears(job.title, job.description ?? ""), seniority: job.seniority }, years) != null;
+}
+
 export async function candidateScore(profile: ScoredProfile, job: ScoredJob) {
   const similarity = await jobSimilarity(job.id, await profileVector(profile));
   // The verdict the feed got for this job (cached), so a card the feed showed passes the same check. The fit path (P6)
@@ -101,7 +114,9 @@ export async function retryApplication(applicationId: string, userId: string): P
     db.profile.findUnique({ where: { userId } }),
   ]);
   if (!job || !profile) return { ok: false, reason: "blocked", rule: "profile_required" };
+  if (!profile.isTest && experienceGap(job, profile.yearsExperience)) return { ok: false, reason: "blocked", rule: "experience_gap" };
   if (job.closedAt) return { ok: false, reason: "blocked", rule: "job_closed" };
+  if (!profile.isTest && tooOld(job.postedAt)) return { ok: false, reason: "blocked", rule: "job_too_old" };
   if (!boardSupported(job.source)) return { ok: false, reason: "blocked", rule: "board_not_supported" };
   const siteRefused = await swipeRefusal(userId, job);
   if (siteRefused) return { ok: false, reason: "blocked", rule: siteRefused.rule };
@@ -256,7 +271,9 @@ export async function swipeRight(
   ]);
   if (!job) return { ok: false, reason: "not_found" };
   if (!profile) return { ok: false, reason: "profile_required" };
+  if (!profile.isTest && experienceGap(job, profile.yearsExperience)) return { ok: false, reason: "blocked", rule: "experience_gap" };
   if (job.closedAt) return { ok: false, reason: "blocked", rule: "job_closed" };
+  if (!profile.isTest && tooOld(job.postedAt)) return { ok: false, reason: "blocked", rule: "job_too_old" };
   if (!boardSupported(job.source)) return { ok: false, reason: "blocked", rule: "board_not_supported" };
   // Free past its allowance is said before any board's own limit (owner, 10 Dec: a Naukri swipe showed "That's all on
   // Naukri for today" instead of the paywall). Read again under the lock below, where a burst of swipes is decided.
