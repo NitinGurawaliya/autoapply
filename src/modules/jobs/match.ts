@@ -1131,7 +1131,10 @@ async function scoreFeed(userId: string, filters: FeedFilters, view: FeedView, e
   // Degraded = a verdict that should be there is missing (a failed call). On the fit path a job without a current reading
   // gets no verdict by design (fit.ts), so it does not count: otherwise nearly every shortlist (5 % of the pool unread)
   // would count as degraded and no daily set (P7) would ever be built with RELEVANCE_FIT on (found merging P6, 20 Nov).
-  if (run) run.degraded = profile != null && shortlist.some((job) => !judgements.has(job.id) && !(fitWho && !job.readingCurrent));
+  // Nor does a job past the closest SHORTLIST on a request, left for the hourly warm on purpose: since 11 Dec those counted,
+  // and no visit could build the day's set (18 Dec).
+  const asked = fitWho && !evaluation && !build.warm ? shortlist.slice(0, SHORTLIST) : shortlist;
+  if (run) run.degraded = profile != null && asked.some((job) => !judgements.has(job.id) && !(fitWho && !job.readingCurrent));
   // The jobs in the user's fields this build read, and an even sample of them for the reveal's field (Phase R).
   if (run) {
     const step = Math.max(1, jobs.length / FIELD_SAMPLE);

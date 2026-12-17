@@ -21,6 +21,8 @@ function envInt(name: string, fallback: number) {
   return Number.isInteger(value) && value > 0 ? value : fallback;
 }
 export const setSize = () => envInt("DAILY_SET_SIZE", 12);
+/** The fewest jobs that make a set (18 Dec, owner): until then it took a full 12, so whoever kept up with their feed had none. */
+export const MIN_SET = 3;
 /** At most this many jobs of one employer in a day's set (Phase X, X6), so one company cannot fill the day. */
 export const PER_EMPLOYER = 2;
 
@@ -103,9 +105,10 @@ async function fitBuildRunning(userId: string) {
 
 /**
  * Today's set, built when missing (INSERT … ON CONFLICT DO NOTHING, then read: two requests at once get the same row)
- * or rebuilt when its basis changed (compare-and-set on the old basis). Fewer than DAILY_SET_SIZE jobs to pick: no set
- * (the ranked list as before), kept as an empty row so the day counts as decided (hasSetToday). Not stored: a degraded
- * feed (verdicts missing; the next build tries again). Null when the switch is off, there is no profile, or no set.
+ * or rebuilt when its basis changed (compare-and-set on the old basis). Fewer than DAILY_SET_SIZE jobs to pick: a set of
+ * what there is, from MIN_SET up, which later builds of the same day fill as jobs arrive (hourly warm, or a visit); fewer
+ * than MIN_SET: no set (the ranked list as before), kept as an empty row so the day counts as decided (hasSetToday), and
+ * filled the same way. Not stored: a degraded feed (verdicts missing; the next build tries again). Null when the switch is off, there is no profile, or no set.
  */
 /** `early`: the basis and the stored set, already being read (dailyView reads them beside the feed). */
 export async function ensureDailySet(userId: string, ranked?: { jobs: FeedJob[]; degraded: boolean; found?: FeedPool }, early?: Early): Promise<DailySetRow | null> {
@@ -124,7 +127,8 @@ async function buildDailySet(userId: string, ranked?: { jobs: FeedJob[]; degrade
   if (!dailySetOn()) return null;
   const [basis, existing] = await (early ?? Promise.all([setBasis(userId), readSet(userId)]));
   if (!basis) return null;
-  if (existing && existing.basis === basis) return existing;
+  const current = existing && existing.basis === basis ? existing : null;
+  if (current && current.jobIds.length >= setSize()) return current;
   const feed = ranked ?? (await rankedFeed(userId));
   if (feed.degraded) {
     // With RELEVANCE_FIT on, a second request while another build of this user holds the fit lease reads only what is
@@ -148,15 +152,19 @@ async function buildDailySet(userId: string, ranked?: { jobs: FeedJob[]; degrade
   // Swipes from the table, not the cached list: a swipe saved by another process may not have reached this cache.
   const top = feed.jobs.slice(0, setSize() * 4).map((job) => job.id);
   const swiped = await swipedAmong(userId, top);
-  const open = top.filter((id) => !swiped.has(id));
+  // Today's jobs so far keep their places, swiped or not: the day's set is at most DAILY_SET_SIZE, new ones go after them.
+  const sofar = current?.jobIds ?? [];
+  const open = [...sofar, ...top.filter((id) => !swiped.has(id) && !sofar.includes(id))];
   // At most PER_EMPLOYER of one employer (X6): its key is the employer (governance employerKey), else the board account.
   const owners = await db.job.findMany({ where: { id: { in: open } }, select: { id: true, companyId: true, company: { select: { employerId: true } } } });
   const keyOf = new Map(owners.map((job) => [job.id, employerKey({ employerId: job.company.employerId, companyId: job.companyId })]));
   const jobIds = spreadEmployers(open, (id) => keyOf.get(id) ?? id, PER_EMPLOYER, setSize());
-  // Fewer than a set to pick (or a set built on another basis that no longer fits): the ranked list, as before. The day
+  if (current && jobIds.length === sofar.length) return current;
+  // Too few to pick (or a set built on another basis that no longer fits): the ranked list, as before. The day
   // is still marked decided with an empty row, so the feed does not show the agent reading on every visit only to fall
   // back to the list (21 Nov: a well-swiped account saw the reading flash before each load); a basis change tries again.
-  if (jobIds.length < setSize()) {
+  if (jobIds.length < MIN_SET) {
+    if (current) return current;
     if (!existing) {
       await db.$executeRaw`
         INSERT INTO "DailySet" ("userId", "day", "jobIds", released, basis)
@@ -181,11 +189,11 @@ async function buildDailySet(userId: string, ranked?: { jobs: FeedJob[]; degrade
       ON CONFLICT ("userId", "day") DO NOTHING`;
   } else {
     wrote = await db.$executeRaw`
-      UPDATE "DailySet" SET "jobIds" = ${jobIds}::text[], released = ${releaseSize()}, basis = ${basis}, stats = ${statsJson}::jsonb, "builtAt" = now()
-      WHERE "userId" = ${userId} AND "day" = (now() AT TIME ZONE 'Asia/Kolkata')::date AND basis = ${existing.basis}`;
+      UPDATE "DailySet" SET "jobIds" = ${jobIds}::text[], released = ${current ? Math.max(current.released, releaseSize()) : releaseSize()}, basis = ${basis}, stats = ${statsJson}::jsonb, "builtAt" = now()
+      WHERE "userId" = ${userId} AND "day" = (now() AT TIME ZONE 'Asia/Kolkata')::date AND basis = ${existing.basis} AND cardinality("jobIds") = ${existing.jobIds.length}`;
   }
   const row = await readSet(userId);
-  if (wrote === 1 && row) console.log(`daily-set ${short(userId)} ${row.day}: ${existing ? "rebuilt (basis changed)" : "built"}, ${row.jobIds.length} jobs (read ${stats.read}, fields ${stats.fields}, fits ${stats.fits})`);
+  if (wrote === 1 && row) console.log(`daily-set ${short(userId)} ${row.day}: ${current ? `filled from ${sofar.length}` : existing ? "rebuilt (basis changed)" : "built"}, ${row.jobIds.length} jobs (read ${stats.read}, fields ${stats.fields}, fits ${stats.fits})`);
   return row;
 }
 

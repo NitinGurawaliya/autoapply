@@ -115,11 +115,19 @@ async function main() {
     // No degraded and no short sets.
     const otherFeed = await listFeed(other.id, parseFeedFilters({}));
     check("a degraded feed builds no set", (await ensureDailySet(other.id, { jobs: otherFeed, degraded: true })) === null && (await db.dailySet.count({ where: { userId: other.id } })) === 0);
-    check("a short feed (11 jobs) builds no set", (await ensureDailySet(other.id, { jobs: otherFeed.slice(0, 11), degraded: false })) === null);
+    check("too few to pick (2 jobs) builds no set", (await ensureDailySet(other.id, { jobs: otherFeed.slice(0, 2), degraded: false })) === null);
     // ...but the day is decided (an empty row), so the feed does not play the agent reading on every visit.
     const marker = await db.$queryRaw<Array<{ n: number }>>`SELECT cardinality("jobIds")::int AS n FROM "DailySet" WHERE "userId" = ${other.id}`;
     check("a short feed marks the day decided (empty row)", marker.length === 1 && marker[0].n === 0 && (await hasSetToday(other.id)), JSON.stringify(marker));
-    check("an empty day serves the ranked list (no set view)", (await dailyView(other.id)) === null);
+    check("still too few: still none", (await ensureDailySet(other.id, { jobs: otherFeed.slice(0, 2), degraded: false })) === null);
+    // 18 Dec: a short feed makes a short set, and the day's later builds fill it to 12, never past it.
+    const short = await ensureDailySet(other.id, { jobs: otherFeed.slice(0, 5), degraded: false });
+    check("5 jobs make a set of 5, on a day first left empty", short?.jobIds.length === 5 && JSON.stringify(short.jobIds) === JSON.stringify(otherFeed.slice(0, 5).map((job) => job.id)), `${short?.jobIds.length}`);
+    check("nothing new: the same set", JSON.stringify((await ensureDailySet(other.id, { jobs: otherFeed.slice(0, 5), degraded: false }))?.jobIds) === JSON.stringify(short?.jobIds));
+    await db.swipe.create({ data: { userId: other.id, jobId: short!.jobIds[0], direction: "left" } });
+    const filled = await ensureDailySet(other.id, { jobs: otherFeed.slice(1), degraded: false });
+    check("later jobs fill it to 12, today's first ones kept in place", filled?.jobIds.length === 12 && JSON.stringify(filled.jobIds.slice(0, 5)) === JSON.stringify(short?.jobIds) && new Set(filled.jobIds).size === 12, `${filled?.jobIds.length}`);
+    check("a full set is left as it is", JSON.stringify((await ensureDailySet(other.id, { jobs: otherFeed.slice(15), degraded: false }))?.jobIds) === JSON.stringify(filled?.jobIds));
 
     // One push per user per day: the second call finds pushedAt already claimed.
     await db.pushSubscription.create({ data: { userId: user.id, endpoint: `https://push.invalid/daily-${stamp}`, p256dh: "x", auth: "x" } });
