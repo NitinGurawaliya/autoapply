@@ -14,7 +14,8 @@ import { handleGuestSweep } from "../src/worker/handlers/guest";
 
 const stamp = Date.now();
 const FIXTURE = { fullName: "Zephyrine Quillfeather", email: `zq.fixture.${stamp}@example.org`, phone: "+91 98765 01234", city: "Tirunelveli" };
-const numbers = [`+9199${randomInt(10_000_000, 99_999_999)}`, `+9199${randomInt(10_000_000, 99_999_999)}`];
+// Numbers no phone has (scripts/guest-test.ts): a user left behind must not be someone's WhatsApp.
+const numbers = [`+910${randomInt(100_000_000, 999_999_999)}`, `+910${randomInt(100_000_000, 999_999_999)}`];
 const secrets = [FIXTURE.fullName, "Quillfeather", FIXTURE.email, FIXTURE.phone, "9876501234", FIXTURE.city, ...numbers, ...numbers.map((n) => n.slice(3))];
 
 const captured: string[] = [];

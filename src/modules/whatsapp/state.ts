@@ -24,6 +24,15 @@ export function normalizePhone(input: string | null | undefined): string | null 
   return `+${digits}`;
 }
 
+/**
+ * Wingman's own WhatsApp number. WhatsApp cannot message itself (Meta refuses it, code 100): nobody signs in with it and
+ * nothing is sent to it (17 Dec: 55 job alerts to an account linked to it had failed).
+ */
+export function isOwnNumber(phone: string): boolean {
+  const own = normalizePhone(process.env.WHATSAPP_NUMBER_E164);
+  return own !== null && normalizePhone(phone) === own;
+}
+
 /** The numbers a test profile may link (WHATSAPP_TEST_NUMBERS, comma separated), normalised. */
 export function testNumbers(): string[] {
   return (process.env.WHATSAPP_TEST_NUMBERS ?? "")

@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { AddNumberDeps, ChangeNumberDeps, IdentityStore } from "./identity";
 import type { PhoneCodeStore } from "./phone-code";
-import type { ConversationState, DayPlan } from "./state";
+import { isOwnNumber, type ConversationState, type DayPlan } from "./state";
 
 /**
  * Phase Y, Y2: the one place the WhatsApp module touches the database. The rest of the module takes a `Store`, so the
@@ -149,7 +149,7 @@ export const prismaStore: Store = {
   },
 
   async listActiveLinks() {
-    return db.whatsAppLink.findMany({ where: { optedOutAt: null }, select: linkSelect });
+    return (await db.whatsAppLink.findMany({ where: { optedOutAt: null }, select: linkSelect })).filter((link) => !isOwnNumber(link.phone));
   },
   async saveState(userId, state) {
     await db.whatsAppLink.updateMany({ where: { userId }, data: { state } });

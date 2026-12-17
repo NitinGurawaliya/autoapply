@@ -33,7 +33,9 @@ function check(name: string, ok: boolean, detail = "") {
 const stamp = Date.now();
 const ns = `test-guest-${stamp}-`;
 const pdf = (tag: string) => new TextEncoder().encode(`%PDF-1.4\n% guest-test ${tag} ${stamp}\n%%EOF`);
-const phone = () => `+9199${String(randomInt(10_000_000, 99_999_999))}`;
+// No phone has a number starting with 0 after +91. These were random real-looking ones until 17 Dec: users left by a test
+// that was cut off stayed linked, and strangers with those numbers got job alerts on WhatsApp.
+const phone = () => `+910${String(randomInt(100_000_000, 999_999_999))}`;
 
 async function guestWithResume(tag: string, profile: Partial<typeof sampleProfile> = {}, now?: Date) {
   const made = await createGuest({ addressKey: null, now });

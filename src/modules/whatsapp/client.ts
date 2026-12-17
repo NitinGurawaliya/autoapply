@@ -1,4 +1,4 @@
-import { normalizePhone } from "./state";
+import { isOwnNumber, normalizePhone } from "./state";
 import type { Store } from "./store";
 
 /**
@@ -123,7 +123,7 @@ export function createClient({ store, fetchImpl = fetch, now = () => new Date() 
   /** Sends `payload` to the target and records the row; returns the wamid. */
   async function send(target: SendTarget, kind: string, payload: Record<string, unknown>) {
     const phone = normalizePhone(target.to);
-    if (!phone) throw new WhatsAppSendError("number_unreachable", "invalid_number");
+    if (!phone || isOwnNumber(phone)) throw new WhatsAppSendError("number_unreachable", "invalid_number");
     const wamid = await post({ recipient_type: "individual", to: phone.slice(1), ...payload });
     await store.insertMessage({ wamid, userId: target.userId, direction: "out", kind, applicationId: target.applicationId ?? null });
     if (target.userId) await store.touchOutbound(target.userId, now());

@@ -96,6 +96,11 @@ async function offline() {
     check("the right code verifies", ok.ok && ok.phone === PHONE, JSON.stringify(ok));
     const again = await verifyCode("signin", PHONE, sent[0].code, deps);
     check("a code works once", !again.ok && again.error === "expired", JSON.stringify(again));
+    const before = process.env.WHATSAPP_NUMBER_E164;
+    process.env.WHATSAPP_NUMBER_E164 = "+91 98765 00009";
+    const own = await issueCode("signin", "9198765 00009", {}, deps);
+    process.env.WHATSAPP_NUMBER_E164 = before ?? "";
+    check("Wingman's own number is refused, and no code is sent to it", !own.ok && own.error === "invalid_number" && sent.length === 1, JSON.stringify(own));
     const other = await verifyCode("link", PHONE, sent[0].code, deps);
     check("a code for one purpose does not work for another", !other.ok);
   }

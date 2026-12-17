@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { WhatsAppSendError } from "./client";
-import { normalizePhone, phoneKey } from "./state";
+import { isOwnNumber, normalizePhone, phoneKey } from "./state";
 
 /**
  * Y11 (docs/whatsapp-onboarding/TDD.md 4.5 S2, 4.7, 4.9): the phone number is how a person signs in (owner, 5 Dec, D5).
@@ -86,7 +86,7 @@ export function addressKey(ip: string) {
 
 export async function issueCode(purpose: PhoneCodePurpose, phoneInput: string, context: { userId?: string | null; ip?: string | null }, deps: PhoneCodeDeps): Promise<IssueResult> {
   const phone = normalizePhone(phoneInput);
-  if (!phone) return { ok: false, error: "invalid_number" };
+  if (!phone || isOwnNumber(phone)) return { ok: false, error: "invalid_number" };
   if (!deps.rules.countries.some((code) => phone.startsWith(`+${code}`))) return { ok: false, error: "country" };
   if (!deps.secret) return { ok: false, error: "code_unavailable" };
   const key = phoneKey(phone);
