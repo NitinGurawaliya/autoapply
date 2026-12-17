@@ -8,6 +8,11 @@ const BASE = "https://jobsinblr.in/api/v1/jobs";
 // Every city hub jobsinblr has (12 Dec: the 15 after Ahmedabad were missing, about 11,000 listings; Delhi is its own hub
 // beside Delhi NCR, and a job on both is read once).
 export const JOBSINBLR_CITIES = ["bangalore", "chennai", "delhi-ncr", "gurgaon", "hyderabad", "mumbai", "pune", "noida", "kolkata", "ahmedabad", "delhi", "coimbatore", "jaipur", "indore", "vadodara", "surat", "chandigarh", "lucknow", "bhubaneswar", "nagpur", "mohali", "kochi", "goa", "trivandrum", "mysore"] as const;
+// Its job-type lists and its work-from-home list (18 Dec): they hold jobs no city hub lists, because the job is remote, in a
+// smaller city or has no city (2,574 we could apply to, 528 of them tech, beside 20,400 on the city hubs).
+const JOBSINBLR_TOPICS = ["work-from-home", "software-engineer", "devops", "software-testing", "ai-ml", "data-engineer", "full-stack-developer", "backend-developer", "embedded-engineer", "cyber-security", "it-support", "data-scientist", "data-analyst", "mobile-app-developer", "frontend-developer", "sap", "project-manager", "product-manager", "business-analyst", "sales", "business-development", "digital-marketing", "marketing", "graphic-designer", "content-writer", "ui-ux-designer", "finance", "accountant", "operations", "supply-chain", "hr", "customer-support", "legal", "mechanical-engineer", "electrical-engineer", "healthcare", "teacher", "civil-engineer"] as const;
+/** Every list jobsinblr's API pages, by its hub name. A job on several is read once. */
+export const JOBSINBLR_HUBS: readonly string[] = [...JOBSINBLR_CITIES.map((city) => `jobs-in-${city}`), ...JOBSINBLR_TOPICS.map((topic) => `${topic}-jobs`)];
 const PAGE = 100;
 const LANES = 4;
 
@@ -29,7 +34,7 @@ async function getJson<T>(url: string): Promise<T | null> {
 
 type HubPage = { total: number; pages: number; jobs: Array<{ id: string; company: string; companySlug: string | null; via: string | null }> };
 
-/** Every company on the city hubs, with one job id per board it posts through (`via`). */
+/** Every company on the hubs, with one job id per board it posts through (`via`). */
 export async function jobsinblrCompanies(log: (line: string) => void = () => {}): Promise<JobsinblrCompany[]> {
   const companies = new Map<string, JobsinblrCompany>();
   const take = (page: HubPage | null) => {
@@ -41,15 +46,15 @@ export async function jobsinblrCompanies(log: (line: string) => void = () => {})
       companies.set(job.company, company);
     }
   };
-  for (const city of JOBSINBLR_CITIES) {
-    const first = await getJson<HubPage>(`${BASE}/hubs/jobs-in-${city}/jobs?page=1&limit=${PAGE}`);
+  for (const hub of JOBSINBLR_HUBS) {
+    const first = await getJson<HubPage>(`${BASE}/hubs/${hub}/jobs?page=1&limit=${PAGE}`);
     if (!first) continue;
     take(first);
     for (let page = 2; page <= first.pages; page += LANES) {
       const numbers = Array.from({ length: LANES }, (_, i) => page + i).filter((n) => n <= first.pages);
-      (await Promise.all(numbers.map((n) => getJson<HubPage>(`${BASE}/hubs/jobs-in-${city}/jobs?page=${n}&limit=${PAGE}`)))).forEach(take);
+      (await Promise.all(numbers.map((n) => getJson<HubPage>(`${BASE}/hubs/${hub}/jobs?page=${n}&limit=${PAGE}`)))).forEach(take);
     }
-    log(`jobsinblr: ${city} ${first.total} jobs, ${companies.size} companies so far`);
+    log(`jobsinblr: ${hub} ${first.total} jobs, ${companies.size} companies so far`);
   }
   return [...companies.values()];
 }

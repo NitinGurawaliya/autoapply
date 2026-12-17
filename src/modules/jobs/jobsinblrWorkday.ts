@@ -76,18 +76,25 @@ export function workdayJobOf(id: string, detail: JobsinblrDetail): { posting: Wo
   const cities = [...new Set(places.map((place) => text(place.city)).filter(Boolean))];
   const offices = places.map((place) => [text(place.city), text(place.state), text(place.country) || "India"].filter(Boolean).join(", ")).filter(Boolean);
   const description = plainText(text(detail.description));
+  // jobsinblr writes "India" beside every remote job, a US one too ("Plasma Sales Specialist - WI, IL", 18 Dec), and gives
+  // some jobs no place. For those the posting's own address says where ("/job/Bengaluru-India/…"), else its description
+  // (tagging.ts): one that names neither India nor a place is left out.
+  const remote = text(detail.workMode) === "remote" || cities.some((city) => /^remote$/i.test(city));
+  const parts = posting.externalPath.split("/").filter(Boolean);
+  const where = parts.length > 2 ? parts[1].replace(/[-_]+/g, " ").trim() : "";
+  const placed = cities.filter((city) => !/^remote$/i.test(city));
   return {
     posting,
     company,
     job: {
       externalId: posting.externalId,
       title,
-      location: cities.join(", ") || offices[0] || "India",
+      location: placed.join(", ") || [remote ? "Remote" : "", where].filter(Boolean).join(", ") || "Not stated",
       description,
       applyUrl: posting.applyUrl,
       postedAt,
-      isRemote: text(detail.workMode) === "remote",
-      offices,
+      isRemote: remote,
+      offices: placed.length > 0 ? offices : [],
       raw: { externalPath: posting.externalPath, jobsinblrId: id, via: "jobsinblr" },
     },
   };

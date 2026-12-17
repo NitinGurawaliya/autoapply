@@ -22,7 +22,7 @@ import { DEFAULT_INGEST_DAYS, storeSiteListings, type SiteStoreResult } from "./
 import { ingestJobsinblrHirist, type JobsinblrHiristRun } from "./jobsinblrHirist";
 import { ingestJobsinblrWorkday, workdayPostingOf, type JobsinblrWorkdayRun } from "./jobsinblrWorkday";
 import { APPLY_BOARDS } from "./pool";
-import { JOBSINBLR_CITIES } from "./slugSources/jobsinblr";
+import { JOBSINBLR_HUBS } from "./slugSources/jobsinblr";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LANES = 4;
@@ -94,7 +94,7 @@ export async function ingestJobsinblrNaukri(options: { days?: number; write: boo
   const log = options.log ?? (() => {});
   const now = options.now ?? new Date();
   const days = options.days ?? JOBSINBLR_DEFAULT_DAYS;
-  const { jobs: walked, failedPages } = await jobsinblrNaukriJobs(JOBSINBLR_CITIES, log, ["naukri", "workday", "hirist"]);
+  const { jobs: walked, failedPages } = await jobsinblrNaukriJobs(JOBSINBLR_HUBS, log, ["naukri", "workday", "hirist"]);
   const hub = walked.filter((job) => job.via === "naukri");
   const workdayHub = walked.filter((job) => job.via === "workday");
   const hiristHub = walked.filter((job) => job.via === "hirist");

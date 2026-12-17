@@ -22,6 +22,15 @@ const cases: Case[] = [
   ["Bengaluru; London", [], "", "india"],
   ["Hyderabad, Telangana", [], "", "india"],
   ["Hybrid", ["Pune @ Pune, India"], "", "india"],
+  // 18 Dec: cities the list lacked, and a town only the board places in India
+  ["Faridabad", [], "", "india"],
+  ["Ghaziabad", [], "", "india"],
+  ["Gandhinagar", [], "", "india"],
+  ["Bhopal", [], "", "india"],
+  ["Baraut", ["Baraut, Uttar Pradesh, India"], "", "india"],
+  ["Salem, Oregon", [], "", "abroad"],
+  ["Salt Lake City, UT", [], "", "abroad"],
+  ["Wroclaw", ["Bengaluru, India", "Wroclaw, Poland"], "", "abroad"],
   // Remote and open to India
   ["Remote, India", ["India"], "", "remote_india"],
   ["Remote - India", [], "", "remote_india"],

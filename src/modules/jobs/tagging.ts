@@ -1,4 +1,10 @@
+import { CITIES } from "./cities";
+
+// City words that are also places elsewhere, or too short to stand alone.
+const ALSO_ABROAD = new Set(["salem", "salt lake", "verna"]);
 const INDIA = [
+  // Every Indian city the search knows (cities.ts): Faridabad, Ghaziabad and Gandhinagar were read as abroad until 18 Dec.
+  ...CITIES.flatMap((city) => city.words).filter((word) => !ALSO_ABROAD.has(word)),
   "india",
   "ind",
   "bengaluru",
@@ -140,6 +146,8 @@ export function eligibility(input: { location: string; offices?: string[]; descr
   // 3. The location names other countries or cities.
   if (abroadIn(location, input.location)) return "abroad";
   const named = location.replace(PLACE_WORDS, " ").replace(/[^a-z0-9]+/g, " ").trim();
+  // A town not in our lists that the board itself puts in India: "Baraut", with the office "Baraut, Uttar Pradesh, India".
+  if (named && (input.offices ?? []).some((office) => office.toLowerCase().startsWith(location.split(",")[0].trim()) && includesAny(office.toLowerCase(), ["india"]))) return input.remote ? "remote_india" : "india";
   // 4. A place we cannot read ("CRI", a city not in our lists): an office job there is abroad; a remote one, unknown.
   if (named) return input.remote ? "unknown" : "abroad";
   // 5. The location says nothing about where: the offices decide.

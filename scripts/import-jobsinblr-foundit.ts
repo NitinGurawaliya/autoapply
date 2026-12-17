@@ -12,7 +12,7 @@
 import { db } from "../src/lib/db";
 import { jobsinblrDetail, jobsinblrNaukriJobs } from "../src/modules/jobs/fetchers/jobsinblrNaukri";
 import { founditLinkOf, founditListingOf, minYearsOf } from "../src/modules/jobs/fetchers/jobsinblrFoundit";
-import { JOBSINBLR_CITIES } from "../src/modules/jobs/slugSources/jobsinblr";
+import { JOBSINBLR_HUBS } from "../src/modules/jobs/slugSources/jobsinblr";
 import { classifyTitle, tracksOf } from "../src/modules/jobs/functions";
 import { storeSiteListings } from "../src/modules/jobs/ingest";
 import { FounditDirect, founditTakesApply } from "../src/modules/apply/sites/founditDirect";
@@ -41,7 +41,7 @@ async function main() {
   console.log(`${write ? "WRITE" : "DRY RUN (nothing is stored)"}: tracks ${[...tracks].join(",")}, at most ${maxYears} years asked, posted since ${since.toISOString().slice(0, 10)}`);
 
   const started = Date.now();
-  const { jobs, failedPages } = await jobsinblrNaukriJobs(JOBSINBLR_CITIES, () => undefined, ["foundit"]);
+  const { jobs, failedPages } = await jobsinblrNaukriJobs(JOBSINBLR_HUBS, () => undefined, ["foundit"]);
   const recent = jobs.filter((job) => new Date(job.postedAt).getTime() >= since.getTime());
   const titled = recent.filter((job) => {
     const track = classifyTitle(job.title).track;

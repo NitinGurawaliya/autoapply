@@ -4,6 +4,8 @@
 import { companySlugOf, outsideBoardOf, planJobsinblr } from "../src/modules/jobs/jobsinblrIngest";
 import { hiristJobId, hiristListingOf } from "../src/modules/jobs/jobsinblrHirist";
 import { workdayJobOf, workdayPostingOf } from "../src/modules/jobs/jobsinblrWorkday";
+import { JOBSINBLR_HUBS } from "../src/modules/jobs/slugSources/jobsinblr";
+import { tagPosting } from "../src/modules/jobs/tagging";
 
 const now = Date.parse("2026-12-11T00:00:00Z");
 const day = (n: number) => new Date(now - n * 24 * 60 * 60 * 1000).toISOString();
@@ -34,6 +36,16 @@ check("anything else is not a posting", [workdayPostingOf("https://wf.wd1.mywork
 const made = workdayJobOf("jib1", { title: "Engineer", metadataPostedAt: "2026-12-11T00:00:00.000Z", applyLinks: [{ link: "https://ad.doubleclick.net/x" }, { link: "https://wd1.myworkdaysite.com/recruiting/wf/WellsFargoJobs/job/Bengaluru-India/Engineer_R-1" }], company: { name: "Wells Fargo" }, locations: [{ city: "Bengaluru", state: "Karnataka", country: "India" }], description: "<p>Build things</p>" });
 check("a jobsinblr record becomes the Workday job, its jobsinblr id kept", made?.job.externalId === "wf:Engineer_R-1" && made.job.location === "Bengaluru" && made.company === "Wells Fargo" && made.job.raw.jobsinblrId === "jib1" && made.job.description.includes("Build things"));
 
+// Remote and unplaced Workday jobs (18 Dec): jobsinblr says "India" for all of them, so the posting's address or text decides.
+const wd = (path: string, over: object = {}) => {
+  const it = workdayJobOf("jib9", { title: "Engineer", metadataPostedAt: "2026-12-11T00:00:00.000Z", applyLinks: [{ link: `https://wf.wd1.myworkdayjobs.com/S/job/${path}` }], company: { name: "W" }, locations: [{ city: "Remote", state: "Remote", country: "India" }], workMode: "remote", description: "<p>Build things</p>", ...over });
+  return it ? tagPosting(it.job).eligibility : null;
+};
+check("a remote US job is not an India one", wd("CA-Remote/Engineer_R-1") === "abroad" && wd("Remote-United-States/Engineer_R-1") === "abroad" && wd("Engineer_R-1") === "unknown");
+check("a remote India job is", wd("Remote-India/Engineer_R-1") === "remote_india" && wd("Engineer_R-1", { description: "Open to candidates based in India." }) === "remote_india");
+check("a job with no place is placed by its address, else left out", wd("Pune-India/Engineer_R-1", { locations: [], workMode: null }) === "india" && wd("Engineer_R-1", { locations: [], workMode: null }) === "abroad");
+check("every list is paged once, the cities among them", new Set(JOBSINBLR_HUBS).size === JOBSINBLR_HUBS.length && JOBSINBLR_HUBS.includes("jobs-in-bangalore") && JOBSINBLR_HUBS.includes("work-from-home-jobs"));
+
 // Hirist (15 Dec): stored as Hirist's own job, by the id in its address, applied on Hirist.
 check("Hirist's job id from its address, only on hirist.tech /j/", hiristJobId("https://www.hirist.tech/j/piramal-sde-iii-1689371") === "1689371" && hiristJobId("https://evil.example/j/x-1689371") === null && hiristJobId("https://www.hirist.tech/c/1689371") === null);
 const hiristRecord = { title: "Piramal Enterprises - SDE III", metadataPostedAt: "2026-12-11T00:00:00.000Z", applyLinks: [{ link: "https://www.hirist.tech/j/piramal-sde-iii-1689371" }], company: { name: "Piramal Finance" }, minExperience: 7, maxExperience: 10, locations: [{ city: "Bengaluru", state: "Karnataka", country: "India" }], description: "<p>Build things</p>" };
@@ -53,4 +65,4 @@ check("a Naukri page, a board we don't apply on or a company site is not one", [
 if (failures.length > 0) {
   console.log(`FAIL jobsinblr-ingest-test: ${failures.join("; ")}`);
   process.exitCode = 1;
-} else console.log("PASS jobsinblr-ingest-test: 18 checks");
+} else console.log("PASS jobsinblr-ingest-test: 22 checks");
