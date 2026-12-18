@@ -4,6 +4,7 @@
 import { companySlugOf, outsideBoardOf, planJobsinblr } from "../src/modules/jobs/jobsinblrIngest";
 import { hiristJobId, hiristListingOf } from "../src/modules/jobs/jobsinblrHirist";
 import { workdayJobOf, workdayPostingOf } from "../src/modules/jobs/jobsinblrWorkday";
+import { outsideBoardOfLink } from "../src/modules/jobs/outsideBoards";
 import { JOBSINBLR_HUBS } from "../src/modules/jobs/slugSources/jobsinblr";
 import { tagPosting } from "../src/modules/jobs/tagging";
 
@@ -62,7 +63,13 @@ const gh = via("https://job-boards.greenhouse.io/acme/jobs/123");
 check("one sent to Greenhouse names the company's board", gh?.kind === "board" && gh.source === "greenhouse" && gh.slug === "acme");
 check("a Naukri page, a board we don't apply on or a company site is not one", [via("https://www.naukri.com/job-listings-x-121226015367"), via("https://jobs.lever.co/acme/1"), via("https://careers.ey.com/job/1"), via("https://ejwl.fa.us2.oraclecloud.com/x")].every((x) => x === null));
 
+// Outside links (Foundit's redirectUrl, 18 Dec): a board we apply on is that board's company; anything else is not ours.
+const outside = (link: string) => { const b = outsideBoardOfLink(link, ["greenhouse", "smartrecruiters", "workday"]); return b ? `${b.source}:${b.slug}` : null; };
+check("an outside Greenhouse or SmartRecruiters link names that board's company", outside("https://boards.greenhouse.io/acme/jobs/123") === "greenhouse:acme" && outside("https://jobs.smartrecruiters.com/Acme1/744000012345-engineer") === "smartrecruiters:Acme1");
+check("an outside Workday link names its career site, our Workday company slug", outside("https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/India-Bengaluru/Engineer_JR123") === "workday:nvidia.wd5/NVIDIAExternalCareerSite");
+check("LinkedIn, a careers page, or a board we do not apply on is not ours", [outside("https://www.linkedin.com/jobs/view/123"), outside("https://careers.ibm.com/job/123"), outside("https://jobs.lever.co/acme/abc-123")].every((x) => x === null));
+
 if (failures.length > 0) {
   console.log(`FAIL jobsinblr-ingest-test: ${failures.join("; ")}`);
   process.exitCode = 1;
-} else console.log("PASS jobsinblr-ingest-test: 22 checks");
+} else console.log("PASS jobsinblr-ingest-test: 25 checks");

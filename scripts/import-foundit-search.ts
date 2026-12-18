@@ -8,10 +8,13 @@
 //      user's tracks, no intern and no senior, lead or manager titles, asking at most the user's years + 1.
 //   3. Reads each kept job's details for its description (a read; never canJobApply, which applies).
 //   4. --write: stores them as Foundit jobs (storeSiteListings("foundit")). Without --write nothing is stored.
+//   Every row Foundit sends to a board we apply on (its redirectUrl: Greenhouse, Lever, SmartRecruiters, Workday ...) adds
+//   that board as a company (modules/jobs/outsideBoards.ts, owner 18 Dec), so the hourly ingest reads it from the board.
 import { db } from "../src/lib/db";
 import { founditRows, founditSearchListing, minYearsOfRow, postedOf, rowRefusal, type FounditRow } from "../src/modules/jobs/fetchers/founditSearch";
 import { classifyTitle, tracksOf } from "../src/modules/jobs/functions";
 import { storeSiteListings } from "../src/modules/jobs/ingest";
+import { addOutsideBoards, outsideBoardOfLink, type OutsideBoard } from "../src/modules/jobs/outsideBoards";
 import { FounditDirect } from "../src/modules/apply/sites/founditDirect";
 import type { SiteListing } from "../src/modules/jobs/fetchers/siteListing";
 
@@ -52,6 +55,9 @@ async function main() {
   const count = (key: string) => (reasons[key] = (reasons[key] ?? 0) + 1);
   let rowsRead = 0;
   const listings: SiteListing[] = [];
+  // Rows Foundit sends to a board we apply on (owner, 18 Dec): the board is added, whatever the row's track or level.
+  const outside: Array<OutsideBoard & { name: string }> = [];
+  const outsideSeen = new Set<string>();
   try {
     for (const query of queries) {
       for (let page = 0; page < pages; page += 1) {
@@ -68,6 +74,10 @@ async function main() {
           if (!posted || posted.getTime() < since) continue;
           recent += 1;
           const jobId = String(row.jobId);
+          const redirect = typeof row.redirectUrl === "string" ? row.redirectUrl.trim() : "";
+          const board = redirect && !outsideSeen.has(jobId) ? outsideBoardOfLink(redirect) : null;
+          if (redirect) outsideSeen.add(jobId);
+          if (board) outside.push({ ...board, name: String(row.companyName ?? "").replace(/^\*+$/, "").trim() });
           if (kept.has(jobId) || held.has(jobId)) continue;
           const refusal = rowRefusal(row);
           if (refusal) {
@@ -96,6 +106,9 @@ async function main() {
   }
   console.log(`details: ${listings.length} usable, ${Math.round(direct.bytes() / 1024)} kB through the proxy in all`);
   for (const listing of listings) console.log(`  ${listing.externalId}  ${listing.title.slice(0, 55)} | ${listing.company.name.slice(0, 35)} | ${listing.location.slice(0, 35)} | ${String(listing.raw.experience ?? "")}${listing.raw.founditQuestionnaire ? " | questions" : ""}`);
+  console.log(`outside: ${outsideSeen.size} rows Foundit sends elsewhere, ${outside.length} to a board we apply on`);
+  const routed = await addOutsideBoards(outside, { write, from: "list:foundit", addedBy: "foundit", log: (line) => console.log(`  ${line}`) });
+  console.log(`outside boards: ${JSON.stringify(routed)}`);
   if (!write) return;
   const stored = await storeSiteListings("foundit", listings, since);
   console.log(`stored: ${JSON.stringify(stored)}`);
