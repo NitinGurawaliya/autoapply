@@ -5,6 +5,8 @@ import { billingConfigured, reconcileStale } from "@/modules/billing";
 import { guardUndiciParserAssertions } from "@/lib/undici-guard";
 import { sealKeyReady } from "@/lib/sealed";
 import { sitesOn } from "@/lib/site-flags";
+import { proxyTemplate } from "@/modules/sources/egress";
+import { isSite } from "@/modules/sources/sites";
 import { canShowWindow } from "@/modules/apply/browser";
 import { relayConfig, startRelay } from "@/modules/apply/sites/relay";
 import { sharedReaderOn } from "@/modules/sources";
@@ -75,6 +77,14 @@ async function startSignInRelay() {
  */
 async function startReader(boss: Awaited<ReturnType<typeof getBoss>>) {
   if (!sharedReaderOn()) return;
+  // Every reader site needs a proxy here: the reader never reads from a worker's own address, and the queue is shared, so a
+  // worker without one would take every site's windows only to fail them (18-19 Dec: the laptop apply worker, which loads
+  // the website's settings through the shared Prisma client, failed 7 Naukri windows and LinkedIn's first with "No proxy").
+  const noProxy = sitesOn("reader").filter((site) => isSite(site) && !proxyTemplate(site));
+  if (noProxy.length > 0) {
+    console.log(`reader: off on this worker, no proxy for ${noProxy.join(", ")}`);
+    return;
+  }
   await boss.work(READER_PLAN_QUEUE, handleReaderPlan);
   await boss.work(READER_RUN_QUEUE, { localConcurrency: 1 }, handleReaderRun);
   await boss.schedule(READER_PLAN_QUEUE, "*/20 * * * *", {}, { tz: "UTC", missed: "once", expireInSeconds: 600, retryLimit: 0 });
