@@ -130,7 +130,8 @@ const linkedin: SiteDriver = {
   // LinkedIn's public, signed-out job search, Easy Apply only (L5, docs/linkedin/TDD.md 10.1): the shared reader only.
   // A user's account is never read for jobs (readerOnly); it applies.
   reader: {
-    frontUrl: `${LINKEDIN_PUBLIC_ORIGIN}/jobs/search?location=India`,
+    // A tiny page of LinkedIn's own to open on (its search page is about 1 MB): the window moves address every few reads.
+    frontUrl: `${LINKEDIN_PUBLIC_ORIGIN}/robots.txt`,
     pageSize: LINKEDIN_GUEST_PAGE,
     searchUrl: (search, page, jobAge) => guestSearchUrl(search, page, jobAge),
     readSearch: linkedinReadPublic,

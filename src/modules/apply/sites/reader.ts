@@ -65,6 +65,47 @@ async function openWindow(site: string, owner: string): Promise<ReaderWindow> {
   return { search: (url) => reader.readSearch(session.page, url), job: (url, jobId) => reader.readJob(session.page, url, jobId), close: () => session.close() };
 }
 
+/**
+ * A window that moves to a new proxy address every `every` reads (rules requests_per_address): before the read that would
+ * be one too many on this address, the window is closed and opened again under the next session name (`<owner>-a<n>`,
+ * which egress.ts turns into another sticky address). Each window is opened only when a read needs it.
+ * A refused read (LinkedIn's 429: some residential addresses come already limited, 19 Dec: 3 of 12 reads) moves to a new
+ * address and is tried once more there; refused again, the refusal stands and the run stops as before. A check is never
+ * retried: it stops the run at once.
+ */
+export function rotatingWindow(site: string, owner: string, every: number | undefined, open: ReaderDeps["open"], log: (line: string) => void): ReaderWindow {
+  let current: ReaderWindow | null = null;
+  let reads = 0;
+  let address = 0;
+  async function ready() {
+    if (current && every && reads >= every) {
+      await current.close().catch(() => undefined);
+      current = null;
+      reads = 0;
+      address += 1;
+      log(`new address after ${every} reads (${address})`);
+    }
+    if (!current) current = await open(site, address === 0 ? owner : `${owner}-a${address}`);
+    reads += 1;
+    return current;
+  }
+  async function read(once: (window: ReaderWindow) => Promise<PageRead>) {
+    const first = await once(await ready());
+    if (first.ok || first.stop !== "refused" || !every) return first;
+    log(`${first.detail}: trying a new address`);
+    reads = every;
+    return once(await ready());
+  }
+  return {
+    search: (url) => read((window) => window.search(url)),
+    job: (url, jobId) => read((window) => window.job(url, jobId)),
+    close: async () => {
+      await current?.close();
+      current = null;
+    },
+  };
+}
+
 const defaultDeps: ReaderDeps = { open: openWindow, pause: sleep, now: () => new Date(), log: (line) => console.log(`reader: ${line}`), embed: embedPendingJobs };
 
 type Stop = "challenge" | "refused" | "budget";
@@ -181,7 +222,7 @@ export async function runReader(site: string, options: { reader?: number; rules?
   let failedInARow = 0;
   let window: ReaderWindow | null = null;
   try {
-    window = await deps.open(site, owner);
+    window = rules.requests_per_address ? rotatingWindow(site, owner, rules.requests_per_address, deps.open, deps.log) : await deps.open(site, owner);
     for (const bucket of buckets) {
       const outcome = await readBucket(site, driver, bucket, window, rules, { pages: state.pagesToday, details: state.detailsToday }, counts, deps);
       counts.buckets += 1;
