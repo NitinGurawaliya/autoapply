@@ -190,7 +190,11 @@ async function readBucket(
 
   // Stored also when the window stopped part way: what was read is real.
   if (found.size > 0) {
-    const stored = await storeSiteListings(site, [...found.values()], deps.now().getTime() - INGEST_DAYS * 24 * 60 * 60 * 1000);
+    // A card of a job already stored from its own page keeps that page's text (19 Dec: LinkedIn's cards have none, and a
+    // second search wiped 47 descriptions read the run before): stored as list-only, it is kept open, its text kept.
+    const held = await storedIds(site, [...found.keys()]);
+    const listings = [...found.values()].map((job) => (held.get(job.externalId) === true && (job.raw as Record<string, unknown> | null)?.detailed !== true ? { ...job, listOnly: true } : job));
+    const stored = await storeSiteListings(site, listings, deps.now().getTime() - INGEST_DAYS * 24 * 60 * 60 * 1000);
     counts.created += stored.created;
     counts.updated += stored.updated;
   }
