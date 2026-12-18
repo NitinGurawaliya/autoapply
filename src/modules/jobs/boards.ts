@@ -16,7 +16,7 @@ import { tagPosting } from "./tagging";
  * here plus a fetcher and an adapter (docs/INGEST_CONTRACT.md).
  */
 
-export type BoardSource = "greenhouse" | "lever" | "ashby" | "workday" | "zohorecruit" | "keka" | "smartrecruiters" | "workable" | "naukri" | "hirist" | "foundit";
+export type BoardSource = "greenhouse" | "lever" | "ashby" | "workday" | "zohorecruit" | "keka" | "smartrecruiters" | "workable" | "naukri" | "hirist" | "foundit" | "linkedin";
 
 /** How discovery (discovery.ts) checks names against a board. */
 export type BoardDiscovery = {
@@ -403,6 +403,20 @@ export const BOARDS: Board[] = [
     },
     stores: indiaEligible,
     formHost: /^www\.foundit\.in$/i,
+    slugOf: (text) => text.trim(),
+  },
+  {
+    // LinkedIn (L1-L3, docs/linkedin/TDD.md): Easy Apply jobs, read from the user's own Easy Apply searches and applied on
+    // through the user's own account, by LinkedIn's own requests (no browser, sites/linkedinDirect.ts). Its company rows
+    // are inactive.
+    source: "linkedin",
+    label: "LinkedIn",
+    perUser: true,
+    fetch: async () => {
+      throw new Error("linkedin is read per user, through the user's own account");
+    },
+    stores: indiaEligible,
+    formHost: /^www\.linkedin\.com$/i,
     slugOf: (text) => text.trim(),
   },
 ];

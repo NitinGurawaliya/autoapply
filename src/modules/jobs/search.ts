@@ -16,8 +16,8 @@ import { PRIVATE_SOURCES, SIGNED_IN_LISTED } from "./private-sources";
  * page 1. A signed-in viewer sees every listing and pages to SEARCH_MAX_PAGE.
  */
 
-// Never searched: the mock board's test jobs, and Hirist, not live yet (owner, 7 Dec).
-const HIDDEN_SOURCES = ["mock", "hirist"];
+// Never searched: the mock board's test jobs, and Hirist and LinkedIn, not live yet (owner, 7 Dec; LinkedIn until L4).
+const HIDDEN_SOURCES = ["mock", "hirist", "linkedin"];
 const PRIVATE_LISTING = PRIVATE_SOURCES.filter((source) => !HIDDEN_SOURCES.includes(source));
 
 export type SearchViewer = { userId: string } | null;

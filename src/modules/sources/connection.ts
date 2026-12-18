@@ -19,6 +19,8 @@ export type ConnectionStatus = "connecting" | "connected" | "needs_signin" | "li
 export type ConnectionView = {
   site: Site;
   label: string;
+  /** False: the user signs in on the site's own page, streamed (LinkedIn); true: our number and code screens. */
+  codeLogin: boolean;
   status: ConnectionStatus | "not_connected";
   accountLabel: string | null;
   connectedAt: string | null;
@@ -47,6 +49,7 @@ function view(site: Site, row: SiteConnection | undefined): ConnectionView {
   return {
     site,
     label: SITE_INFO[site].label,
+    codeLogin: SITE_INFO[site].codeLogin,
     status: (row?.status as ConnectionStatus | undefined) ?? "not_connected",
     accountLabel: row?.accountLabel ?? null,
     connectedAt: row?.connectedAt?.toISOString() ?? null,

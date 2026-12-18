@@ -88,7 +88,8 @@ async function readEvents(body: ReadableStream<Uint8Array>, onEvent: (name: stri
 }
 
 /** `onClose` shuts the sheet; `onCancel` withdraws the sign-in (the worker closes the window); `onSettled` refreshes the card. */
-export function SignInStream({ site, label, onSettled, onClose, onCancel }: { site: string; label: string; onSettled: () => void; onClose: () => void; onCancel: () => void }) {
+// `codeLogin` false (LinkedIn, L6): no number or code screens; the site's own page from the start, typed into by the user.
+export function SignInStream({ site, label, codeLogin = true, onSettled, onClose, onCancel }: { site: string; label: string; codeLogin?: boolean; onSettled: () => void; onClose: () => void; onCancel: () => void }) {
   const [phase, setPhase] = useState<Phase>({ name: "loading" });
   const [frame, setFrame] = useState<Frame | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -535,7 +536,7 @@ export function SignInStream({ site, label, onSettled, onClose, onCancel }: { si
     return (
       <div className="flex flex-col gap-4 pt-4">
         <p role="status" className="m-0 type-heading">{phase.name === "expired" ? "The sign-in closed" : "Not connected"}</p>
-        <p className="m-0 type-body text-muted-foreground">{phase.name === "expired" ? "It stays open for 10 minutes. Connect again when you have your OTP to hand." : phase.message}</p>
+        <p className="m-0 type-body text-muted-foreground">{phase.name === "expired" ? (codeLogin ? "It stays open for 10 minutes. Connect again when you have your OTP to hand." : `It stays open for 10 minutes. Connect again when you are ready to sign in to ${label}.`) : phase.message}</p>
         <Button type="button" variant="line" size="lg" className="w-full" onClick={onClose}>
           Close
         </Button>

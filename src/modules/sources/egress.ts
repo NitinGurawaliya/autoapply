@@ -13,6 +13,7 @@ import type { Site } from "./sites";
  * `{session:N}` gives a name of exactly N letters and digits for a provider that wants a fixed length (IPRoyal: 8, in
  * the password, e.g. `http://USER:PASS_country-in_city-bengaluru_session-{session:8}_lifetime-7d@geo.iproyal.com:12321`).
  * Unset, or a template without `{session}`, refuses the run: a signed-in site never falls back to our own address.
+ * A site may have its own provider: `<SITE>_PROXY_URL` (proxyTemplate below), the same format.
  */
 export type Egress = {
   /** For Playwright's `proxy`: scheme, host and port. */
@@ -50,11 +51,19 @@ export function sessionName(userId: string, site: Site, env: Env = process.env, 
 const SESSION_SLOT = /\{session(?::(\d{1,2}))?\}/g;
 
 /**
+ * The proxy template for a site: `<SITE>_PROXY_URL` when set (a provider of its own for one site, the same format; 18 Dec:
+ * IPRoyal refused linkedin.com until the account's identity was verified), else SIGNED_IN_PROXY_URL.
+ */
+export function proxyTemplate(site: Site, env: Env = process.env) {
+  return env[`${site.toUpperCase()}_PROXY_URL`]?.trim() || env.SIGNED_IN_PROXY_URL?.trim();
+}
+
+/**
  * The proxy this user's run on `site` goes through, or null when SIGNED_IN_PROXY_URL is "off" (direct, development).
  * Throws EgressRefused when no proxy is configured: the caller fails the run with nothing sent.
  */
 export function egressFor(userId: string, site: Site, env: Env = process.env): Egress | null {
-  const template = env.SIGNED_IN_PROXY_URL?.trim();
+  const template = proxyTemplate(site, env);
   if (template === "off") return null;
   if (!template) throw new EgressRefused("No proxy is set for signed-in sites (SIGNED_IN_PROXY_URL), and they never run from the worker's own address.");
   const slots = [...template.matchAll(SESSION_SLOT)];

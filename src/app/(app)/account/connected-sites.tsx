@@ -223,9 +223,13 @@ export function ConnectedSites({ initial }: { initial: SourcesOverview }) {
                   Your agent will use your {sheetFor.label} account to find jobs for you and to apply when you swipe right. It reads job listings and your own profile only, never other people&apos;s profiles or messages.
                 </span>
                 <span>It applies one job at a time, at a person&apos;s pace, and stops the moment {sheetFor.label} asks for a check.</span>
-                <span>
-                  You connect with your mobile number and the code {sheetFor.label} texts you. We enter them on {sheetFor.label}&apos;s own login for you and never ask for your password. The code is used once and not kept; your number is kept, encrypted, for the next time.
-                </span>
+                {sheetFor.codeLogin ? (
+                  <span>
+                    You connect with your mobile number and the code {sheetFor.label} texts you. We enter them on {sheetFor.label}&apos;s own login for you and never ask for your password. The code is used once and not kept; your number is kept, encrypted, for the next time.
+                  </span>
+                ) : (
+                  <span>You sign in on {sheetFor.label}&apos;s own login page, shown here. You type into it yourself; we never keep what you type.</span>
+                )}
                 <span>After that we keep you signed in and use the account from our servers, through a home internet address in your city, until you disconnect.</span>
                 <span>
                   {sheetFor.label}&apos;s terms do not allow automated use, and {sheetFor.label} may limit or suspend accounts it finds automated. Disconnect at any time: it deletes the saved sign-in.
@@ -253,6 +257,7 @@ export function ConnectedSites({ initial }: { initial: SourcesOverview }) {
             <SignInStream
               site={streamFor.site}
               label={streamFor.label}
+              codeLogin={streamFor.codeLogin}
               onSettled={() => void refresh()}
               onClose={() => {
                 setStreamFor(null);

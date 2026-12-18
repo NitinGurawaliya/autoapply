@@ -29,6 +29,7 @@ import { applyBody, DirectTransient, DirectUnsure, NaukriDirect, naukriDirectOn,
 import { HiristCheck, HiristDirect, hiristDirectOn, hiristShape, readHiristApply } from "./sites/hiristDirect";
 import { answerOf, answerText, responseBody, screeningOf, type ScreeningAnswer } from "./sites/hiristScreening";
 import { founditAnswer, FounditDirect, founditReplyShape, FOUNDIT_TEXT_MAX, readFounditReply, type FounditRead } from "./sites/founditDirect";
+import { linkedinAnswer, LinkedinDirect, linkedinSubmitBody, LINKEDIN_LINE_MAX, questionIdOfKey, readLinkedinForm, readLinkedinJob, readLinkedinQuestions, readLinkedinSubmit, type LinkedinQuestion, type LinkedinSubmitRead } from "./sites/linkedinDirect";
 import { naukriOwnPage, questionnaireAnswer, questionnaireOf, questionOfReply, readApplyReply, replyInputFor, shapeOf, shortAnswer, TOO_LONG_CODE, validationErrorsOf } from "./sites/naukriChat";
 import type { SiteStep, SiteWatch } from "./sites/siteApply";
 import type { Answer, Profile } from "@prisma/client";
@@ -798,7 +799,7 @@ async function runOnSite({ application, job, profile, answers, site, mock }: Sit
   const userId = application.userId;
   const label = SITE_LABEL[site];
   const apply = driverOf(site).apply;
-  if (!apply && site !== "foundit") {
+  if (!apply && site !== "foundit" && site !== "linkedin") {
     await block(applicationId, "board_not_supported", `Applying on ${label} is not built yet`);
     return;
   }
@@ -828,6 +829,11 @@ async function runOnSite({ application, job, profile, answers, site, mock }: Sit
   // Foundit applies only by its own requests (F5, docs/foundit/TDD.md 13.7): there is no window path for it yet.
   if (site === "foundit") {
     await runFounditDirect({ application, job, profile, answers, site, mock }, jobInfo, resolveLog, stopSite, rules.max_attempts);
+    return;
+  }
+  // LinkedIn's Easy Apply, only by its own requests too (L2, docs/linkedin/TDD.md 4.3).
+  if (site === "linkedin") {
+    await runLinkedinDirect({ application, job, profile, answers, site, mock }, jobInfo, resolveLog, stopSite, rules.max_attempts);
     return;
   }
   if (!apply) return;
@@ -1432,6 +1438,217 @@ async function runFounditDirect(
       return;
     }
     await fail(message);
+  } finally {
+    await direct.close();
+  }
+}
+
+/**
+ * LinkedIn's Easy Apply as LinkedIn's own requests, with the user's sealed session through the user's own proxy and no
+ * browser (L2, docs/linkedin/TDD.md 4.3). Three reads first (the job, its questions, the Easy Apply screen with its
+ * answer keys and its submit template); a question of a kind not read, or a screen not read, ends the run unsent with
+ * its reason, as there is no window path. Contact details and the resume are the user's own LinkedIn account's (its
+ * own fill, its chosen resume; the phone from the profile when LinkedIn has none). Every other question goes through
+ * resolveForm (guess and send, never a sensitive key drafted, a question nothing answers asked once); LinkedIn's own
+ * saved answers are never sent unsourced. "Follow <company>" always goes unticked. Then check('submit'), the
+ * submit_attempt event and the one submit: LinkedIn's reply with no errors and the job "Applied" is the evidence. The
+ * submit is never sent twice: a lost or unread answer is settled by reading the job (applied or not).
+ */
+async function runLinkedinDirect(
+  input: SiteRunInput,
+  jobInfo: JobInfo,
+  resolveLog: (message: string, data?: Record<string, unknown>) => Promise<void>,
+  stopSite: (stop: "needs_signin" | "challenge" | "refused" | "error", detail: string) => Promise<Error>,
+  maxAttempts: number,
+) {
+  const { application, job, profile, answers, mock } = input;
+  const applicationId = application.id;
+  const userId = application.userId;
+  const attempt = application.attempt + 1;
+  const jobId = job.externalId;
+  const fail = async (message: string) => {
+    await writeEvent(applicationId, "error", message);
+    await setApp(applicationId, { status: "failed", error: message });
+  };
+  let direct: LinkedinDirect;
+  try {
+    direct = await LinkedinDirect.open(userId, mock ? { mockUrl: job.applyUrl } : {});
+  } catch (error) {
+    if (error instanceof DirectUnsure && error.code === "no_session") return fail((await stopSite("needs_signin", "no saved LinkedIn sign-in")).message);
+    return fail(`LinkedIn could not be reached: ${error instanceof Error ? error.message.slice(0, 160) : "error"}. Nothing was sent.`);
+  }
+  const filled: FilledField[] = [];
+  let sent = false;
+  // A read's refusal: signed out, or LinkedIn turned it away (its 999 is its automation block). Nothing was sent.
+  const readStop = async (status: number, what: string) => {
+    if (status === 401) return fail((await stopSite("needs_signin", `LinkedIn answered ${what} signed out (401)`)).message);
+    if (status === 403 || status === 429 || status === 999) return fail((await stopSite("refused", `LinkedIn refused ${what} (${status})`)).message);
+    return fail(`LinkedIn answered ${what} with ${status}. Nothing was sent.`);
+  };
+  const submitted = async (evidence: string) => {
+    await recordAfterSubmit(applicationId, { status: "submitted", submittedAt: new Date(), fields: filled as Prisma.InputJsonValue, pendingQuestions: [], error: null });
+    await writeEvent(applicationId, "submit", `Application submitted. Confirmation: ${evidence} (sent directly)`.slice(0, 300));
+    void trackSubmitted(applicationId);
+    if (!mock) void sendPush(userId, { title: `Sent to ${jobInfo.company}`, body: `Your agent sent your ${jobInfo.title} application on LinkedIn.`, url: `/applications/${applicationId}`, tag: `app-${applicationId}` }).catch(() => undefined);
+  };
+  // After a submit whose answer was lost or not read: LinkedIn's own record of the job says whether it went.
+  const settle = async (why: string) => {
+    const again = await direct.job(jobId).catch(() => null);
+    const read = again?.status === 200 ? readLinkedinJob(again.json) : null;
+    if (read?.kind === "applied") return submitted(`LinkedIn's job record says applied after your agent's submit (${why})`);
+    const uncertain = `LinkedIn's submit was sent, then ${why}. It may have been sent; check LinkedIn's "Applied" jobs.`;
+    await writeEvent(applicationId, "verify", uncertain.slice(0, 300));
+    await recordAfterSubmit(applicationId, { status: "pending_verification", error: uncertain });
+  };
+  try {
+    // 1. The job: Easy Apply, open, not applied.
+    const jobReply = await direct.job(jobId);
+    if (jobReply.status !== 200) return readStop(jobReply.status, "the job");
+    const posting = readLinkedinJob(jobReply.json);
+    if (posting.kind === "applied") {
+      const attempts = await db.applicationEvent.count({ where: { applicationId, type: SUBMIT_ATTEMPT } });
+      if (attempts > 0) return submitted("LinkedIn's job record says applied after your agent's earlier submit");
+      await block(applicationId, "already_applied_on_site", "You had already applied to this job on LinkedIn yourself");
+      return;
+    }
+    if (posting.kind === "closed") {
+      await db.job.update({ where: { id: job.id }, data: { closedAt: new Date() } }).catch(() => undefined);
+      return fail("This job is no longer open on LinkedIn");
+    }
+    if (posting.kind === "company_site") return fail("LinkedIn sends this job's applications to the company's own site. Apply there. Nothing was sent.");
+    if (posting.kind === "unclear") return fail(`LinkedIn's job record was not read: ${posting.detail}. Nothing was sent.`);
+    if (posting.limitReached) return fail("LinkedIn says this job has reached its limit of applications. Nothing was sent.");
+
+    // 2. The questions, and 3. the Easy Apply screen with its answer keys.
+    const questionReply = await direct.questions(jobId);
+    if (questionReply.status !== 200) return readStop(questionReply.status, "the form's questions");
+    const questions = readLinkedinQuestions(questionReply.json);
+    const formReply = await direct.form(jobId, posting.company || jobInfo.company);
+    if (formReply.status !== 200) return readStop(formReply.status, "the Easy Apply form");
+    const form = readLinkedinForm(formReply.text);
+    if (!form) return fail("LinkedIn's Easy Apply form came back in a shape not read. Nothing was sent.");
+    await writeEvent(applicationId, "inspect", `LinkedIn's Easy Apply: ${questions.filter((q) => !q.standard).length} question(s) beside contact details and resume, ${form.keys.length} answer key(s)`);
+    if (form.unread.length > 0) return fail(`LinkedIn's form asks a list or date question, which your agent does not answer yet. Nothing was sent.`);
+    const keysOf = (q: LinkedinQuestion) => form.keys.filter((key) => questionIdOfKey(key) === q.questionId);
+    const out = new Map<string, string>();
+
+    // Contact details and the resume: the user's own LinkedIn account's.
+    for (const q of questions.filter((entry) => entry.standard)) {
+      for (const key of keysOf(q)) {
+        const start = form.start.get(key);
+        if (start && start.value !== "") continue;
+        if (/::phoneNumber$/.test(key) && profile.phone) {
+          const digits = profile.phone.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "");
+          out.set(key, digits);
+          filled.push({ key: "phone", label: q.label, value: digits, source: "resume", selector: `linkedin-q-${q.questionId}` });
+          continue;
+        }
+        if (/::phoneCountryCode$/.test(key)) {
+          out.set(key, "in");
+          continue;
+        }
+        if (/::selectedResume$/.test(key)) return fail("You have no resume on LinkedIn to send. Add one on LinkedIn (Jobs, Application settings), then retry. Nothing was sent.");
+        if (q.required) return fail(`LinkedIn's form has no ${q.label.toLowerCase() || "contact detail"} from your LinkedIn account. Add it on LinkedIn, then retry. Nothing was sent.`);
+      }
+    }
+    if (!form.keys.some((key) => /::selectedResume$/.test(key) && form.start.get(key)?.value)) {
+      if (form.keys.some((key) => /::selectedResume$/.test(key))) return fail("You have no resume on LinkedIn to send. Add one on LinkedIn, then retry. Nothing was sent.");
+    } else {
+      filled.push({ key: "resume", label: "Resume", value: "your latest resume on LinkedIn", source: "resume", selector: "linkedin-resume" });
+    }
+
+    // Every other question through resolveForm; a kind not read ends the run unsent.
+    const custom = questions.filter((entry) => !entry.standard);
+    if (custom.length > 15) return fail("LinkedIn's form has more than 15 questions. Nothing was sent.");
+    for (const q of custom) {
+      const keys = keysOf(q);
+      if (q.kind === "other" || keys.length > 1 || (keys.length === 0 && q.required)) {
+        return fail(`LinkedIn's form asks "${q.label.slice(0, 80)}" in a way your agent does not answer yet (${q.kind === "other" ? q.component || "unknown" : `${keys.length} keys`}). Nothing was sent.`);
+      }
+    }
+    const asked = custom.filter((q) => keysOf(q).length === 1);
+    const fields: FormField[] = asked.map((q) => ({
+      selector: `linkedin-q-${q.questionId}`,
+      label: q.label,
+      type: q.kind === "number" ? "number" : q.kind === "choice" ? "select" : q.kind,
+      required: q.required,
+      ...(q.kind === "choice" ? { options: q.options } : q.kind === "text" ? { maxLength: LINKEDIN_LINE_MAX } : {}),
+    }));
+    const pending: PendingQuestion[] = [];
+    if (fields.length > 0) {
+      const { resolved } = await resolveForm({ userId, source: "linkedin", fields, profile, answers, job: jobInfo, draftEssays: true, log: resolveLog });
+      for (const [index, q] of asked.entries()) {
+        const field = fields[index];
+        const key = keysOf(q)[0];
+        const value = resolved.values.find((item) => item.selector === field.selector) ?? null;
+        const answer = value ? linkedinAnswer(q, value.value) : null;
+        if (!answer) {
+          // An optional question nothing answers goes empty: LinkedIn's own saved answer is never sent unsourced.
+          if (!q.required) {
+            out.set(key, "");
+            continue;
+          }
+          pending.push(resolved.pending.find((item) => item.label === field.label) ?? { key: customQuestionKey(field.label), label: field.label, type: field.type, options: field.options, required: true });
+          continue;
+        }
+        out.set(key, answer);
+        const item = { key: value!.key, label: value!.label, value: answer, source: value!.source, selector: field.selector, basis: value!.basis };
+        filled.push(item);
+        await writeEvent(applicationId, "fill", `Filled ${item.key}`, undefined, { key: item.key, source: item.source, selector: item.selector, ...(item.basis ? { basis: item.basis } : {}) } as Prisma.InputJsonValue);
+      }
+    }
+    if (pending.length > 0) {
+      // LinkedIn records nothing until the submit: asked once, the next run reads the form again and answers.
+      await setApp(applicationId, { status: "needs_input", attempt: application.attempt, pendingQuestions: pending as Prisma.InputJsonValue, fields: filled as Prisma.InputJsonValue });
+      await writeEvent(applicationId, "ask_user", "LinkedIn's Easy Apply asked something your agent could not answer");
+      void notifyNeedsInput(applicationId, "answers");
+      return;
+    }
+
+    // 4. The submit: once, after the rules.
+    const submitCheck = await check("submit", { applicationId, isTest: profile.isTest, adapterSource: mock ? "mock" : "linkedin", profileEmail: profile.email });
+    if (!submitCheck.ok) {
+      await setApp(applicationId, { status: "blocked", error: submitCheck.rule });
+      return;
+    }
+    await setApp(applicationId, { status: "filling" });
+    await writeEvent(applicationId, SUBMIT_ATTEMPT, "LinkedIn's Easy Apply is being submitted directly (LinkedIn's own request, sent from your signed-in LinkedIn window): from here the application may have been sent");
+    sent = true;
+    let read: LinkedinSubmitRead;
+    try {
+      const reply = await direct.submit(jobId, linkedinSubmitBody(form, out));
+      read = readLinkedinSubmit(reply.status, reply.text, jobId);
+    } catch (error) {
+      if (error instanceof DirectUnsure && error.code === "submit_lost") return settle("its answer never came back");
+      throw error;
+    }
+    const measured = { path: "linkedin_direct", ms: Date.now() - direct.started, bytes: direct.bytes(), questions: asked.length };
+    await writeEvent(applicationId, "diagnostic", `LinkedIn direct: ${(measured.ms / 1000).toFixed(1)} s, ${Math.round(measured.bytes / 1000)} kB of calls, ${asked.length} question(s); LinkedIn answered ${read.kind}`.slice(0, 300), undefined, measured as Prisma.InputJsonValue);
+    switch (read.kind) {
+      case "sent":
+        return submitted(read.evidence);
+      case "form_errors":
+        // LinkedIn turned the answers away: nothing was recorded.
+        return fail(`LinkedIn turned the application away: ${read.detail.slice(0, 160)}. Nothing was sent.`);
+      case "signed_out":
+        return fail((await stopSite("needs_signin", "LinkedIn answered the submit signed out")).message);
+      case "refused":
+        await stopSite("refused", read.detail);
+        return settle(read.detail);
+      default:
+        return settle(read.detail);
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message.slice(0, 200) : "apply failed";
+    if (sent) return settle(message);
+    // A read with no answer: nothing was sent, so the run may go again.
+    if (error instanceof DirectTransient && attempt < maxAttempts) {
+      await writeEvent(applicationId, "retry", message);
+      await setApp(applicationId, { status: "queued", error: message });
+      await enqueueApply(applicationId, 20 * attempt);
+      return;
+    }
+    await fail(`${message}. Nothing was sent.`);
   } finally {
     await direct.close();
   }

@@ -36,7 +36,8 @@ export function siteListed(site: string, env: Env = process.env): boolean {
  * F4: a connection for applying, docs/foundit/TDD.md 13). A user's connection there is for applying; no run, no tick and
  * no "Find jobs now" reads with it.
  */
-const READER_ONLY: readonly string[] = ["hirist", "foundit"];
+// LinkedIn (L3): its jobs come from the user's Easy Apply searches by script for now, not the run loop.
+const READER_ONLY: readonly string[] = ["hirist", "foundit", "linkedin"];
 export function readerOnly(site: string): boolean {
   return READER_ONLY.includes(site);
 }

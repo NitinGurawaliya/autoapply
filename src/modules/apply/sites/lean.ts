@@ -58,7 +58,11 @@ const BY_SITE: Record<Site, string[]> = {
   hirist: ["*go-mpulse.net*", "*logs.hirist.tech*", "*audit-uba.hirist.tech*", "*lng-api.hirist.tech*", "*logs.hirist.com*", "*audit-uba.hirist.com*", "*lng-api.hirist.com*", "*billboard.iimjobs.com*", "*hirist-assets.s3*"],
   // Foundit: its connect only (F4); its pages are not measured yet.
   foundit: [],
+  // LinkedIn (L1): its pictures (profile photos, company logos, banners); its scripts on static.licdn.com stay.
+  linkedin: ["*media.licdn.com*", "*dms.licdn.com*", "*media-exp*.licdn.com*"],
 };
+// Patterns of COMMON that are the site's own working pages: LinkedIn's sign-in runs on its static.licdn.com scripts.
+const KEEP: Partial<Record<Site, string[]>> = { linkedin: ["*licdn.com*"] };
 // Never dropped, whatever the patterns say: reCAPTCHA, which the site may show.
 const NEVER = /^https:\/\/(www\.)?(google\.com|gstatic\.com|recaptcha\.net)\/recaptcha\//;
 
@@ -67,7 +71,7 @@ export function leanEnabled(env: Record<string, string | undefined> = process.en
 }
 
 export function leanPatterns(site: Site) {
-  return [...COMMON, ...BY_SITE[site]];
+  return [...COMMON.filter((pattern) => !KEEP[site]?.includes(pattern)), ...BY_SITE[site]];
 }
 
 /** Whether Chrome drops this address in a lean window (the same wildcard rules as setBlockedURLs: `*` is anything). */

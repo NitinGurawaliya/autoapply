@@ -1,4 +1,5 @@
 import { planSearches as hiristPlan } from "./hirist";
+import { planLinkedinSearches } from "./linkedinGuest";
 import { departmentOf as naukriDepartmentOf, planSearches } from "./naukri";
 import type { DepartmentOf } from "./naukriBuckets";
 import type { SiteSearch } from "./siteListing";
@@ -19,7 +20,7 @@ export function departmentsOf(site: string): DepartmentOf | null {
 export type SearchInput = { tracks: string[]; currentTitle: string | null; city: string | null; yearsExperience: number | null; skills?: readonly string[] };
 export type SearchPlanner = (input: SearchInput, limit: number) => SiteSearch[];
 
-const PLANNERS: Record<string, SearchPlanner> = { naukri: planSearches, hirist: hiristPlan };
+const PLANNERS: Record<string, SearchPlanner> = { naukri: planSearches, hirist: hiristPlan, linkedin: planLinkedinSearches };
 
 export function plannerOf(site: string): SearchPlanner {
   const planner = PLANNERS[site] ?? PLANNERS[site.split("-")[0]];

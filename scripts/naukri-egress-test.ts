@@ -55,6 +55,8 @@ async function main() {
   check("{session:N} out of range: refused", refused({ ...env, SIGNED_IN_PROXY_URL: "http://u-{session:3}:p@gate.example.com:7000" }));
   check("no port: refused", refused({ ...env, SIGNED_IN_PROXY_URL: "http://u-{session}:p@gate.example.com" }));
   check("no secret: refused", refused({ SIGNED_IN_PROXY_URL: env.SIGNED_IN_PROXY_URL }));
+  const own = egressFor("user-a", "linkedin", { ...env, LINKEDIN_PROXY_URL: "http://li-{session}:pw@other.example.com:8000" });
+  check("a site's own proxy (LINKEDIN_PROXY_URL) for that site only", own?.server === "http://other.example.com:8000" && egressFor("user-a", "naukri", { ...env, LINKEDIN_PROXY_URL: "http://li-{session}:pw@other.example.com:8000" })?.server === "http://gate.example.com:7000");
 
   if (!canShowWindow()) {
     console.log("skip the browser part: no screen here");

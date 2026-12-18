@@ -11,6 +11,7 @@ const LABELS: Record<string, string> = {
   naukri: "Naukri",
   hirist: "Hirist",
   foundit: "Foundit",
+  linkedin: "LinkedIn",
 };
 
 /** "Greenhouse" for "greenhouse"; null for a source people would not recognise (the mock form). */

@@ -2,6 +2,7 @@ import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { request as httpsRequest } from "node:https";
 import type { Socket } from "node:net";
 import { connect as tlsConnect } from "node:tls";
+import { brotliDecompressSync, gunzipSync, inflateSync } from "node:zlib";
 import { db } from "@/lib/db";
 import { seal, unseal } from "@/lib/sealed";
 import { storage } from "@/lib/storage";
@@ -85,7 +86,17 @@ export async function call(url: string, init: { method: string; headers: Record<
       (res) => {
         const chunks: Buffer[] = [];
         res.on("data", (chunk: Buffer) => chunks.push(chunk));
-        res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, text: Buffer.concat(chunks).toString("utf8") }));
+        res.on("end", () => {
+          // Compressed only when the caller asked for it (accept-encoding): LinkedIn's form state is 539 kB unpacked.
+          try {
+            const raw = Buffer.concat(chunks);
+            const encoding = String(res.headers["content-encoding"] ?? "").toLowerCase();
+            const bytes = encoding === "gzip" ? gunzipSync(raw) : encoding === "br" ? brotliDecompressSync(raw) : encoding === "deflate" ? inflateSync(raw) : raw;
+            resolve({ status: res.statusCode ?? 0, headers: res.headers, text: bytes.toString("utf8") });
+          } catch (error) {
+            reject(error);
+          }
+        });
         res.on("error", reject);
       },
     );

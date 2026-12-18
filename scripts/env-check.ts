@@ -18,6 +18,9 @@ const WHEN: Array<[string, "web" | "worker" | "both", string[]]> = [
   ["PRO_PLAN", "web", ["DODO_PAYMENTS_WEBHOOK_KEY"]],
   ["WHATSAPP_ENABLED", "both", ["WHATSAPP_ACCESS_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_NUMBER_E164"]],
   ["WHATSAPP_ENABLED", "web", ["WHATSAPP_APP_SECRET", "WHATSAPP_VERIFY_TOKEN"]],
+  // LinkedIn's applies (docs/linkedin/TDD.md) open the user's sealed session through the user's proxy: its own
+  // (LINKEDIN_PROXY_URL) or the signed-in sites' one.
+  ["ENABLE_LINKEDIN_APPLY", "worker", ["ENABLE_LINKEDIN", "BROWSER_STATE_KEY", "LINKEDIN_PROXY_URL|SIGNED_IN_PROXY_URL"]],
 ];
 
 /** The LLM provider's own key. */

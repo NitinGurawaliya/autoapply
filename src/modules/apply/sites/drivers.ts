@@ -8,6 +8,8 @@ import { plannerOf } from "@/modules/jobs/fetchers/siteSearches";
 import type { Site } from "@/modules/sources";
 import { enterLoginCode as founditEnterCode, onSignedInPage as founditOnSignedInPage, sendLoginCode as founditSendCode, waitForSignIn as founditWaitForSignIn } from "./foundit";
 import { hiristApply } from "./hiristApply";
+import { enterLoginCode as linkedinEnterCode, onSignedInPage as linkedinOnSignedInPage, readPublicPage as linkedinReadPublic, sendLoginCode as linkedinSendCode, waitForSignIn as linkedinWaitForSignIn } from "./linkedin";
+import { guestJobUrl, guestSearchUrl, LINKEDIN_GUEST_PAGE, LINKEDIN_PUBLIC_ORIGIN, parseGuestSearch, withGuestDetail } from "@/modules/jobs/fetchers/linkedinGuest";
 import { enterLoginCode as hiristEnterCode, readJob as hiristReadJob, readSearch as hiristReadSearch, sendLoginCode as hiristSendCode, waitForSignIn as hiristWaitForSignIn } from "./hirist";
 import { onSignedInPage, readJob, readSearch, waitForSignIn, type SignInResult } from "./naukri";
 import { enterLoginCode, sendLoginCode, type OtpStep } from "./naukriOtp";
@@ -48,8 +50,11 @@ export type SiteDriver = {
   /** null while the site has no reader (Foundit, F4: a connection for applying only). */
   reader: SiteReader | null;
   login: {
-    /** What the user signs in with on the site's OTP page. */
-    loginId: "mobile" | "mobile_or_email";
+    /**
+     * What the user signs in with on the site's OTP page; "none" for a site with no code login (LinkedIn, L6): the user
+     * signs in on the site's own page, streamed to them, and our number and code screens are never shown.
+     */
+    loginId: "mobile" | "mobile_or_email" | "none";
     waitForSignIn(page: Page, timeoutMs: number, cancelled: () => Promise<boolean>): Promise<SignInResult>;
     onSignedInPage(page: Page): boolean;
     sendCode(page: Page, loginId: string): Promise<OtpStep>;
@@ -116,7 +121,31 @@ const foundit: SiteDriver = {
   apply: null,
 };
 
-const DRIVERS: Partial<Record<Site, SiteDriver>> = { naukri, hirist, foundit };
+// LinkedIn (L1-L2, docs/linkedin/TDD.md): Easy Apply by LinkedIn's own requests only (sites/linkedinDirect.ts, runner.ts
+// runLinkedinDirect), no window path; its jobs come from the user's own Easy Apply searches (scripts/import-linkedin-search.ts).
+// No phone-code login: the person signs in on LinkedIn's own page in the window (connect.ts, unstreamed).
+const linkedin: SiteDriver = {
+  site: "linkedin",
+  label: "LinkedIn",
+  // LinkedIn's public, signed-out job search, Easy Apply only (L5, docs/linkedin/TDD.md 10.1): the shared reader only.
+  // A user's account is never read for jobs (readerOnly); it applies.
+  reader: {
+    frontUrl: `${LINKEDIN_PUBLIC_ORIGIN}/jobs/search?location=India`,
+    pageSize: LINKEDIN_GUEST_PAGE,
+    searchUrl: (search, page, jobAge) => guestSearchUrl(search, page, jobAge),
+    readSearch: linkedinReadPublic,
+    readJob: (page, _url, jobId) => linkedinReadPublic(page, guestJobUrl(jobId)),
+    parseSearch: parseGuestSearch,
+    parseDetail: (listing, json) => withGuestDetail(listing, json),
+    // Past its last card the public search answers 400.
+    emptySearch: (read) => read.stop === "error" && /answered (400|404)\b/.test(read.detail),
+    searchesFor: plannerOf("linkedin"),
+  },
+  login: { loginId: "none", waitForSignIn: linkedinWaitForSignIn, onSignedInPage: linkedinOnSignedInPage, sendCode: linkedinSendCode, enterCode: linkedinEnterCode },
+  apply: null,
+};
+
+const DRIVERS: Partial<Record<Site, SiteDriver>> = { naukri, hirist, foundit, linkedin };
 
 export function driverOf(site: Site): SiteDriver {
   const driver = DRIVERS[site];
