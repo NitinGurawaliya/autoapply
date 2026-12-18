@@ -133,7 +133,10 @@ async function main() {
   // Signed-in sites need the key that seals and opens a user's session (BROWSER_STATE_KEY): a worker without it never takes
   // their sign-ins, runs or applies (2 Dec: the laptop apply worker, keyless, took a phone sign-in beside the Naukri
   // container and failed it with "sign-in isn't available right now").
-  const signedIn = applies && sealKeyReady();
+  // And a proxy (SIGNED_IN_PROXY_URL): their traffic never leaves from a worker's own address, so a worker without one would
+  // take every Naukri and Hirist apply only to fail it (18 Dec: the laptop apply worker, started with the website's
+  // settings, key and switches but no proxy, failed five of Nitin's swipes with "No proxy is set for signed-in sites").
+  const signedIn = applies && sealKeyReady() && Boolean(process.env.SIGNED_IN_PROXY_URL?.trim());
   if (signedIn && sitesOn("apply").length > 0) await boss.work(SITE_APPLY_QUEUE, { localConcurrency: 1 }, handleApply);
   if (signedIn && sitesOn("apply").includes("foundit")) await boss.work(DIRECT_APPLY_QUEUE, { localConcurrency: 1 }, handleApply);
   // Signing in to a user's own job-site account (Naukri): a window the person sees, so a screen is needed (docs/naukri/TDD.md 4.2).
