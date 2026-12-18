@@ -33,6 +33,8 @@ const readerRulesSchema = z.object({
   // A new proxy address after this many page reads (LinkedIn, 19 Dec: one address answered 429 after 15): the window is
   // closed and opened again under a new session name. Absent: one address for the whole window, as before.
   requests_per_address: z.number().int().min(1).optional(),
+  // With requests_per_address: how many new addresses a refused read is tried on before the refusal stops the run.
+  retries_per_read: z.number().int().min(0).max(5).default(1),
   max_pages_per_day: z.number().int().min(1),
   max_details_per_day: z.number().int().min(0),
   buckets_per_user: z.number().int().min(1),

@@ -70,10 +70,10 @@ async function openWindow(site: string, owner: string): Promise<ReaderWindow> {
  * be one too many on this address, the window is closed and opened again under the next session name (`<owner>-a<n>`,
  * which egress.ts turns into another sticky address). Each window is opened only when a read needs it.
  * A refused read (LinkedIn's 429: some residential addresses come already limited, 19 Dec: 3 of 12 reads) moves to a new
- * address and is tried once more there; refused again, the refusal stands and the run stops as before. A check is never
+ * address and is tried there, up to `retries` new addresses (rules retries_per_read); refused on all, the run stops as before. A check is never
  * retried: it stops the run at once.
  */
-export function rotatingWindow(site: string, owner: string, every: number | undefined, open: ReaderDeps["open"], log: (line: string) => void): ReaderWindow {
+export function rotatingWindow(site: string, owner: string, every: number | undefined, open: ReaderDeps["open"], log: (line: string) => void, retries = 1): ReaderWindow {
   let current: ReaderWindow | null = null;
   let reads = 0;
   let address = 0;
@@ -90,11 +90,13 @@ export function rotatingWindow(site: string, owner: string, every: number | unde
     return current;
   }
   async function read(once: (window: ReaderWindow) => Promise<PageRead>) {
-    const first = await once(await ready());
-    if (first.ok || first.stop !== "refused" || !every) return first;
-    log(`${first.detail}: trying a new address`);
-    reads = every;
-    return once(await ready());
+    let result = await once(await ready());
+    for (let attempt = 1; attempt <= retries && every && !result.ok && result.stop === "refused"; attempt += 1) {
+      log(`${result.detail}: trying a new address (${attempt} of ${retries})`);
+      reads = every;
+      result = await once(await ready());
+    }
+    return result;
   }
   return {
     search: (url) => read((window) => window.search(url)),
@@ -222,7 +224,7 @@ export async function runReader(site: string, options: { reader?: number; rules?
   let failedInARow = 0;
   let window: ReaderWindow | null = null;
   try {
-    window = rules.requests_per_address ? rotatingWindow(site, owner, rules.requests_per_address, deps.open, deps.log) : await deps.open(site, owner);
+    window = rules.requests_per_address ? rotatingWindow(site, owner, rules.requests_per_address, deps.open, deps.log, rules.retries_per_read) : await deps.open(site, owner);
     for (const bucket of buckets) {
       const outcome = await readBucket(site, driver, bucket, window, rules, { pages: state.pagesToday, details: state.detailsToday }, counts, deps);
       counts.buckets += 1;
